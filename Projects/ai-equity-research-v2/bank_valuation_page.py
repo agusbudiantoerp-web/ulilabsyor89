@@ -5,6 +5,7 @@ import streamlit as st
 
 from security_controls import require_permission
 from ui_theme import render_page_hero
+from reports import make_excel_report, make_pdf_report
 
 
 def render_bank_valuation() -> None:
@@ -127,6 +128,38 @@ def render_bank_valuation() -> None:
         st.warning(warning)
     for note in quality.get("notes", []):
         st.info(note)
+
+    st.markdown("#### Export bank valuation report")
+    export_col1, export_col2 = st.columns(2)
+    excel_bytes = make_excel_report(
+        data,
+        st.session_state.get("equity_dcf"),
+        st.session_state.get("equity_multistage_dcf"),
+        st.session_state.get("equity_scenario_result"),
+        bank_valuation=valuation,
+    )
+    pdf_bytes = make_pdf_report(
+        data,
+        st.session_state.get("equity_dcf"),
+        st.session_state.get("equity_multistage_dcf"),
+        st.session_state.get("equity_scenario_result"),
+        bank_valuation=valuation,
+    )
+    safe_ticker = ticker.replace(".JK", "").replace(".", "_")
+    export_col1.download_button(
+        "Download Excel · RIM + scenarios",
+        excel_bytes,
+        file_name=f"{safe_ticker}_bank_valuation.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        use_container_width=True,
+    )
+    export_col2.download_button(
+        "Download PDF · RIM + scenarios",
+        pdf_bytes,
+        file_name=f"{safe_ticker}_bank_valuation.pdf",
+        mime="application/pdf",
+        use_container_width=True,
+    )
 
     st.caption(
         "Catatan: status VERIFIED hanya diberikan bila sumber, periode, konsistensi data "
