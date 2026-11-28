@@ -83,6 +83,7 @@ Capital expenditures 400
     assert analysis["ratios"]["Net margin (%)"] == 10
     assert analysis["ratios"]["ROE (%)"] == 12.5
     assert analysis["ratios"]["Current ratio (x)"] == 2
+    assert result["metrics"]["current_assets"]["value"] == 5000
     assert analysis["accounting_checks"][0]["status"] == "PASS"
 
 
