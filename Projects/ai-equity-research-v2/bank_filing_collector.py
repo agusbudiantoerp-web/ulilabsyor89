@@ -144,8 +144,15 @@ def extract_metrics_from_pdf_text(text: str, *, source_url: str, source_name: st
     if roe_definition_mode == "bri_q3_2026":
         # Footnote 4 is average total equity only in this registered BRI Q3 2026 report.
         specs["Official reported ROE (%)"] = ((r"\bROE\b.*4\)",), (r"Tier\s*1",))
+    elif roe_definition_mode == "bca_q3_2026":
+        # BCA's registered ratio sheet labels ROE but does not state the equity
+        # denominator beside the row. Extract as a candidate only; analyst review
+        # and matching financial periods remain mandatory before use.
+        specs["Official reported ROE (%)"] = (
+            (r"Return\s+on\s+Equity\s*\(ROE\)",), (r"Tier\s*1",)
+        )
     else:
-        # For other issuers, require the equity basis to be explicit in the same row.
+        # For generic issuer uploads, require the equity basis to be explicit.
         specs["Official reported ROE (%)"] = (
             (r"\bROE\b.*(?:average\s+(?:total\s+)?equity|rata[- ]rata\s+(?:total\s+)?ekuitas)",),
             (r"Tier\s*1",),
@@ -313,14 +320,14 @@ def extract_official_bank_filing(ticker: str) -> dict:
         result = extract_metrics_from_pdf_text(text, source_url=final_url,
             source_name=config["source_name"], period=config["period"],
             document_sha256=sha256(content).hexdigest(),
-            roe_definition_mode="bri_q3_2026" if key == "BBRI" else "explicit")
+            roe_definition_mode=("bri_q3_2026" if key == "BBRI" else "bca_q3_2026" if key == "BBCA" else "explicit"))
     result.update({"ticker": key, "issuer": config["issuer"], "document_title": config["title"],
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
         "pages_read": len(reader.pages),
         "extraction_method": (
             f"{extraction_mode}; BMRI registered 3Q26 Bank-Only 9M26 table extraction"
             if key == "BMRI" else
-            f"{extraction_mode}; registered {key} Q3 2026 metric extraction"
+            f"{extraction_mode}; registered {key} Q3 2026 metric extraction (ROE remains review-only)"
         )})
     return result
 
