@@ -34,7 +34,7 @@ FIELD_LABELS: dict[str, tuple[str, ...]] = {
     "inventories": ("inventories", "persediaan"),
     "current_assets": ("total current assets", "current assets", "aset lancar"),
     "total_assets": ("total assets", "total aset"),
-    "current_liabilities": ("total current liabilities", "liabilitas jangka pendek", "utang lancar"),
+    "current_liabilities": ("total current liabilities", "current liabilities", "liabilitas jangka pendek", "utang lancar"),
     "total_liabilities": ("total liabilities", "total liabilitas", "total kewajiban"),
     "total_equity": ("total equity", "total shareholders' equity", "total stockholders' equity", "total ekuitas", "jumlah ekuitas"),
     "total_liabilities_equity": ("total liabilities and equity", "total liabilities and shareholders' equity", "total liabilitas dan ekuitas", "jumlah liabilitas dan ekuitas"),
