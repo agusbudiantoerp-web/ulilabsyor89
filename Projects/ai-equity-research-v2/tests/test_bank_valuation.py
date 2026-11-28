@@ -69,6 +69,7 @@ class BankValuationTests(unittest.TestCase):
             manual_metrics={
                 "NPL gross (%)": 2.5, "CAR (%)": 24.0,
                 "LDR (%)": 85.0, "NIM (%)": 6.0,
+                "Official reported ROE (%)": 20.41,
             },
             source_name="Official quarterly bank publication",
             source_period="2026-09-30",
