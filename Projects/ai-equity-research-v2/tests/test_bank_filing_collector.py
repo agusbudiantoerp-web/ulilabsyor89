@@ -214,5 +214,6 @@ class BCAOfficialFilingTests(unittest.TestCase):
         self.assertEqual(metrics["LDR (%)"]["value"], 79.82)
         # The report's ROE is not silently mapped to the model's average-equity
         # definition; analyst review / explicit source confirmation remains required.
-        self.assertNotIn("Official reported ROE (%)", metrics)
+        self.assertEqual(metrics["Official reported ROE (%)"]["value"], 23.90)
         self.assertTrue(result["analyst_review_required"])
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
