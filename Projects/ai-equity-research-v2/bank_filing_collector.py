@@ -313,7 +313,7 @@ def extract_official_bank_filing(ticker: str) -> dict:
         result = extract_metrics_from_pdf_text(text, source_url=final_url,
             source_name=config["source_name"], period=config["period"],
             document_sha256=sha256(content).hexdigest(),
-            roe_definition_mode="bri_q3_2026")
+            roe_definition_mode="bri_q3_2026" if key == "BBRI" else "explicit")
     result.update({"ticker": key, "issuer": config["issuer"], "document_title": config["title"],
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
         "pages_read": len(reader.pages),
