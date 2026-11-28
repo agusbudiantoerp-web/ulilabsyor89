@@ -32,7 +32,7 @@ FIELD_LABELS: dict[str, tuple[str, ...]] = {
     "cash_and_equivalents": ("cash and cash equivalents", "cash equivalents", "kas dan setara kas"),
     "receivables": ("trade and other receivables", "accounts receivable", "trade receivables", "piutang usaha", "piutang"),
     "inventories": ("inventories", "persediaan"),
-    "current_assets": ("total current assets", "aset lancar"),
+    "current_assets": ("total current assets", "current assets", "aset lancar"),
     "total_assets": ("total assets", "total aset"),
     "current_liabilities": ("total current liabilities", "liabilitas jangka pendek", "utang lancar"),
     "total_liabilities": ("total liabilities", "total liabilitas", "total kewajiban"),
