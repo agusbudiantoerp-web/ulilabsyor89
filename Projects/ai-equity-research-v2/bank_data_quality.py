@@ -37,6 +37,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
 
     checks = []
     missing = []
+    calculated_roe = None
     if equity is None or equity <= 0:
         missing.append("Total stockholders equity")
     if net_income is None:
@@ -117,6 +118,18 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
                 "Status": "INVALID",
                 "Detail": "Expected a value between 0 and 200 percent.",
             })
+
+    if entered["Official reported ROE (%)"] is not None and calculated_roe is not None:
+        roe_difference = abs(entered["Official reported ROE (%)"] - calculated_roe)
+        checks.append({
+            "Check": "Official filing ROE vs calculated ROE",
+            "Value": roe_difference,
+            "Status": "PASS" if roe_difference <= 2.0 else "REVIEW REQUIRED",
+            "Detail": (
+                "Difference in percentage points. Confirm annualisation, "
+                "profit attribution and average-equity definition."
+            ),
+        })
 
     source_url_value = str(source_url or "").strip()
     parsed_url = urlsplit(source_url_value)
@@ -199,7 +212,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     )
     if not core_ok:
         status = "INSUFFICIENT DATA"
-    elif source_ok and all_ratios and average_equity is not None and average_equity > 0 and not failed_checks:
+    elif source_ok and all_ratios and entered.get("Official reported ROE (%)") is not None and average_equity is not None and average_equity > 0 and not failed_checks:
         status = "VERIFIED"
     else:
         status = "REVIEW REQUIRED"
@@ -223,6 +236,8 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         notes.append("At least one consistency check requires review; VERIFIED status is blocked.")
     if not all_ratios:
         notes.append("NPL gross, CAR, LDR and NIM must all be supplied from the same official reporting period.")
+    if entered.get("Official reported ROE (%)") is None:
+        notes.append("Official reported ROE is missing; provider ROE alone cannot qualify the bank dataset as VERIFIED.")
     if average_equity is None:
         notes.append("Average equity unavailable; closing-equity ROE is only a proxy.")
     if source_ok:
