@@ -79,6 +79,49 @@ class BankValuationTests(unittest.TestCase):
         self.assertEqual(verified["status"], "VERIFIED")
         self.assertTrue(verified["source_period_matches_financials"])
 
+    def test_bank_quality_requires_official_roe_even_when_other_fields_are_complete(self):
+        data = sample_bank()
+        data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-09-30"
+        result = assess_bank_data(
+            data,
+            manual_metrics={
+                "NPL gross (%)": 2.5, "CAR (%)": 24.0,
+                "LDR (%)": 85.0, "NIM (%)": 6.0,
+            },
+            source_name="Official quarterly bank publication",
+            source_period="2026-09-30",
+            source_url="https://www.examplebank.co.id/investor/quarterly-report.pdf",
+            source_confirmed=True,
+        )
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+        self.assertTrue(any("Official reported ROE is missing" in note for note in result["notes"]))
+
+    def test_bank_quality_blocks_verified_when_official_roe_conflicts_with_calculated_roe(self):
+        data = sample_bank()
+        data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-09-30"
+        result = assess_bank_data(
+            data,
+            manual_metrics={
+                "NPL gross (%)": 2.5, "CAR (%)": 24.0,
+                "LDR (%)": 85.0, "NIM (%)": 6.0,
+                "Official reported ROE (%)": 28.0,
+            },
+            source_name="Official quarterly bank publication",
+            source_period="2026-09-30",
+            source_url="https://www.examplebank.co.id/investor/quarterly-report.pdf",
+            source_confirmed=True,
+        )
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+        self.assertTrue(any(
+            row.get("Check") == "Official filing ROE vs calculated ROE"
+            and row.get("Status") == "REVIEW REQUIRED"
+            for row in result["checks"]
+        ))
+
     def test_bank_quality_blocks_verified_when_filing_period_differs(self):
         data = sample_bank()
         data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
