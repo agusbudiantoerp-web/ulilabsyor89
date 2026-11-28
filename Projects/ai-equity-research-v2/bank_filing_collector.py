@@ -10,6 +10,7 @@ from pypdf import PdfReader
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
 ALLOWED_HOSTS = {"bri.co.id", "www.bri.co.id", "ir-bri.com", "www.ir-bri.com", "bankmandiri.co.id", "www.bankmandiri.co.id", "bca.co.id", "www.bca.co.id", "pustaka.bca.co.id"}
+# BCA 9M26 ratios remain review-only; the generic ROE parser does not infer an equity basis from an ROE label.
 BANK_FILING_REGISTRY = {"BBCA": {
     "issuer": "PT Bank Central Asia Tbk",
     "title": "Financial Report September 2026 — Financial Ratios",
