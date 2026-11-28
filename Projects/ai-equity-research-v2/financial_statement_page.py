@@ -1,4 +1,5 @@
 """Streamlit UI for bilingual PDF financial statement analysis."""
+from io import BytesIO
 import pandas as pd
 import streamlit as st
 
@@ -6,7 +7,80 @@ from financial_statement_analyzer import (
     DISPLAY_NAMES, analyze_financial_statements, extract_financial_statements_pdf,
 )
 from security_controls import require_permission, record_audit_event
-from reports import make_excel_report, make_pdf_report
+
+
+def _export_excel(result, analysis):
+    output = BytesIO()
+    metrics = []
+    for key, item in result["metrics"].items():
+        metrics.append({
+            "Field": DISPLAY_NAMES.get(key, key), "Value": item["value"],
+            "Page": item["page"], "Source line": item["source_line"],
+            "Confidence": item["confidence"], "Method": item["extraction_method"],
+        })
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        pd.DataFrame([{
+            "Company": result.get("company"), "Ticker": result.get("ticker"),
+            "Market": result.get("market"), "Period": result.get("reporting_period"),
+            "Currency": result.get("currency"), "Unit": result.get("unit"),
+            "Consolidated": result.get("consolidated"), "Status": result.get("status"),
+            "Document SHA-256": result.get("document_sha256"),
+        }]).to_excel(writer, sheet_name="Cover", index=False)
+        pd.DataFrame(metrics).to_excel(writer, sheet_name="Extracted Statements", index=False)
+        pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]).to_excel(writer, sheet_name="Ratios", index=False)
+        pd.DataFrame(analysis["accounting_checks"]).to_excel(writer, sheet_name="Accounting Checks", index=False)
+        pd.DataFrame({"Missing fields": result["missing_fields"]}).to_excel(writer, sheet_name="Missing Fields", index=False)
+        pd.DataFrame({"Review notes": result["notes"] + analysis["limitations"]}).to_excel(writer, sheet_name="Review Notes", index=False)
+    return output.getvalue()
+
+
+def _export_pdf(result, analysis):
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    output = BytesIO()
+    doc = SimpleDocTemplate(output, pagesize=A4, rightMargin=32, leftMargin=32, topMargin=32, bottomMargin=32)
+    styles = getSampleStyleSheet()
+    title = f"{result.get('company') or 'Financial Statements'} ({result.get('ticker') or 'N/A'})"
+    story = [
+        Paragraph("AI Equity Research · Financial Statement Analysis", styles["Title"]),
+        Paragraph(escape(title), styles["Heading2"]),
+        Paragraph(escape(f"{result.get('market')} · {result.get('reporting_period')} · {result.get('currency')} · {result.get('unit')}"), styles["Normal"]),
+        Paragraph("STATUS: REVIEW REQUIRED — extracted values are not verified.", styles["Heading2"]),
+        Spacer(1, 10),
+    ]
+    rows = [["Financial line item", "Value", "Page", "Source line"]]
+    for key, item in result["metrics"].items():
+        rows.append([DISPLAY_NAMES.get(key, key), str(item["value"]), str(item["page"]), escape(item["source_line"][:120])])
+    table = Table(rows, colWidths=[130, 55, 35, 285], repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163447")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), .3, colors.grey),
+        ("FONTSIZE", (0, 0), (-1, -1), 7),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("PADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story += [Paragraph("Extracted statement lines", styles["Heading2"]), table, Spacer(1, 12)]
+    ratio_rows = [["Ratio / check", "Value / status"]]
+    ratio_rows.extend([[key, str(value)] for key, value in analysis["ratios"].items()])
+    ratio_rows.extend([[item["check"], item["status"]] for item in analysis["accounting_checks"]])
+    ratio_table = Table(ratio_rows, colWidths=[260, 245], repeatRows=1)
+    ratio_table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163447")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), .3, colors.grey),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("PADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story += [Paragraph("Ratios and accounting checks", styles["Heading2"]), ratio_table, Spacer(1, 10)]
+    story.append(Paragraph("Document SHA-256: " + result["document_sha256"], styles["BodyText"]))
+    for note in result["notes"] + analysis["limitations"]:
+        story.append(Paragraph("• " + escape(note), styles["BodyText"]))
+    doc.build(story)
+    return output.getvalue()
 
 
 def render_financial_statement_analyzer():
@@ -41,9 +115,7 @@ def render_financial_statement_analyzer():
                     consolidated=consolidated, enable_ocr=True,
                 )
                 analysis = analyze_financial_statements(result)
-            st.session_state["financial_statement_analysis"] = {
-                "result": result, "analysis": analysis,
-            }
+            st.session_state["financial_statement_analysis"] = {"result": result, "analysis": analysis}
             try:
                 record_audit_event(
                     st.session_state.get("_auth_subject_id", ""),
@@ -70,24 +142,19 @@ def render_financial_statement_analyzer():
     status_cols = st.columns(3)
     for col, (name, status) in zip(status_cols, result["statement_status"].items()):
         col.metric(name.replace("_", " ").title(), status)
-    rows = []
-    for key, item in result["metrics"].items():
-        rows.append({
-            "Financial line item": DISPLAY_NAMES.get(key, key),
-            "Extracted value": item["value"],
-            "PDF page": item["page"],
-            "Source text": item["source_line"],
-            "Confidence": item["confidence"],
-            "Method": item["extraction_method"],
-        })
+    rows = [{
+        "Financial line item": DISPLAY_NAMES.get(key, key),
+        "Extracted value": item["value"], "PDF page": item["page"],
+        "Source text": item["source_line"], "Confidence": item["confidence"],
+        "Method": item["extraction_method"],
+    } for key, item in result["metrics"].items()]
     st.subheader("Extracted financial statements")
     if rows:
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     else:
         st.error("Tidak ada baris laporan keuangan yang berhasil dikenali. Periksa kualitas PDF atau gunakan PDF berbasis teks.")
     st.subheader("Financial ratios & cash-flow analysis")
-    ratio_rows = [{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]
-    st.dataframe(pd.DataFrame(ratio_rows), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]), use_container_width=True, hide_index=True)
     st.subheader("Accounting consistency checks")
     if analysis["accounting_checks"]:
         st.dataframe(pd.DataFrame(analysis["accounting_checks"]), use_container_width=True, hide_index=True)
@@ -96,22 +163,9 @@ def render_financial_statement_analyzer():
     with st.expander("Missing fields, provenance & limitations", expanded=True):
         st.write("**Missing fields:** " + (", ".join(result["missing_fields"]) or "None"))
         st.write("**Document SHA-256:** " + result["document_sha256"])
-        st.write("**Notes:**")
         for note in result["notes"] + analysis["limitations"]:
             st.write("- " + note)
-    export = {
-        "ticker": result.get("ticker"), "company": result.get("company"),
-        "market": result.get("market"), "period": result.get("reporting_period"),
-        "currency": result.get("currency"), "unit": result.get("unit"),
-        "extracted_metrics": result["metrics"], "ratios": analysis["ratios"],
-        "accounting_checks": analysis["accounting_checks"],
-        "document_sha256": result["document_sha256"], "status": "REVIEW REQUIRED",
-    }
-    excel = make_excel_report({"financial_statement_analysis": export})
-    pdf = make_pdf_report(
-        {"ticker": result.get("ticker") or "PDF", "company_name": result.get("company") or "Financial Statement Analysis"},
-        {"financial_statement_analysis": export},
-    )
+    excel, pdf = _export_excel(result, analysis), _export_pdf(result, analysis)
     c1, c2 = st.columns(2)
     c1.download_button("Download analysis (Excel)", excel, file_name="financial_statement_analysis.xlsx", mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     c2.download_button("Download analysis (PDF)", pdf, file_name="financial_statement_analysis.pdf", mime="application/pdf")
