@@ -10,7 +10,13 @@ from pypdf import PdfReader
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
 ALLOWED_HOSTS = {"bri.co.id", "www.bri.co.id", "ir-bri.com", "www.ir-bri.com", "bankmandiri.co.id", "www.bankmandiri.co.id", "bca.co.id", "www.bca.co.id", "pustaka.bca.co.id"}
-BANK_FILING_REGISTRY = {"BBCA": {\n    "issuer": "PT Bank Central Asia Tbk",\n    "title": "Financial Report September 2026 — Financial Ratios",\n    "period": "2026-09-30",\n    "url": "https://pustaka.bca.co.id/-/media/Feature/Report/File/S8/Laporan-Triwulan/2026/20261027-financial-report-september-2026.pdf",\n    "source_name": "BCA September 2026 Financial Ratios — official quarterly filing",\n}, "BBRI": {
+BANK_FILING_REGISTRY = {"BBCA": {
+    "issuer": "PT Bank Central Asia Tbk",
+    "title": "Financial Report September 2026 — Financial Ratios",
+    "period": "2026-09-30",
+    "url": "https://pustaka.bca.co.id/-/media/Feature/Report/File/S8/Laporan-Triwulan/2026/20261027-financial-report-september-2026.pdf",
+    "source_name": "BCA September 2026 Financial Ratios — official quarterly filing",
+}, "BBRI": {
     "issuer": "PT Bank Rakyat Indonesia (Persero) Tbk",
     "title": "Laporan Rasio Keuangan BRI per 30 September 2026",
     "period": "2026-09-30",
@@ -129,7 +135,7 @@ def extract_metrics_from_pdf_text(text: str, *, source_url: str, source_name: st
                                   roe_definition_mode: str = "explicit") -> dict:
     lines = [re.sub(r"\s+", " ", x).strip() for x in str(text or "").splitlines()]
     specs = {
-        "NPL gross (%)": ((r"\bNPL\s+gross\b",), ()),
+        "NPL gross (%)": ((r"\bNPL\s+gross\b", r"\bGross\s+NPL\b"), ()),
         "CAR (%)": ((r"\bKPMM\b", r"Capital\s+Adequacy\s+Ratio"), ()),
         "NIM (%)": ((r"\bNIM\b", r"Net\s+Interest\s+Margin"), ()),
         "LDR (%)": ((r"\bLDR\b", r"Loan\s+to\s+Deposit\s+Ratio"), ()),
