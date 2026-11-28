@@ -319,7 +319,8 @@ def extract_official_bank_filing(ticker: str) -> dict:
         "pages_read": len(reader.pages),
         "extraction_method": (
             f"{extraction_mode}; BMRI registered 3Q26 Bank-Only 9M26 table extraction"
-            if key == "BMRI" else f"{extraction_mode}; registered BRI Q3 2026 metric extraction"
+            if key == "BMRI" else
+            f"{extraction_mode}; registered {key} Q3 2026 metric extraction"
         )})
     return result
 
