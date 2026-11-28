@@ -12,6 +12,7 @@ from thesis_review_page import render_thesis_reviews
 from auth import audit_login_once, get_claim, logout, oidc_is_configured, oidc_provider_name, resolve_streamlit_identity
 from equity_research_page import render_equity_research
 from bank_valuation_page import render_bank_valuation
+from financial_statement_page import render_financial_statement_analyzer
 from security_controls import require_permission
 from security_audit_page import render_security_audit
 from unified_dashboard_pages import (
@@ -93,6 +94,7 @@ PAGES = {
     "3e. Corporate Actions Calendar": (render_corporate_action_calendar, "run_analysis"),
     "3f. Investment Thesis": (render_investment_thesis, "manage_thesis"),
     "3g. Thesis Review Inbox": (render_thesis_reviews, "approve_thesis"),
+    "3h. PDF Financial Statement Analyzer": (render_financial_statement_analyzer, "run_analysis"),
     "4. Backtesting": (render_backtesting, "run_analysis"),
     "5. Performance Dashboard": (render_performance_dashboard, "view_dashboard"),
     "6. Security & Audit (Admin)": (lambda: render_security_audit(identity, st.secrets), "view_audit"),
