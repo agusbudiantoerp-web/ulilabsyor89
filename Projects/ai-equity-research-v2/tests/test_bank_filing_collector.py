@@ -183,3 +183,36 @@ def test_official_filing_document_provenance_is_preserved():
         self.assertEqual(convert.call_args.kwargs["first_page"], 23)
         self.assertEqual(convert.call_args.kwargs["last_page"], 23)
         self.assertEqual(ocr.call_args.kwargs["lang"], "eng+ind")
+
+
+class BCAOfficialFilingTests(unittest.TestCase):
+    def test_bcca_official_registry_uses_allowlisted_https_source(self):
+        from bank_filing_collector import BANK_FILING_REGISTRY
+        config = BANK_FILING_REGISTRY["BBCA"]
+        self.assertEqual(config["period"], "2026-09-30")
+        self.assertIn("bca.co.id", config["url"])
+        _validate_official_url(config["url"])
+
+    def test_extracts_bca_published_bank_ratios_without_promoting_roe(self):
+        text = """[[PAGE:4]]
+        CAPITAL ADEQUACY RATIO | 27.51 | 29.94
+        Gross NPL | 1.79 | 2.10
+        Return on Equity (ROE) | 23.90 | 24.08
+        Net Interest Margin (NIM) | 5.41 | 5.76
+        Loan to Deposit Ratio (LDR) | 79.82 | 75.59
+        """
+        result = extract_metrics_from_pdf_text(
+            text,
+            source_url="https://pustaka.bca.co.id/official-report.pdf",
+            source_name="BCA September 2026 Financial Ratios",
+            period="2026-09-30",
+        )
+        metrics = result["metrics"]
+        self.assertEqual(metrics["CAR (%)"]["value"], 27.51)
+        self.assertEqual(metrics["NPL gross (%)"]["value"], 1.79)
+        self.assertEqual(metrics["NIM (%)"]["value"], 5.41)
+        self.assertEqual(metrics["LDR (%)"]["value"], 79.82)
+        # The report's ROE is not silently mapped to the model's average-equity
+        # definition; analyst review / explicit source confirmation remains required.
+        self.assertNotIn("Official reported ROE (%)", metrics)
+        self.assertTrue(result["analyst_review_required"])
