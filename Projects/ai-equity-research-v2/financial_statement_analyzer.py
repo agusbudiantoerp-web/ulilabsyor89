@@ -100,9 +100,12 @@ def _number(token: str) -> float | None:
     elif "," in raw:
         tail = raw.rsplit(",", 1)[-1]
         raw = raw.replace(",", ".") if len(tail) in (1, 2) else raw.replace(",", "")
-    elif raw.count(".") > 1:
+    elif "." in raw:
         parts = raw.split(".")
-        raw = "".join(parts[:-1]) + "." + parts[-1] if len(parts[-1]) in (1, 2) else "".join(parts)
+        if len(parts) > 2:
+            raw = "".join(parts[:-1]) + "." + parts[-1] if len(parts[-1]) in (1, 2) else "".join(parts)
+        elif len(parts[-1]) == 3:
+            raw = "".join(parts)
     try:
         value = float(raw)
     except ValueError:
