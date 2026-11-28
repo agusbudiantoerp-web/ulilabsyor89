@@ -29,7 +29,7 @@ st.set_page_config(
 
 apply_workspace_theme()
 
-st.markdown("""<section class="aer-hero"><div class="aer-eyebrow">Advanced Equity Intelligence · IDX / US</div><div class="aer-title">AI Equity Research Workspace</div><div class="aer-subtitle">Institutional-style research, portfolio intelligence, valuation analytics and investment governance in one connected workspace.</div><span class="aer-chip">LIVE RESEARCH WORKSPACE &nbsp;·&nbsp; MULTI-MARKET &nbsp;·&nbsp; AUDIT-READY</span></section>""", unsafe_allow_html=True)
+st.markdown("""<section class="aer-hero"><div class="aer-eyebrow">Advanced Equity Intelligence · IDX / US</div><div class="aer-title">AI Equity Research Workspace</div><div class="aer-subtitle">Institutional-style research, portfolio intelligence, valuation analytics and investment governance in one connected workspace.</div><span class="aer-chip">LIVE RESEARCH WORKSPACE &nbsp;·&nbsp; MULTI-MARKET &nbsp;·&nbsp; AUDIT-AWARE</span></section>""", unsafe_allow_html=True)
 st.caption("Research decision-support platform · Data provenance and risk controls are integral to every workflow.")
 st.warning("Platform riset dan pengambilan keputusan. Bukan nasihat investasi atau sistem eksekusi order.")
 
@@ -38,7 +38,7 @@ if not oidc_is_configured(st.secrets):
     st.markdown(
         "Administrator harus mengatur Streamlit Secrets sesuai panduan "
         "[OIDC_SETUP.md](https://github.com/agusbudiantoerp-web/ulilabsyor89/blob/"
-        "feature/advanced-equity-intelligence/Projects/ai-equity-research-v2/OIDC_SETUP.md)."
+        "recovery/ai-equity-research-2026-11-28/Projects/ai-equity-research-v2/OIDC_SETUP.md)."
     )
     st.stop()
 
@@ -128,3 +128,33 @@ with st.sidebar:
 render_function, required_permission = PAGES[selected]
 require_permission(identity["role"], required_permission)
 render_function()
+
+
+st.markdown(
+    """
+    <div class="aer-footer">
+      <div class="aer-footer-name">Agus Budianto Ulil Absyor S.T.,M.M.,M.LSCM.,M.AIB</div>
+      <div class="aer-footer-copy">Copyright © 2026 · AI Equity Research V2</div>
+    </div>
+    <style>
+      .aer-footer {
+        margin-top: 3rem;
+        padding: 1.25rem 0 .5rem;
+        border-top: 1px solid rgba(91, 170, 220, .20);
+        text-align: center;
+      }
+      .aer-footer-name {
+        color: #c9e8ff;
+        font-size: .88rem;
+        font-weight: 700;
+        letter-spacing: .025em;
+      }
+      .aer-footer-copy {
+        color: #91a7c1;
+        font-size: .75rem;
+        margin-top: .35rem;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
