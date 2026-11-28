@@ -9,8 +9,8 @@ import requests
 from pypdf import PdfReader
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
-ALLOWED_HOSTS = {"bri.co.id", "www.bri.co.id", "ir-bri.com", "www.ir-bri.com", "bankmandiri.co.id", "www.bankmandiri.co.id"}
-BANK_FILING_REGISTRY = {"BBRI": {
+ALLOWED_HOSTS = {"bri.co.id", "www.bri.co.id", "ir-bri.com", "www.ir-bri.com", "bankmandiri.co.id", "www.bankmandiri.co.id", "bca.co.id", "www.bca.co.id", "pustaka.bca.co.id"}
+BANK_FILING_REGISTRY = {"BBCA": {\n    "issuer": "PT Bank Central Asia Tbk",\n    "title": "Financial Report September 2026 — Financial Ratios",\n    "period": "2026-09-30",\n    "url": "https://pustaka.bca.co.id/-/media/Feature/Report/File/S8/Laporan-Triwulan/2026/20261027-financial-report-september-2026.pdf",\n    "source_name": "BCA September 2026 Financial Ratios — official quarterly filing",\n}, "BBRI": {
     "issuer": "PT Bank Rakyat Indonesia (Persero) Tbk",
     "title": "Laporan Rasio Keuangan BRI per 30 September 2026",
     "period": "2026-09-30",
