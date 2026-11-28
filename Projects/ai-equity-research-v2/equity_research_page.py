@@ -187,8 +187,9 @@ def render_equity_research():
 
             st.markdown("**Official filing collector · issuer source retrieval**")
             bank_ticker_key = symbol.strip().upper().replace(".JK", "")
-            if bank_ticker_key in {"BBRI", "BMRI"}:
-                bank_issuer_label = "BRI" if bank_ticker_key == "BBRI" else "Bank Mandiri"
+            bank_issuer_labels = {"BBCA": "BCA", "BBRI": "BRI", "BMRI": "Bank Mandiri"}
+            if bank_ticker_key in bank_issuer_labels:
+                bank_issuer_label = bank_issuer_labels[bank_ticker_key]
                 if st.button(
                     f"Ambil data resmi {bank_issuer_label} · Q3 2026",
                     key=f"fetch_official_{bank_ticker_key.lower()}_filing",
@@ -204,7 +205,7 @@ def render_equity_research():
                     except Exception as filing_error:
                         st.error(f"Pengambilan dokumen resmi gagal: {filing_error}")
             else:
-                st.caption("Konektor otomatis tersedia untuk BBRI dan BMRI Q3 2026; ticker bank lain tetap memakai upload/input manual.")
+                st.caption("Konektor otomatis tersedia untuk BBCA, BBRI, dan BMRI Q3 2026; ticker bank lain tetap memakai upload/input manual.")
             filing_preview = st.session_state.get("bank_filing_preview")
             if (filing_preview and filing_preview.get("ticker") == symbol.strip().upper().replace(".JK", "")):
                 if filing_preview.get("ocr_required"):
