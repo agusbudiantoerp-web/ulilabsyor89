@@ -206,6 +206,7 @@ class BCAOfficialFilingTests(unittest.TestCase):
             source_url="https://pustaka.bca.co.id/official-report.pdf",
             source_name="BCA September 2026 Financial Ratios",
             period="2026-09-30",
+            roe_definition_mode="bca_q3_2026",
         )
         metrics = result["metrics"]
         self.assertEqual(metrics["CAR (%)"]["value"], 27.51)
