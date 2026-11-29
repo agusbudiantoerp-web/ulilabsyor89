@@ -229,6 +229,7 @@ def apply_rls_policies() -> tuple[str, ...]:
                 "WITH CHECK (actor_id = NULLIF(current_setting('app.current_actor_id', true), '') "
                 "AND actor_role = NULLIF(current_setting('app.current_actor_role', true), ''))"
             ).format(audit_events, role_ident))
+            cursor.execute(sql.SQL("REVOKE INSERT ON TABLE {} FROM {}").format(audit_lock, role_ident))
             cursor.execute(sql.SQL("ALTER TABLE {} ENABLE ROW LEVEL SECURITY").format(audit_lock))
             cursor.execute(sql.SQL("ALTER TABLE {} FORCE ROW LEVEL SECURITY").format(audit_lock))
             cursor.execute(sql.SQL("DROP POLICY IF EXISTS ai_equity_audit_chain_lock ON {}").format(audit_lock))
