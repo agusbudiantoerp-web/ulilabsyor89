@@ -14,10 +14,13 @@ BANK_RATIO_FIELDS = ("NPL gross (%)", "CAR (%)", "LDR (%)", "NIM (%)")
 
 # Domains whose filings can qualify as official source references. New issuers
 # should be added only after their ownership is checked.
-OFFICIAL_BANK_SOURCE_DOMAINS = (
-    "bca.co.id", "bri.co.id", "ir-bri.com", "bankmandiri.co.id",
-    "ojk.go.id", "idx.co.id", "sec.gov",
-)
+ISSUER_SOURCE_DOMAINS = {
+    "BBCA": ("bca.co.id",),
+    "BBRI": ("bri.co.id", "ir-bri.com"),
+    "BMRI": ("bankmandiri.co.id",),
+}
+REGULATOR_SOURCE_DOMAINS = ("ojk.go.id", "idx.co.id")
+US_REGULATOR_SOURCE_DOMAINS = ("sec.gov",)
 
 
 def _num(value):
@@ -148,11 +151,19 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     )
 
     source_host = (parsed_url.hostname or "").lower().rstrip(".")
+    issuer_ticker = str(data.get("ticker") or "").upper().replace(".JK", "").strip()
+    issuer_domains = ISSUER_SOURCE_DOMAINS.get(issuer_ticker, ())
+    is_idx_ticker = str(data.get("ticker") or "").upper().endswith(".JK")
+    applicable_domains = (
+        tuple(issuer_domains) + REGULATOR_SOURCE_DOMAINS
+        if is_idx_ticker
+        else tuple(issuer_domains) + REGULATOR_SOURCE_DOMAINS + US_REGULATOR_SOURCE_DOMAINS
+    )
     source_url_official = bool(
         source_url_ok
         and any(
             source_host == domain or source_host.endswith("." + domain)
-            for domain in OFFICIAL_BANK_SOURCE_DOMAINS
+            for domain in applicable_domains
         )
     )
 
@@ -249,7 +260,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     if source_url_value and not source_url_ok:
         notes.append("The filing URL must be a valid HTTPS URL without embedded credentials.")
     elif source_url_value and not source_url_official:
-        notes.append("The HTTPS host is not on the official issuer, IDX, OJK or SEC source allowlist; VERIFIED is blocked until the source domain is reviewed and allowlisted.")
+        notes.append("The HTTPS host is not an approved regulator domain or an official domain registered for this issuer; VERIFIED is blocked.")
     if failed_checks:
         notes.append("At least one consistency check requires review; VERIFIED status is blocked.")
     if not all_ratios:
