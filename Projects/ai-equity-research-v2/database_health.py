@@ -147,7 +147,7 @@ def check_postgres_health(secrets: Any = None) -> dict:
                     "AS applies_to_current_user "
                     "FROM pg_policies WHERE schemaname=current_schema() "
                     "AND tablename = ANY(%s)",
-                    (sorted(OWNER_SCOPED_TABLES & existing),),
+                    (sorted((OWNER_SCOPED_TABLES | AUDIT_TABLES) & existing),),
                 )
                 policy_rows = cursor.fetchall()
 
