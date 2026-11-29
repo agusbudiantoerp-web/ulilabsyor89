@@ -145,6 +145,8 @@ def initialize_postgres_audit_schema() -> None:
                 )
             """)
             cur.execute("INSERT INTO audit_chain_lock(id) VALUES(1) ON CONFLICT(id) DO NOTHING")
+            cur.execute("ALTER TABLE audit_chain_lock ADD COLUMN IF NOT EXISTS last_hash TEXT NOT NULL DEFAULT 'GENESIS'")
+            cur.execute("UPDATE audit_chain_lock SET last_hash=COALESCE((SELECT event_hash FROM audit_events ORDER BY id DESC LIMIT 1), 'GENESIS') WHERE id=1")
 
 
 def _connect(path: str | None = None):
