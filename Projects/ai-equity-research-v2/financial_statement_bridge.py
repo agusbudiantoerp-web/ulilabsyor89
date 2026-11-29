@@ -56,7 +56,7 @@ def build_equity_review_packet(
             raise ValueError(f"Nomor halaman sumber {field} tidak valid.")
         source_line = str(item.get("source_line") or "").strip()
         if not source_line:
-            raise ValueError(f"Baris sumber {field} kosong; bukti tidak cukup.")
+            raise ValueError(f"baris sumber {field} kosong; bukti tidak cukup.")
         approved[field] = {
             "value": value,
             "page": page,
