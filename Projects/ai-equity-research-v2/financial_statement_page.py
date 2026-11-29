@@ -113,7 +113,9 @@ def render_financial_statement_analyzer():
             currency = st.selectbox("Reporting currency", ["IDR", "USD", "Other / not stated"])
             unit = st.selectbox("Statement unit", ["As stated in report", "Units", "Thousands", "Millions", "Billions", "Rp juta", "Rp miliar", "USD thousands", "USD millions", "USD billions"])
         consolidated = st.checkbox("Consolidated financial statements", value=True)
-        run = st.form_submit_button("Analyze PDF", type="primary", disabled=uploaded is None)
+        run = st.form_submit_button("Analyze PDF", type="primary")
+    if run and uploaded is None:
+        st.warning("File PDF belum terbaca. Silakan pilih ulang file PDF pada komponen Upload financial statement PDF.")
     if run and uploaded is not None:
         try:
             payload = uploaded.getvalue()
