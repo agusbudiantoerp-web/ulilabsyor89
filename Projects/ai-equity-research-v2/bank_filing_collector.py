@@ -213,7 +213,7 @@ def extract_bmri_q3_2026_metrics_from_pdf_text(text: str, *, source_url: str,
                 continue
             values = numeric.findall(line)
             if len(values) < 5:
-                for following in lines[index + 1:index + 4]:
+                for following in table_lines[index + 1:index + 4]:
                     if re.search(r"\[\[PAGE:\d+\]\]", following):
                         break
                     values.extend(numeric.findall(following))
