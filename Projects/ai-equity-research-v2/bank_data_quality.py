@@ -12,6 +12,13 @@ from urllib.parse import urlsplit
 
 BANK_RATIO_FIELDS = ("NPL gross (%)", "CAR (%)", "LDR (%)", "NIM (%)")
 
+# Domains whose filings can qualify as official source references. New issuers
+# should be added only after their ownership is checked.
+OFFICIAL_BANK_SOURCE_DOMAINS = (
+    "bca.co.id", "bri.co.id", "ir-bri.com", "bankmandiri.co.id",
+    "ojk.go.id", "idx.co.id", "sec.gov",
+)
+
 
 def _num(value):
     try:
@@ -140,6 +147,15 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         and not parsed_url.password
     )
 
+    source_host = (parsed_url.hostname or "").lower().rstrip(".")
+    source_url_official = bool(
+        source_url_ok
+        and any(
+            source_host == domain or source_host.endswith("." + domain)
+            for domain in OFFICIAL_BANK_SOURCE_DOMAINS
+        )
+    )
+
     # The filing period must be a real ISO date and must match the periods
     # from which the app obtained the bank's balance sheet and income statement.
     source_period_value = str(source_period or "").strip()
@@ -201,7 +217,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         str(source_name or "").strip()
         and source_period_date
         and period_matches
-        and source_url_ok
+        and source_url_official
         and source_confirmed is True
     )
     all_ratios = all(entered.get(field) is not None for field in BANK_RATIO_FIELDS)
@@ -232,6 +248,8 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         )
     if source_url_value and not source_url_ok:
         notes.append("The filing URL must be a valid HTTPS URL without embedded credentials.")
+    elif source_url_value and not source_url_official:
+        notes.append("The HTTPS host is not on the official issuer, IDX, OJK or SEC source allowlist; VERIFIED is blocked until the source domain is reviewed and allowlisted.")
     if failed_checks:
         notes.append("At least one consistency check requires review; VERIFIED status is blocked.")
     if not all_ratios:
@@ -271,6 +289,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         "source_confirmed": bool(source_confirmed),
         "source_period_matches_financials": period_matches,
         "source_url_valid_https": source_url_ok,
+        "source_url_official": source_url_official,
         "notes": notes,
         "missing_fields": missing,
         "calculated_roe_pct": (
