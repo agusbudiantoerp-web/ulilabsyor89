@@ -90,3 +90,19 @@ def test_verified_subject_role_mapping_fails_closed():
 def test_audit_event_list_requires_positive_integer_limit(tmp_path, limit):
     with pytest.raises(ValueError, match="Limit"):
         list_audit_events(limit=limit, path=str(tmp_path / "audit.sqlite"))
+
+
+def test_postgres_audit_reads_require_authenticated_actor(monkeypatch):
+    import security_controls
+
+    monkeypatch.setattr(security_controls, "_database_url", lambda: "postgresql://preview")
+    with pytest.raises(PermissionError, match="Identitas pengguna"):
+        list_audit_events(limit=10)
+
+
+def test_postgres_full_audit_chain_verification_is_admin_only(monkeypatch):
+    import security_controls
+
+    monkeypatch.setattr(security_controls, "_database_url", lambda: "postgresql://preview")
+    with pytest.raises(PermissionError, match="administrator"):
+        verify_audit_chain(actor_id="analyst-001", actor_role="analyst")
