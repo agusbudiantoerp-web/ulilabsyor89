@@ -260,7 +260,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     if source_url_value and not source_url_ok:
         notes.append("The filing URL must be a valid HTTPS URL without embedded credentials.")
     elif source_url_value and not source_url_official:
-        notes.append("The HTTPS host is not an approved regulator domain or an official domain registered for this issuer; VERIFIED is blocked.")
+        notes.append("The HTTPS host is not an approved domain for this issuer or an approved regulator domain; VERIFIED is blocked.")
     if failed_checks:
         notes.append("At least one consistency check requires review; VERIFIED status is blocked.")
     if not all_ratios:
