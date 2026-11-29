@@ -92,6 +92,15 @@ def render_financial_statement_analyzer():
         "Unggah laporan resmi tahunan/kuartalan. Sistem membaca teks PDF dan mencoba OCR untuk halaman scan. "
         "Semua angka hasil ekstraksi berstatus kandidat dan wajib diperiksa terhadap halaman asli."
     )
+    # Keep the uploader outside the form so a completed upload triggers a
+    # Streamlit rerun before the submit button's disabled state is evaluated.
+    uploaded = st.file_uploader(
+        "Upload financial statement PDF",
+        type=["pdf"],
+        accept_multiple_files=False,
+        key="financial_statement_pdf_upload",
+        help="Pilih satu file PDF laporan keuangan. Tombol Analyze PDF aktif setelah file terunggah.",
+    )
     with st.form("financial_statement_pdf_form"):
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -104,7 +113,6 @@ def render_financial_statement_analyzer():
             currency = st.selectbox("Reporting currency", ["IDR", "USD", "Other / not stated"])
             unit = st.selectbox("Statement unit", ["As stated in report", "Units", "Thousands", "Millions", "Billions", "Rp juta", "Rp miliar", "USD thousands", "USD millions", "USD billions"])
         consolidated = st.checkbox("Consolidated financial statements", value=True)
-        uploaded = st.file_uploader("Upload financial statement PDF", type=["pdf"], accept_multiple_files=False)
         run = st.form_submit_button("Analyze PDF", type="primary", disabled=uploaded is None)
     if run and uploaded is not None:
         try:
