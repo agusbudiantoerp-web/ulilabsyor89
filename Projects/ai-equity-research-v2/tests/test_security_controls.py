@@ -9,6 +9,7 @@ from security_controls import (
     require_permission,
     resolve_role_for_subject,
     verify_audit_chain,
+    resolve_audit_storage_path,
 )
 
 
@@ -106,3 +107,19 @@ def test_postgres_full_audit_chain_verification_is_admin_only(monkeypatch):
     monkeypatch.setattr(security_controls, "_database_url", lambda: "postgresql://preview")
     with pytest.raises(PermissionError, match="administrator"):
         verify_audit_chain(actor_id="analyst-001", actor_role="analyst")
+
+
+
+def test_audit_storage_prefers_postgres_over_legacy_sqlite_path(monkeypatch):
+    import security_controls
+
+    monkeypatch.setattr(security_controls, "_database_url", lambda: "postgresql://preview")
+    assert resolve_audit_storage_path("data/legacy-audit.sqlite3") is None
+
+
+def test_audit_storage_uses_sqlite_path_without_postgres(monkeypatch):
+    import security_controls
+
+    monkeypatch.setattr(security_controls, "_database_url", lambda: None)
+    assert resolve_audit_storage_path("data/legacy-audit.sqlite3") == "data/legacy-audit.sqlite3"
+    assert resolve_audit_storage_path(None) is None
