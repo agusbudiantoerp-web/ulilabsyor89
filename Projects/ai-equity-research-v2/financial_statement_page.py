@@ -101,19 +101,20 @@ def render_financial_statement_analyzer():
         key="financial_statement_pdf_upload",
         help="Pilih satu file PDF laporan keuangan. Tombol Analyze PDF aktif setelah file terunggah.",
     )
-    with st.form("financial_statement_pdf_form"):
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            market = st.selectbox("Market", ["IDX", "US"], format_func=lambda x: "Indonesia (IDX)" if x == "IDX" else "United States (US)")
-            ticker = st.text_input("Ticker", placeholder="BBCA / ANTM / AAPL / MSFT")
-        with col2:
-            company = st.text_input("Company name")
-            period = st.text_input("Reporting period", placeholder="FY2025 / 2026-09-30")
-        with col3:
-            currency = st.selectbox("Reporting currency", ["IDR", "USD", "Other / not stated"])
-            unit = st.selectbox("Statement unit", ["As stated in report", "Units", "Thousands", "Millions", "Billions", "Rp juta", "Rp miliar", "USD thousands", "USD millions", "USD billions"])
-        consolidated = st.checkbox("Consolidated financial statements", value=True)
-        run = st.form_submit_button("Analyze PDF", type="primary")
+    # Use ordinary Streamlit widgets and a regular button rather than a form.
+    # This avoids form-submit state issues with an uploader outside the form.
+    col1, col2, col3 = st.columns(3)
+    with col1:
+        market = st.selectbox("Market", ["IDX", "US"], format_func=lambda x: "Indonesia (IDX)" if x == "IDX" else "United States (US)")
+        ticker = st.text_input("Ticker", placeholder="BBCA / ANTM / AAPL / MSFT")
+    with col2:
+        company = st.text_input("Company name")
+        period = st.text_input("Reporting period", placeholder="FY2025 / 2026-09-30")
+    with col3:
+        currency = st.selectbox("Reporting currency", ["IDR", "USD", "Other / not stated"])
+        unit = st.selectbox("Statement unit", ["As stated in report", "Units", "Thousands", "Millions", "Billions", "Rp juta", "Rp miliar", "USD thousands", "USD millions", "USD billions"])
+    consolidated = st.checkbox("Consolidated financial statements", value=True)
+    run = st.button("Analyze PDF", type="primary", key="financial_statement_analyze_pdf")
     if run and uploaded is None:
         st.warning("File PDF belum terbaca. Silakan pilih ulang file PDF pada komponen Upload financial statement PDF.")
     if run and uploaded is not None:
