@@ -39,12 +39,23 @@ def _install_fake_postgres(monkeypatch, *, rls_enabled=False, force_rls=False,
                 self.many = []
                 if tenant_policies:
                     for table in params[0]:
+                        if table == "audit_events":
+                            self.many.extend([
+                                (table, "ai_equity_audit_select", "PERMISSIVE", ["app_role"], "SELECT",
+                                 "actor_id = current_setting('app.current_actor_id', true) OR current_setting('app.current_actor_role', true) = 'admin'", None, True),
+                                (table, "ai_equity_audit_insert", "PERMISSIVE", ["app_role"], "INSERT", None,
+                                 "actor_id = current_setting('app.current_actor_id', true) AND actor_role = current_setting('app.current_actor_role', true)", True),
+                            ])
+                            continue
+                        if table == "audit_chain_lock":
+                            self.many.append((table, "ai_equity_audit_chain_lock", "PERMISSIVE", ["app_role"], "ALL", "id=1", "id=1", True))
+                            continue
                         for command in ("SELECT", "INSERT", "UPDATE", "DELETE"):
                             using = "owner_id = current_setting('app.current_owner_id', true)" if command != "INSERT" else None
                             check = "owner_id = current_setting('app.current_owner_id', true)" if command in {"INSERT", "UPDATE"} else None
-                            if broad_policy and table == sorted(params[0])[0] and command == "SELECT":
+                            if broad_policy and table == "corporate_events" and command == "SELECT":
                                 using = "true"
-                            applies = not (policy_role_mismatch and table == sorted(params[0])[0])
+                            applies = not (policy_role_mismatch and table == "corporate_events")
                             roles = ["other_role"] if not applies else ["app_role"]
                             self.many.append((table, f"{table}_{command.lower()}_tenant", "PERMISSIVE", roles, command, using, check, applies))
 
