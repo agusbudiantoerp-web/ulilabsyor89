@@ -182,17 +182,20 @@ def render_financial_statement_analyzer():
             try:
                 packet = build_equity_review_packet(result, analysis, selected_fields)
                 st.session_state["financial_statement_equity_review_packet"] = packet
-                record_audit_event(
-                    st.session_state.get("_auth_subject_id", ""),
-                    st.session_state.get("_auth_role", ""),
-                    "PDF_FINANCIAL_VALUES_APPROVED_FOR_REVIEW",
-                    "financial_statement_analyzer",
-                    result.get("ticker") or result.get("company") or "UNSPECIFIED",
-                    details={
-                        "document_sha256": result["document_sha256"],
-                        "approved_fields": sorted(selected_fields),
-                    },
-                )
+                try:
+                    record_audit_event(
+                        st.session_state.get("_auth_subject_id", ""),
+                        st.session_state.get("_auth_role", ""),
+                        "PDF_FINANCIAL_VALUES_APPROVED_FOR_REVIEW",
+                        "financial_statement_analyzer",
+                        result.get("ticker") or result.get("company") or "UNSPECIFIED",
+                        details={
+                            "document_sha256": result["document_sha256"],
+                            "approved_fields": sorted(selected_fields),
+                        },
+                    )
+                except Exception:
+                    st.warning("Packet tersimpan, tetapi audit event review tidak berhasil dicatat.")
                 st.success(
                     f"{len(selected_fields)} angka disimpan sebagai referensi review. "
                     "Buka menu Equity Research untuk melihat sumbernya."
