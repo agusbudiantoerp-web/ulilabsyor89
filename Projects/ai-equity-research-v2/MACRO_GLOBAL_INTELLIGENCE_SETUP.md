@@ -9,7 +9,8 @@ Additive Streamlit module for AI Equity Research V2.
 - Indonesia and global news headlines from Google News RSS, retaining publisher/source links and publication timestamps.
 - Initial keyword-based sector/ticker mapping with explicit analyst-validation caveats.
 - Official economic-calendar links and session-level manual events.
-- Downloadable macro research report and allowlisted Telegram delivery.
+- Downloadable macro research report with optional Ollama LLM analysis and allowlisted Telegram delivery.
+- Direct Telegram news digest button and a local scheduled worker with URL deduplication.
 
 ## Streamlit Secrets
 Configure only in Streamlit Cloud App Settings > Secrets (or local .streamlit/secrets.toml). Never commit secrets:
@@ -21,7 +22,7 @@ allowed_chat_ids = "-1001234567890,123456789"
 
 Alternatively use environment variables TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_CHAT_IDS.
 
-Telegram delivery is fail-closed: a token AND a non-empty numeric chat allowlist are required. Reports are sent only on explicit user action. No automatic cloud scheduler is claimed; scheduled delivery must run from an always-on local worker/cron using the same secured bot credentials.
+Telegram delivery is fail-closed: a token AND a non-empty numeric chat allowlist are required. Dashboard reports and news digests are sent only on explicit user action. For scheduled delivery, run macro_news_telegram.py from an always-on local PC using Windows Task Scheduler or cron. It sends unseen headlines within the configured lookback window and stores sent URLs in data/macro_news_telegram.sqlite3. Configure OLLAMA_BASE_URL and OLLAMA_MODEL (or [ollama] secrets) for LLM-assisted report drafting; without it the module clearly labels its deterministic fallback.
 
 ## Data quality
 - Yahoo Finance market proxies are not official macro releases.
