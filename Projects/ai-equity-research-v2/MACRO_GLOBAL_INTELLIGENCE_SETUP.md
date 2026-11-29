@@ -1,0 +1,31 @@
+# Macro & Global Intelligence (3i)
+
+Additive Streamlit module for AI Equity Research V2.
+
+## Features
+- Macro market proxies from Yahoo Finance: IHSG, S&P 500, Nasdaq, USD/IDR, DXY, US 10Y, gold and WTI.
+- US macro observations from FRED public graph CSV (Fed Funds, CPI, unemployment, 10Y yield).
+- Annual GDP growth and CPI inflation observations from World Bank API for Indonesia and the US.
+- Indonesia and global news headlines from Google News RSS, retaining publisher/source links and publication timestamps.
+- Initial keyword-based sector/ticker mapping with explicit analyst-validation caveats.
+- Official economic-calendar links and session-level manual events.
+- Downloadable macro research report and allowlisted Telegram delivery.
+
+## Streamlit Secrets
+Configure only in Streamlit Cloud App Settings > Secrets (or local .streamlit/secrets.toml). Never commit secrets:
+
+```toml
+[telegram]
+bot_token = "YOUR_BOT_TOKEN"
+allowed_chat_ids = "-1001234567890,123456789"
+
+Alternatively use environment variables TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_CHAT_IDS.
+
+Telegram delivery is fail-closed: a token AND a non-empty numeric chat allowlist are required. Reports are sent only on explicit user action. No automatic cloud scheduler is claimed; scheduled delivery must run from an always-on local worker/cron using the same secured bot credentials.
+
+## Data quality
+- Yahoo Finance market proxies are not official macro releases.
+- FRED and World Bank values retain observation dates; World Bank GDP/CPI are annual and lagged.
+- BI/BPS/Fed/BLS/BEA calendar pages are linked as official sources. Event dates are not fabricated or scraped into a false unified calendar.
+- News classification is keyword-based triage, not an LLM fact-check or causal impact model. Verify publisher article and issuer exposure before decisions.
+- News and macro cache plus manually entered events currently live in the Streamlit session; they are not a durable multi-user research archive.
