@@ -11,6 +11,7 @@ from scenario_ui import render_scenario_analysis
 from dcf_sensitivity import run_dcf_sensitivity
 from historical_ui import render_historical_analysis
 from security_controls import require_permission, record_audit_event
+from financial_statement_bridge import equity_review_packet_rows
 
 
 def _audit_equity_action(action: str, ticker: str, details: dict | None = None) -> None:
@@ -306,6 +307,35 @@ def render_equity_research():
 
         run = st.button("Analyze stock", type="primary", use_container_width=True)
     
+    pdf_packet = st.session_state.get("financial_statement_equity_review_packet") or {}
+    if pdf_packet:
+        with st.expander("PDF financial statement source · analyst review packet", expanded=False):
+            packet_ticker = str(pdf_packet.get("ticker") or "").upper()
+            current_ticker = str(symbol or "").upper().replace(".JK", "")
+            if packet_ticker and current_ticker and packet_ticker != current_ticker:
+                st.warning(
+                    f"Packet PDF ini untuk {packet_ticker}, sedangkan ticker aktif {current_ticker}. "
+                    "Ganti ticker atau tinjau packet pada emiten yang sesuai."
+                )
+            st.caption(
+                f"PDF source: {pdf_packet.get('company') or packet_ticker or 'Unspecified'} · "
+                f"{pdf_packet.get('market') or 'Market not stated'} · "
+                f"{pdf_packet.get('reporting_period') or 'Period not stated'} · "
+                f"{pdf_packet.get('currency') or 'Currency not stated'} · "
+                f"{pdf_packet.get('unit') or 'Unit not stated'}"
+            )
+            st.dataframe(
+                equity_review_packet_rows(pdf_packet),
+                use_container_width=True,
+                hide_index=True,
+            )
+            st.warning(
+                "ANALYST-APPROVED FOR REVIEW, NOT VERIFIED. Nilai PDF tetap dalam unit "
+                "laporan asli dan hanya menjadi bukti pembanding; tidak menimpa data pasar, "
+                "fundamental Yahoo Finance, DCF, atau RIM secara otomatis."
+            )
+            st.caption("Document SHA-256: " + str(pdf_packet.get("document_sha256") or "N/A"))
+
     if run:
         try:
             with st.spinner("Mengambil data pasar dan menghitung indikator..."):
