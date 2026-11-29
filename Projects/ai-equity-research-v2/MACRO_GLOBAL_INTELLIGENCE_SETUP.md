@@ -24,6 +24,21 @@ Alternatively use environment variables TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_
 
 Telegram delivery is fail-closed: a token AND a non-empty numeric chat allowlist are required. Dashboard reports and news digests are sent only on explicit user action. For scheduled delivery, run macro_news_telegram.py from an always-on local PC using Windows Task Scheduler or cron. It sends unseen headlines within the configured lookback window and stores sent URLs in data/macro_news_telegram.sqlite3. Configure OLLAMA_BASE_URL and OLLAMA_MODEL (or [ollama] secrets) for LLM-assisted report drafting; without it the module clearly labels its deterministic fallback.
 
+
+## Windows Task Scheduler (automatic Telegram headlines)
+
+1. Confirm the project .env already contains TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_CHAT_IDS. Do not put either value in the task arguments.
+2. Open Windows Task Scheduler and choose Create Basic Task.
+3. Set the trigger to Daily at the time you want (for example, 07:30 local time).
+4. Action: Start a program.
+5. Program/script: the Python executable from this project's virtual environment (for example, .venv\\Scripts\\python.exe).
+6. Add arguments: macro_news_telegram.py --hours 24 --limit 10
+7. Start in: the full project directory, Projects\\ai-equity-research-v2.
+8. Enable Run whether user is logged on or not if appropriate, and keep the PC connected to the internet.
+
+The worker checks the previous 24 hours, sends only unseen article URLs, and writes its deduplication ledger to data/macro_news_telegram.sqlite3. Run it manually once from PowerShell to validate credentials and connectivity before enabling the schedule:
+python macro_news_telegram.py --hours 24 --limit 10
+
 ## Data quality
 - Yahoo Finance market proxies are not official macro releases.
 - FRED and World Bank values retain observation dates; World Bank GDP/CPI are annual and lagged.
