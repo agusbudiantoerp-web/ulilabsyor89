@@ -12,6 +12,7 @@ OWNER_SCOPED_TABLES = {
     "research_thesis_reviews", "corporate_events", "portfolio_cashflow_events",
     "portfolio_valuations",
 }
+AUDIT_TABLES = {"audit_events", "audit_chain_lock"}
 
 
 REQUIRED_TABLES = {
@@ -28,7 +29,7 @@ REQUIRED_TABLES = {
     "portfolio_cashflow_events": ("SELECT", "INSERT", "DELETE"),
     "portfolio_valuations": ("SELECT", "INSERT", "UPDATE", "DELETE"),
     "audit_events": ("SELECT", "INSERT"),
-    "audit_chain_lock": ("SELECT", "INSERT", "UPDATE"),
+    "audit_chain_lock": ("SELECT", "UPDATE"),
 }
 
 
@@ -128,7 +129,7 @@ def check_postgres_health(secrets: Any = None) -> dict:
                     "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
                     "WHERE n.nspname=current_schema() AND c.relkind='r' "
                     "AND c.relname = ANY(%s)",
-                    (sorted(OWNER_SCOPED_TABLES & existing),),
+                    (sorted((OWNER_SCOPED_TABLES | AUDIT_TABLES) & existing),),
                 )
                 rls_rows = cursor.fetchall()
                 cursor.execute(
@@ -179,6 +180,34 @@ def check_postgres_health(secrets: Any = None) -> dict:
                     "scope": table,
                     "reason": "Role aplikasi adalah pemilik tabel dan dapat mengubah kebijakan RLS.",
                 })
+
+        # Audit tables use actor-scoped policies rather than owner_id tenant policies.
+        audit_rls_by_table = {row[0]: row for row in rls_rows if row[0] in AUDIT_TABLES}
+        audit_policies = {}
+        for row in policy_rows:
+            table, policy_name, permissive, roles, command, using_expr, check_expr, applies = row
+            if table in AUDIT_TABLES and applies:
+                audit_policies.setdefault(table, []).append({
+                    "name": policy_name, "command": str(command).upper(),
+                    "using": str(using_expr or "").lower(),
+                    "check": str(check_expr or "").lower(),
+                })
+        for table in sorted(AUDIT_TABLES & existing):
+            row = audit_rls_by_table.get(table)
+            if not row:
+                rls_issues.append({"scope": table, "reason": "Status RLS audit tidak dapat diverifikasi."})
+                continue
+            _, enabled, forced, table_owner, current_user = row
+            if not enabled or not forced:
+                rls_issues.append({"scope": table, "reason": "RLS dan FORCE RLS wajib aktif untuk tabel audit."})
+            policies = audit_policies.get(table, [])
+            if table == "audit_events":
+                select_ok = any(p["command"] in {"ALL", "SELECT"} and "current_actor_id" in p["using"] and "actor_id" in p["using"] for p in policies)
+                insert_ok = any(p["command"] in {"ALL", "INSERT"} and "current_actor_id" in p["check"] and "actor_id" in p["check"] and "current_actor_role" in p["check"] for p in policies)
+                if not select_ok or not insert_ok:
+                    rls_issues.append({"scope": table, "reason": "Policy audit harus membatasi SELECT berdasarkan actor dan INSERT berdasarkan actor serta role."})
+            elif not any(p["command"] == "ALL" and "id" in p["using"] and "id" in p["check"] for p in policies):
+                rls_issues.append({"scope": table, "reason": "Policy audit-chain lock belum tersedia."})
 
         # RLS being enabled is not sufficient: permissive policies are OR-combined.
         # Require CRUD coverage and owner predicates on every permissive policy so
