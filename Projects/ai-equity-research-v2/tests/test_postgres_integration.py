@@ -345,9 +345,9 @@ def test_postgres_audit_hash_chain_serializes_concurrent_appends(postgres_test_d
     from concurrent.futures import ThreadPoolExecutor
 
     # Initialize the shared lock row before concurrent writers race to append.
+    admin_actor = "issuer|audit-bootstrap-" + uuid.uuid4().hex
     record_audit_event(
-        "issuer|audit-bootstrap-" + uuid.uuid4().hex,
-        "admin", "TEST_BOOTSTRAP", "integration_test",
+        admin_actor, "admin", "TEST_BOOTSTRAP", "integration_test",
         details={"scope": "postgres-concurrency"},
     )
     suffix = uuid.uuid4().hex
@@ -364,8 +364,8 @@ def test_postgres_audit_hash_chain_serializes_concurrent_appends(postgres_test_d
         event_ids = list(executor.map(append_event, actors))
 
     assert len(set(event_ids)) == len(actors)
-    assert verify_audit_chain()["valid"] is True
-    recent = list_audit_events(limit=100)
+    assert verify_audit_chain(actor_id=admin_actor, actor_role="admin")["valid"] is True
+    recent = list_audit_events(limit=100, actor_id=admin_actor, actor_role="admin")
     batch_rows = [
         row for row in recent
         if row["action"] == "TEST_CONCURRENT_APPEND"
@@ -431,10 +431,10 @@ def test_postgres_rls_runtime_role_enforces_tenant_and_reviewer_context(postgres
         "integration_test", details={"schema": "preprovisioned"},
     )
     assert audit_id > 0
-    assert verify_audit_chain()["valid"] is True
+    assert verify_audit_chain(actor_id="issuer|runtime-audit-test", actor_role="admin")["valid"] is True
     assert any(
         row["action"] == "RUNTIME_AUDIT_TEST"
-        for row in list_audit_events(limit=100)
+        for row in list_audit_events(limit=100, actor_id="issuer|runtime-audit-test", actor_role="admin")
     )
 
     owner_a, owner_b, reviewer = f"tenant-a-{suffix}", f"tenant-b-{suffix}", f"reviewer-{suffix}"
