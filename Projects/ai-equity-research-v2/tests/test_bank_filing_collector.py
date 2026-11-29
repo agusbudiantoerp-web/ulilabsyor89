@@ -218,3 +218,22 @@ class BCAOfficialFilingTests(unittest.TestCase):
         self.assertEqual(metrics["Official reported ROE (%)"]["value"], 23.90)
         self.assertTrue(result["analyst_review_required"])
         self.assertEqual(result["status"], "REVIEW REQUIRED")
+
+
+def test_bmri_extractor_uses_continuation_lines_relative_to_ratio_table():
+    text = """Cover page
+    Company overview
+    Business highlights
+    Financial summary
+    Ratios (in %)
+    RoE – after tax (excl. MI)
+    18.4 | 20.8 | 2.38 | 19.0 | 21.6 | 2.59
+    """
+    result = extract_bmri_q3_2026_metrics_from_pdf_text(
+        text,
+        source_url="https://www.bankmandiri.co.id/report.pdf",
+        source_name="BMRI 3Q26 Results Presentation",
+        period="2026-09-30",
+    )
+    assert result["metrics"]["Official reported ROE (%)"]["value"] == 21.6
+    assert result["metrics"]["Official reported ROE (%)"]["page"] == 1
