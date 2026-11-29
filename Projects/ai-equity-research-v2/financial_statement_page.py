@@ -7,6 +7,7 @@ from financial_statement_analyzer import (
     DISPLAY_NAMES, analyze_financial_statements, extract_financial_statements_pdf,
 )
 from security_controls import require_permission, record_audit_event
+from financial_statement_bridge import build_equity_review_packet
 
 
 def _export_excel(result, analysis):
@@ -153,6 +154,61 @@ def render_financial_statement_analyzer():
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     else:
         st.error("Tidak ada baris laporan keuangan yang berhasil dikenali. Periksa kualitas PDF atau gunakan PDF berbasis teks.")
+    st.subheader("PDF → Equity Research review handoff")
+    st.caption(
+        "Pilih angka yang sudah Anda cocokkan dengan halaman PDF asli. "
+        "Angka yang dipilih akan dibawa ke Equity Research sebagai referensi analis; "
+        "tidak menggantikan data Yahoo Finance dan tidak otomatis menjadi VERIFIED."
+    )
+    selected_fields = []
+    metric_items = list(result.get("metrics", {}).items())
+    if metric_items:
+        approval_columns = st.columns(2)
+        for index, (field, item) in enumerate(metric_items):
+            with approval_columns[index % 2]:
+                if st.checkbox(
+                    f"{DISPLAY_NAMES.get(field, field)} · halaman {item.get('page', 'N/A')}",
+                    value=False,
+                    key=f"pdf_equity_approve_{result['document_sha256'][:10]}_{field}",
+                    help="Centang hanya setelah memeriksa nilai, kolom periode, unit, dan halaman sumber.",
+                ):
+                    selected_fields.append(field)
+        if st.button(
+            "Simpan angka terpilih untuk Equity Research",
+            type="primary",
+            disabled=not selected_fields,
+            key="save_pdf_equity_review_packet",
+        ):
+            try:
+                packet = build_equity_review_packet(result, analysis, selected_fields)
+                st.session_state["financial_statement_equity_review_packet"] = packet
+                record_audit_event(
+                    st.session_state.get("_auth_subject_id", ""),
+                    st.session_state.get("_auth_role", ""),
+                    "PDF_FINANCIAL_VALUES_APPROVED_FOR_REVIEW",
+                    "financial_statement_analyzer",
+                    result.get("ticker") or result.get("company") or "UNSPECIFIED",
+                    details={
+                        "document_sha256": result["document_sha256"],
+                        "approved_fields": sorted(selected_fields),
+                    },
+                )
+                st.success(
+                    f"{len(selected_fields)} angka disimpan sebagai referensi review. "
+                    "Buka menu Equity Research untuk melihat sumbernya."
+                )
+            except Exception as exc:
+                st.error(f"Packet review tidak dapat dibuat: {type(exc).__name__}: {exc}")
+    else:
+        st.info("Tidak ada kandidat angka yang dapat dipilih untuk handoff.")
+
+    saved_packet = st.session_state.get("financial_statement_equity_review_packet") or {}
+    if saved_packet.get("document_sha256") == result.get("document_sha256"):
+        st.info(
+            f"Review packet tersedia · {len(saved_packet.get('approved_fields') or {})} field · "
+            f"{saved_packet.get('verification_status', 'REVIEW REQUIRED')}"
+        )
+
     st.subheader("Financial ratios & cash-flow analysis")
     st.dataframe(pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]), use_container_width=True, hide_index=True)
     st.subheader("Accounting consistency checks")
