@@ -20,6 +20,7 @@ from security_controls import (
     record_audit_event,
     require_permission,
     verify_audit_chain,
+    resolve_audit_storage_path,
 )
 
 
@@ -50,7 +51,7 @@ def render_security_audit(identity: dict, secrets) -> None:
     render_page_hero("INVESTMENT GOVERNANCE CENTER", "Security & Audit Console", "Administrator controls for role mapping, access visibility, audit integrity and operational diagnostics.", "ACCESS CONTROL  ·  AUDIT INTEGRITY  ·  ADMIN")
     st.caption("Konsol administrator untuk meninjau pemetaan role dan jejak audit sistem.")
     audit_path = secrets.get("audit_db_path")
-    audit_path_value = str(audit_path) if audit_path else None
+    audit_path_value = resolve_audit_storage_path(str(audit_path) if audit_path else None)
     try:
         record_audit_event(
             actor_id,
