@@ -1,7 +1,7 @@
 import sys
 from types import ModuleType
 
-from database_health import OWNER_SCOPED_TABLES, REQUIRED_TABLES, check_postgres_health
+from database_health import AUDIT_TABLES, OWNER_SCOPED_TABLES, REQUIRED_TABLES, check_postgres_health
 
 
 def _install_fake_postgres(monkeypatch, *, rls_enabled=False, force_rls=False,
@@ -103,7 +103,7 @@ def test_database_health_requires_rls_and_restricted_application_role(monkeypatc
     assert result["application_role"] == {
         "name": "app_role", "superuser": False, "bypass_rls": False,
     }
-    assert {item["scope"] for item in result["rls_issues"]} == OWNER_SCOPED_TABLES
+    assert {item["scope"] for item in result["rls_issues"]} == OWNER_SCOPED_TABLES | AUDIT_TABLES
     assert result["latency_ms"] >= 0
 
 
