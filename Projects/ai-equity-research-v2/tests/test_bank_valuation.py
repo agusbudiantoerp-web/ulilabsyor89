@@ -162,7 +162,7 @@ class BankValuationTests(unittest.TestCase):
         self.assertEqual(result["status"], "REVIEW REQUIRED")
         self.assertTrue(result["source_url_valid_https"])
         self.assertFalse(result["source_url_official"])
-        self.assertTrue(any("allowlist" in note for note in result["notes"]))
+        self.assertTrue(any("approved domain" in note for note in result["notes"]))
 
     def test_official_domain_must_match_the_bank_issuer(self):
         data = sample_bank()
