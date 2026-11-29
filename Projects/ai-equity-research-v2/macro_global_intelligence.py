@@ -150,10 +150,10 @@ def build_research_report(news: list[dict], macro: dict) -> str:
 def generate_ai_report(news: list[dict], macro: dict, secrets=None) -> str:
     """Use configured Ollama when reachable; otherwise disclose deterministic fallback."""
     import os
-    base_url = os.getenv("OLLAMA_BASE_URL", "").strip()
+    base_url = (os.getenv("OLLAMA_BASE_URL") or os.getenv("OLLAMA_URL") or "").strip()
     model = os.getenv("OLLAMA_MODEL", "gemma4:latest").strip()
     if secrets is not None:
-        base_url = base_url or str(_secret_value(secrets, "ollama", "base_url") or "").strip()
+        base_url = base_url or str(_secret_value(secrets, "ollama", "base_url") or _secret_value(secrets, "ollama", "url") or _secret_value(secrets, "OLLAMA_URL") or "").strip()
         model = str(_secret_value(secrets, "ollama", "model") or model).strip()
     if base_url:
         prompt = ("You are a cautious institutional macro research analyst. Write in Indonesian. "
@@ -161,8 +161,9 @@ def generate_ai_report(news: list[dict], macro: dict, secrets=None) -> str:
             "interpretations and uncertainty. Explain IDX/US sector implications and Bull/Base/Bear scenarios. "
             "Cite every headline URL. State that this is not investment advice.\n\n" + build_research_report(news, macro))
         try:
-            response = requests.post(base_url.rstrip("/") + "/api/generate",
-                json={"model": model, "prompt": prompt, "stream": False}, timeout=120)
+            endpoint = base_url if base_url.rstrip("/").endswith("/api/generate") else base_url.rstrip("/") + "/api/generate"
+            response = requests.post(endpoint,
+                json={"model": model, "prompt": prompt, "stream": False}, timeout=int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "300")))
             response.raise_for_status()
             answer = str(response.json().get("response", "")).strip()
             if answer: return "AI-ASSISTED REPORT · " + model + "\n\n" + answer
