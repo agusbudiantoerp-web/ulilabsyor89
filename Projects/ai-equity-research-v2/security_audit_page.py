@@ -60,7 +60,7 @@ def render_security_audit(identity: dict, secrets) -> None:
             details={"view": "security_audit_console"},
             path=audit_path_value,
         )
-        events = list_audit_events(limit=500, path=audit_path_value)
+        events = list_audit_events(limit=500, path=audit_path_value, actor_id=actor_id, actor_role=actor_role)
     except Exception as exc:
         st.error(
             "Audit console dikunci karena penyimpanan audit tidak dapat diakses "
@@ -194,7 +194,7 @@ def render_security_audit(identity: dict, secrets) -> None:
     st.subheader("Integritas audit log")
     if st.button("Verifikasi hash chain audit", type="primary", key="audit_verify_chain"):
         try:
-            result = verify_audit_chain(path=audit_path_value)
+            result = verify_audit_chain(path=audit_path_value, actor_id=actor_id, actor_role=actor_role)
             if result.get("valid"):
                 st.success(
                     f"Hash chain valid. {result.get('checked_events', 0)} event diperiksa."
