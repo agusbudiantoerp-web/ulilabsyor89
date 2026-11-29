@@ -164,6 +164,27 @@ class BankValuationTests(unittest.TestCase):
         self.assertFalse(result["source_url_official"])
         self.assertTrue(any("allowlist" in note for note in result["notes"]))
 
+    def test_official_domain_must_match_the_bank_issuer(self):
+        data = sample_bank()
+        data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-09-30"
+        result = assess_bank_data(
+            data,
+            manual_metrics={
+                "NPL gross (%)": 2.5, "CAR (%)": 24.0,
+                "LDR (%)": 85.0, "NIM (%)": 6.0,
+                "Official reported ROE (%)": 20.41,
+            },
+            source_name="Issuer filing",
+            source_period="2026-09-30",
+            source_url="https://www.bri.co.id/investor/quarterly-report.pdf",
+            source_confirmed=True,
+        )
+        self.assertTrue(result["source_url_valid_https"])
+        self.assertFalse(result["source_url_official"])
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+
     def test_bank_quality_rejects_invalid_or_credentialed_source_urls(self):
         data = sample_bank()
         data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
