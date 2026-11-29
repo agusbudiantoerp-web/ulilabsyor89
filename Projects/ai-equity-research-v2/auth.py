@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from security_controls import record_audit_event, resolve_role_for_subject
+from security_controls import record_audit_event, resolve_role_for_subject, resolve_audit_storage_path
 
 
 def oidc_provider_name(secrets: Any) -> str | None:
@@ -94,7 +94,7 @@ def audit_login_once(st_module: Any, identity: dict) -> None:
         "LOGIN",
         "streamlit_session",
         details={"authentication": "OIDC"},
-        path=str(audit_path) if audit_path else None,
+        path=resolve_audit_storage_path(str(audit_path) if audit_path else None),
     )
     st_module.session_state[key] = True
 
