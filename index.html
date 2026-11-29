@@ -114,6 +114,9 @@ footer{padding:28px 0;color:var(--muted);font:.78rem var(--mono)}
 @media(max-width:900px){.hero-grid{grid-template-columns:1fr}.hero:after{width:55%;height:40%;top:30%}.grid{grid-template-columns:repeat(2,1fr)}nav{gap:13px}.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(2){border-right:0}.stat:nth-child(-n+2){border-bottom:1px solid var(--line)}}
 @media(max-width:620px){.wrap{width:min(var(--max),calc(100% - 28px))}.header-inner{align-items:flex-start;flex-direction:column;padding:12px 0}.brand{font-size:.95rem}nav{width:100%;padding-bottom:4px}.hero{padding-top:56px}.grid,.projects,.calc,.two-col{grid-template-columns:1fr}.stats{margin-top:36px}.stat{padding:16px}.section-head{display:block}section{padding:62px 0}fieldset{grid-template-columns:1fr}.terminal-body iframe{min-height:480px}.floating-job{right:10px;bottom:10px;font-size:.82rem;padding:10px 12px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation:none!important;transition:none!important}}
+.ai-featured{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:26px 30px;margin:0 0 28px;background:linear-gradient(110deg,rgba(0,209,178,.09),rgba(17,27,35,.96) 52%);border:1px solid #35505e;border-left:3px solid var(--accent2);box-shadow:0 14px 34px rgba(0,0,0,.16)}
+.ai-featured-copy{min-width:0}.ai-featured-label{display:inline-flex;align-items:center;gap:9px;color:var(--accent2);font:600 .7rem var(--mono);letter-spacing:.12em}.ai-featured-label i{width:7px;height:7px;border-radius:50%;background:var(--accent2);box-shadow:0 0 12px rgba(0,209,178,.7)}.ai-featured h3{font-size:clamp(1.3rem,2.5vw,1.8rem);margin:9px 0 7px}.ai-featured p{margin:0;color:var(--muted);max-width:68ch;font-size:.92rem}.ai-featured-link{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:space-between;gap:26px;min-width:205px;padding:13px 16px;text-decoration:none;background:var(--accent2);border:1px solid var(--accent2);color:#061412!important;font-weight:700;transition:transform .2s,filter .2s}.ai-featured-link:hover{transform:translateY(-2px);filter:brightness(1.08)}.ai-featured-link b{font-size:1.15rem}
+@media(max-width:620px){.ai-featured{align-items:stretch;flex-direction:column;padding:21px;gap:18px}.ai-featured-link{width:100%;min-width:0}}
 </style>
 </head>
 <body>
@@ -183,7 +186,11 @@ footer{padding:28px 0;color:var(--muted);font:.78rem var(--mono)}
 </div></section>
 
 <section id="terminal-section"><div class="wrap">
- <div class="section-head"><div><div class="section-no">04 / AI APPLICATION LAB</div><h2>Decision tools.<br>Built to explore.</h2></div><p class="sub">Pilih aplikasi yang tersedia, kemudian muat terminal. Aplikasi dibuka di dalam halaman ini.</p><div class="actions"><a class="btn" href="https://ai-equity-research-terbaru.streamlit.app/" target="_blank" rel="noopener">Live Demo – AI Equity Research V2 ↗</a></div></div>
+ <div class="section-head"><div><div class="section-no">04 / AI APPLICATION LAB</div><h2>Decision tools.<br>Built to explore.</h2></div><p class="sub">Pilih aplikasi yang tersedia, kemudian muat terminal. Aplikasi dibuka di dalam halaman ini.</p></div>
+ <article class="ai-featured">
+  <div class="ai-featured-copy"><span class="ai-featured-label"><i></i> FEATURED APPLICATION · IDX / US</span><h3>AI Equity Research V2</h3><p>Institutional-style equity research, portfolio intelligence, valuation analytics, dan investment governance dalam satu workspace.</p></div>
+  <a class="ai-featured-link" href="https://ai-equity-research-terbaru.streamlit.app/" target="_blank" rel="noopener"><span>Launch Live Demo</span><b aria-hidden="true">↗</b></a>
+ </article>
  <div class="filters" id="tabs" role="group" aria-label="Pilih aplikasi"></div>
  <div class="terminal"><div class="terminal-bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span class="address" id="taddr">Loading application registry…</span><a id="tnew" href="#" target="_blank" rel="noopener" hidden>Open in new tab ↗</a></div><div class="terminal-body" id="tbody"></div></div>
  <p class="note">Analisis bersifat edukatif/ilustratif, bukan rekomendasi investasi. Data dapat berasal dari penyedia pihak ketiga dan tidak selalu real-time.</p>
