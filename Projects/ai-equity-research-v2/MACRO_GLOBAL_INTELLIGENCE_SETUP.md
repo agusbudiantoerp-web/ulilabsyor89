@@ -22,7 +22,7 @@ allowed_chat_ids = "-1001234567890,123456789"
 
 Alternatively use environment variables TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_CHAT_IDS.
 
-Telegram delivery is fail-closed: a token AND a non-empty numeric chat allowlist are required. Dashboard reports and news digests are sent only on explicit user action. For scheduled delivery, run macro_news_telegram.py from an always-on local PC using Windows Task Scheduler or cron. It sends unseen headlines within the configured lookback window and stores sent URLs in data/macro_news_telegram.sqlite3. Configure OLLAMA_BASE_URL and OLLAMA_MODEL (or [ollama] secrets) for LLM-assisted report drafting; without it the module clearly labels its deterministic fallback.
+Telegram delivery is fail-closed: a token AND a non-empty numeric chat allowlist are required. Dashboard reports and news digests are sent only on explicit user action. For scheduled delivery, run macro_news_telegram.py from an always-on local PC using Windows Task Scheduler or cron. It sends unseen headlines within the configured lookback window and stores sent URLs in data/macro_news_telegram.sqlite3. Configure OLLAMA_URL (the existing project setting, including /api/generate) or OLLAMA_BASE_URL plus OLLAMA_MODEL for LLM-assisted report drafting; [ollama] url/model secrets are also supported. Without a reachable endpoint the module clearly labels its deterministic fallback.
 
 
 ## Windows Task Scheduler (automatic Telegram headlines)
