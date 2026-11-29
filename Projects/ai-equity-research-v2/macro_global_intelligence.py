@@ -146,6 +146,42 @@ def build_research_report(news: list[dict], macro: dict) -> str:
         "- This report is decision support, not investment advice."])
     return "\n".join(lines)
 
+
+def generate_ai_report(news: list[dict], macro: dict, secrets=None) -> str:
+    """Use configured Ollama when reachable; otherwise disclose deterministic fallback."""
+    import os
+    base_url = os.getenv("OLLAMA_BASE_URL", "").strip()
+    model = os.getenv("OLLAMA_MODEL", "gemma4:latest").strip()
+    if secrets is not None:
+        base_url = base_url or str(_secret_value(secrets, "ollama", "base_url") or "").strip()
+        model = str(_secret_value(secrets, "ollama", "model") or model).strip()
+    if base_url:
+        prompt = ("You are a cautious institutional macro research analyst. Write in Indonesian. "
+            "Use only supplied facts; do not invent dates, values or causal links. Distinguish facts, "
+            "interpretations and uncertainty. Explain IDX/US sector implications and Bull/Base/Bear scenarios. "
+            "Cite every headline URL. State that this is not investment advice.\n\n" + build_research_report(news, macro))
+        try:
+            response = requests.post(base_url.rstrip("/") + "/api/generate",
+                json={"model": model, "prompt": prompt, "stream": False}, timeout=120)
+            response.raise_for_status()
+            answer = str(response.json().get("response", "")).strip()
+            if answer: return "AI-ASSISTED REPORT · " + model + "\n\n" + answer
+        except Exception as exc:
+            return "OLLAMA UNAVAILABLE — RULE-BASED FALLBACK\nReason: " + str(exc)[:180] + "\n\n" + build_research_report(news, macro)
+    return "RULE-BASED REPORT · OLLAMA NOT CONFIGURED\nConfigure OLLAMA_BASE_URL and OLLAMA_MODEL to enable LLM analysis.\n\n" + build_research_report(news, macro)
+
+def build_news_digest(news: list[dict], limit: int = 10) -> str:
+    tagged = [classify_news(item) for item in news[:limit]]
+    lines = ["AI EQUITY RESEARCH V2 · MACRO & GLOBAL NEWS ALERT", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")]
+    if not tagged: return "\n".join(lines + ["Tidak ada berita yang berhasil diambil."])
+    for item in tagged:
+        lines.extend(["", f"[{item['sentiment']}] {item['title']}",
+            "Wilayah: " + item.get("region", "N/A") + " | Sektor: " + ", ".join(item["sectors"]),
+            "Saham pantauan: " + (", ".join(item["tickers"]) or "Belum dipetakan"),
+            "Sumber: " + item["url"]])
+    lines.append("\nCatatan: sentimen berbasis kata kunci; validasi berita dan eksposur emiten sebelum mengambil keputusan.")
+    return "\n".join(lines)
+
 def _secret_value(secrets, *keys):
     current = secrets
     for key in keys:
@@ -216,6 +252,12 @@ def render_macro_global_intelligence():
             with st.spinner("Mengambil RSS berita nasional dan global..."): st.session_state["macro_news_cache"] = fetch_news(limit)
         news = st.session_state["macro_news_cache"]
         st.caption(f"{len(news)} berita tersimpan pada sesi ini.")
+        if news and st.button("Kirim ringkasan berita terbaru ke Telegram", key="macro_send_news"):
+            try:
+                result = send_telegram_message(build_news_digest(news), st.secrets)
+                st.success(f"Ringkasan berita terkirim: {result['sent_messages']} pesan.")
+            except Exception as exc:
+                st.error(str(exc))
         if news:
             for item in [classify_news(x) for x in news]:
                 with st.expander(f"{item['title']} · {item['sentiment']}"):
@@ -256,7 +298,8 @@ def render_macro_global_intelligence():
         st.markdown("#### AI Macro Research Reports")
         news, snap = st.session_state["macro_news_cache"], st.session_state["macro_snapshot_cache"]
         if st.button("Generate macro research report", type="primary", key="macro_report"):
-            st.session_state["macro_report_text"] = build_research_report(news, snap)
+            with st.spinner("Menyusun laporan; Ollama digunakan bila endpoint tersedia..."):
+                st.session_state["macro_report_text"] = generate_ai_report(news, snap, st.secrets)
         report = st.session_state.get("macro_report_text", "")
         if report:
             st.text_area("Research report", report, height=360)
