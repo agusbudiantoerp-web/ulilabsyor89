@@ -149,6 +149,13 @@ def initialize_postgres_audit_schema() -> None:
             cur.execute("UPDATE audit_chain_lock SET last_hash=COALESCE((SELECT event_hash FROM audit_events ORDER BY id DESC LIMIT 1), 'GENESIS') WHERE id=1")
 
 
+def resolve_audit_storage_path(configured_path: str | None = None) -> str | None:
+    """Prefer the configured PostgreSQL audit store over a legacy SQLite path."""
+    if _database_url():
+        return None
+    return str(configured_path) if configured_path else None
+
+
 def _connect(
     path: str | None = None, *, actor_id: str | None = None,
     actor_role: str | None = None,
