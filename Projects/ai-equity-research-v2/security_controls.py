@@ -149,10 +149,15 @@ def initialize_postgres_audit_schema() -> None:
             cur.execute("UPDATE audit_chain_lock SET last_hash=COALESCE((SELECT event_hash FROM audit_events ORDER BY id DESC LIMIT 1), 'GENESIS') WHERE id=1")
 
 
-def _connect(path: str | None = None):
+def _connect(
+    path: str | None = None, *, actor_id: str | None = None,
+    actor_role: str | None = None,
+):
     if path is not None or not _database_url():
         return _connect_sqlite(path)
-    return _connect_postgres()
+    if not actor_id:
+        raise PermissionError("Identitas pengguna diperlukan untuk koneksi audit PostgreSQL.")
+    return _connect_postgres(str(actor_id), str(actor_role or ""))
 
 
 def _canonical_event(event: dict[str, Any]) -> str:
