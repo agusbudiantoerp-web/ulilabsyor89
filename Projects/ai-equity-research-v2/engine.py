@@ -385,8 +385,14 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
     quote_currency, financial_currency, quote_currency_source, financial_currency_source = (
         _resolve_currencies(info, fast_info, market_info["market"])
     )
+    market_reference_price = (
+        _number(fast_info.get("last_price"))
+        or _number(info.get("currentPrice"))
+        or _number(info.get("regularMarketPrice"))
+        or latest
+    )
     shares_outstanding, shares_source = _resolve_shares_outstanding(
-        info, fast_info, latest
+        info, fast_info, market_reference_price
     )
     market_cap = (
         _number(info.get("marketCap"))
