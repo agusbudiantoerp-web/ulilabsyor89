@@ -6,6 +6,41 @@ from reports import make_excel_report, make_pdf_report
 from security import parse_allowed_chat_ids, is_authorized_chat
 
 class EngineTests(unittest.TestCase):
+
+    def test_idx_currency_fallback(self):
+        from engine import _resolve_currencies
+        self.assertEqual(_resolve_currencies({}, {}, "IDX")[:2], ("IDR", "IDR"))
+
+    def test_us_currency_fallback(self):
+        from engine import _resolve_currencies
+        self.assertEqual(_resolve_currencies({}, {}, "US")[:2], ("USD", "USD"))
+
+    def test_explicit_financial_currency_is_preserved(self):
+        from engine import _resolve_currencies
+        self.assertEqual(_resolve_currencies({"currency":"IDR","financialCurrency":"USD"}, {}, "IDX")[:2], ("IDR", "USD"))
+
+    def test_shares_prefers_reported_value(self):
+        from engine import _resolve_shares_outstanding
+        value, source = _resolve_shares_outstanding({"sharesOutstanding":1000}, {"shares":900}, 10)
+        self.assertEqual(value, 1000)
+        self.assertIn("sharesOutstanding", source)
+
+    def test_shares_uses_fast_info_fallback(self):
+        from engine import _resolve_shares_outstanding
+        value, source = _resolve_shares_outstanding({}, {"shares":900}, 10)
+        self.assertEqual(value, 900)
+        self.assertIn("fast_info", source)
+
+    def test_shares_can_be_implied_from_market_cap(self):
+        from engine import _resolve_shares_outstanding
+        value, source = _resolve_shares_outstanding({"marketCap":10000}, {}, 10)
+        self.assertEqual(value, 1000)
+        self.assertIn("Implied estimate", source)
+
+    def test_shares_missing_without_market_cap(self):
+        from engine import _resolve_shares_outstanding
+        self.assertEqual(_resolve_shares_outstanding({}, {}, 10), (None, "unavailable"))
+
     def test_idx_ticker_suffix(self): self.assertEqual(normalize_ticker("antm"), "ANTM.JK")
     def test_explicit_suffix_kept(self): self.assertEqual(normalize_ticker("ANTM.JK"), "ANTM.JK")
     def test_non_idx_exchange_rejected_in_v1(self):
