@@ -326,7 +326,8 @@ def fetch_world_bank_pink_sheet() -> list[dict]:
     """Monthly benchmark commodity prices from the World Bank Pink Sheet workbook."""
     import pandas as pd
     from io import BytesIO
-    response = _safe_get(_pink_sheet_download_url())
+    response = requests.get(_pink_sheet_download_url(), timeout=45, headers={"User-Agent": "AIEquityResearchV2/1.0"})
+    response.raise_for_status()
     frame = pd.read_excel(BytesIO(response.content), sheet_name="Monthly Prices", header=4, engine="openpyxl")
     if frame.empty or len(frame.index) < 2:
         return []
@@ -470,8 +471,8 @@ def build_smart_alert_message(alerts: list[dict], threshold: float = 1.5) -> str
              f"Trigger: perubahan harian >= {threshold:.2f}% atau headline kebijakan/geopolitik prioritas."]
     for alert in alerts[:20]:
         lines.extend(["", f"[{alert['kind']}] {alert['title']}", alert["detail"]])
-    lines.append("\\nCatatan: alert berbasis aturan dan data provider; verifikasi sumber primer, waktu, likuiditas, dan eksposur emiten.")
-    return "\\n".join(lines)
+    lines.append("\nCatatan: alert berbasis aturan dan data provider; verifikasi sumber primer, waktu, likuiditas, dan eksposur emiten.")
+    return "\n".join(lines)
 
 def build_macro_snapshot() -> dict:
     snapshot = {"market": [], "fred": {}, "world_bank": {}, "errors": []}
@@ -626,7 +627,7 @@ def render_macro_global_intelligence():
             st.write(f"- {event['date']} {event['time']} WIB · {event['region']} · {event['name']}")
             if st.button("Kirim pengingat Telegram",key=f"macro_event_{index}"):
                 try:
-                    result=send_telegram_message(f"ECONOMIC EVENT REMINDER\\n{event['date']} {event['time']} WIB · {event['region']}\\n{event['name']}",st.secrets)
+                    result=send_telegram_message(f"ECONOMIC EVENT REMINDER\n{event['date']} {event['time']} WIB · {event['region']}\n{event['name']}",st.secrets)
                     st.success(f"Pengingat terkirim: {result['sent_messages']} pesan.")
                 except Exception as exc: st.error(str(exc))
     with tabs[6]:
