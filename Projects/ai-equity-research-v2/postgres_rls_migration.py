@@ -32,7 +32,7 @@ REQUIRED_GRANTS = {
     "portfolio_cashflow_events": ("SELECT", "INSERT", "DELETE"),
     "portfolio_valuations": ("SELECT", "INSERT", "UPDATE", "DELETE"),
     "audit_events": ("SELECT", "INSERT"),
-    "audit_chain_lock": ("SELECT", "INSERT", "UPDATE"),
+    "audit_chain_lock": ("SELECT", "UPDATE"),
 }
 
 
@@ -133,6 +133,10 @@ def apply_rls_policies() -> tuple[str, ...]:
 
             schema_ident = sql.Identifier(schema)
             role_ident = sql.Identifier(runtime_role)
+            # Keep a single global chain head so user-scoped audit readers do not
+            # need to query other tenants' event rows when appending new events.
+            cursor.execute(sql.SQL("ALTER TABLE {} ADD COLUMN IF NOT EXISTS last_hash TEXT NOT NULL DEFAULT 'GENESIS'").format(sql.Identifier(schema, "audit_chain_lock")))
+            cursor.execute(sql.SQL("UPDATE {} SET last_hash=COALESCE((SELECT event_hash FROM {} ORDER BY id DESC LIMIT 1), 'GENESIS') WHERE id=1").format(sql.Identifier(schema, "audit_chain_lock"), sql.Identifier(schema, "audit_events")))
             owner_expr = "owner_id = NULLIF(current_setting('app.current_owner_id', true), '')"
             actor_expr = "reviewer_id = NULLIF(current_setting('app.current_actor_id', true), '')"
             review_table = sql.Identifier(schema, "research_thesis_reviews").as_string(connection)
@@ -207,6 +211,31 @@ def apply_rls_policies() -> tuple[str, ...]:
                             sequence_ident, role_ident
                         )
                     )
+
+            # Audit events are visible to their actor and to administrators only.
+            audit_events = sql.Identifier(schema, "audit_events")
+            audit_lock = sql.Identifier(schema, "audit_chain_lock")
+            cursor.execute(sql.SQL("ALTER TABLE {} ENABLE ROW LEVEL SECURITY").format(audit_events))
+            cursor.execute(sql.SQL("ALTER TABLE {} FORCE ROW LEVEL SECURITY").format(audit_events))
+            cursor.execute(sql.SQL("DROP POLICY IF EXISTS ai_equity_audit_select ON {}").format(audit_events))
+            cursor.execute(sql.SQL("DROP POLICY IF EXISTS ai_equity_audit_insert ON {}").format(audit_events))
+            cursor.execute(sql.SQL(
+                "CREATE POLICY ai_equity_audit_select ON {} FOR SELECT TO {} "
+                "USING (NULLIF(current_setting('app.current_actor_role', true), '') = 'admin' "
+                "OR actor_id = NULLIF(current_setting('app.current_actor_id', true), ''))"
+            ).format(audit_events, role_ident))
+            cursor.execute(sql.SQL(
+                "CREATE POLICY ai_equity_audit_insert ON {} FOR INSERT TO {} "
+                "WITH CHECK (actor_id = NULLIF(current_setting('app.current_actor_id', true), '') "
+                "AND actor_role = NULLIF(current_setting('app.current_actor_role', true), ''))"
+            ).format(audit_events, role_ident))
+            cursor.execute(sql.SQL("REVOKE INSERT ON TABLE {} FROM {}").format(audit_lock, role_ident))
+            cursor.execute(sql.SQL("ALTER TABLE {} ENABLE ROW LEVEL SECURITY").format(audit_lock))
+            cursor.execute(sql.SQL("ALTER TABLE {} FORCE ROW LEVEL SECURITY").format(audit_lock))
+            cursor.execute(sql.SQL("DROP POLICY IF EXISTS ai_equity_audit_chain_lock ON {}").format(audit_lock))
+            cursor.execute(sql.SQL(
+                "CREATE POLICY ai_equity_audit_chain_lock ON {} FOR ALL TO {} USING (id=1) WITH CHECK (id=1)"
+            ).format(audit_lock, role_ident))
 
             for table in OWNER_SCOPED_TABLES:
                 table_ident = sql.Identifier(schema, table)

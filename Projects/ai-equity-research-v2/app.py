@@ -11,8 +11,12 @@ from thesis_review_page import render_thesis_reviews
 
 from auth import audit_login_once, get_claim, logout, oidc_is_configured, oidc_provider_name, resolve_streamlit_identity
 from equity_research_page import render_equity_research
+from equity_multi_analysis_page import render_equity_multi_analysis
+from bank_valuation_page import render_bank_valuation
+from financial_statement_page import render_financial_statement_analyzer
 from security_controls import require_permission
 from security_audit_page import render_security_audit
+from macro_global_intelligence import render_macro_global_intelligence as render_macro_global_intelligence_page
 from unified_dashboard_pages import (
     render_daily_signal,
     render_portfolio_risk,
@@ -29,7 +33,7 @@ st.set_page_config(
 
 apply_workspace_theme()
 
-st.markdown("""<section class="aer-hero"><div class="aer-eyebrow">Advanced Equity Intelligence · IDX / US</div><div class="aer-title">AI Equity Research Workspace</div><div class="aer-subtitle">Institutional-style research, portfolio intelligence, valuation analytics and investment governance in one connected workspace.</div><span class="aer-chip">LIVE RESEARCH WORKSPACE &nbsp;·&nbsp; MULTI-MARKET &nbsp;·&nbsp; AUDIT-READY</span></section>""", unsafe_allow_html=True)
+st.markdown("""<section class="aer-hero"><div class="aer-eyebrow">Advanced Equity Intelligence · IDX / US</div><div class="aer-title">AI Equity Research Workspace</div><div class="aer-subtitle">Institutional-style research, portfolio intelligence, valuation analytics and investment governance in one connected workspace.</div><span class="aer-chip">LIVE RESEARCH WORKSPACE &nbsp;·&nbsp; MULTI-MARKET &nbsp;·&nbsp; AUDIT-AWARE</span></section>""", unsafe_allow_html=True)
 st.caption("Research decision-support platform · Data provenance and risk controls are integral to every workflow.")
 st.warning("Platform riset dan pengambilan keputusan. Bukan nasihat investasi atau sistem eksekusi order.")
 
@@ -38,7 +42,7 @@ if not oidc_is_configured(st.secrets):
     st.markdown(
         "Administrator harus mengatur Streamlit Secrets sesuai panduan "
         "[OIDC_SETUP.md](https://github.com/agusbudiantoerp-web/ulilabsyor89/blob/"
-        "feature/advanced-equity-intelligence/Projects/ai-equity-research-v2/OIDC_SETUP.md)."
+        "recovery/ai-equity-research-2026-11-28/Projects/ai-equity-research-v2/OIDC_SETUP.md)."
     )
     st.stop()
 
@@ -83,14 +87,18 @@ except Exception:
 
 PAGES = {
     "1. Equity Research": (render_equity_research, "run_analysis"),
+    "1b. Equity Micro & Multi-Analysis": (render_equity_multi_analysis, "run_analysis"),
     "2. Daily Stock Signal": (render_daily_signal, "run_analysis"),
     "3. Portfolio & Risk Management": (render_portfolio_risk, "manage_portfolio"),
     "3b. Cash Flow & Return Ledger": (render_portfolio_cashflow, "manage_portfolio"),
     "3c. Valuation Intelligence": (render_valuation_intelligence, "run_analysis"),
+    "3ca. Bank Valuation Intelligence": (render_bank_valuation, "run_analysis"),
     "3d. Cross-Market & Monte Carlo": (render_cross_market_simulation, "manage_portfolio"),
     "3e. Corporate Actions Calendar": (render_corporate_action_calendar, "run_analysis"),
     "3f. Investment Thesis": (render_investment_thesis, "manage_thesis"),
     "3g. Thesis Review Inbox": (render_thesis_reviews, "approve_thesis"),
+    "3h. PDF Financial Statement Analyzer": (render_financial_statement_analyzer, "run_analysis"),
+    "3i. Macro & Global Intelligence": (render_macro_global_intelligence_page, "run_analysis"),
     "4. Backtesting": (render_backtesting, "run_analysis"),
     "5. Performance Dashboard": (render_performance_dashboard, "view_dashboard"),
     "6. Security & Audit (Admin)": (lambda: render_security_audit(identity, st.secrets), "view_audit"),
@@ -128,3 +136,33 @@ with st.sidebar:
 render_function, required_permission = PAGES[selected]
 require_permission(identity["role"], required_permission)
 render_function()
+
+
+st.markdown(
+    """
+    <div class="aer-footer">
+      <div class="aer-footer-name">Agus Budianto Ulil Absyor S.T.,M.M.,M.LSCM.,M.AIB</div>
+      <div class="aer-footer-copy">Copyright © 2026 · AI Equity Research V2</div>
+    </div>
+    <style>
+      .aer-footer {
+        margin-top: 3rem;
+        padding: 1.25rem 0 .5rem;
+        border-top: 1px solid rgba(91, 170, 220, .20);
+        text-align: center;
+      }
+      .aer-footer-name {
+        color: #c9e8ff;
+        font-size: .88rem;
+        font-weight: 700;
+        letter-spacing: .025em;
+      }
+      .aer-footer-copy {
+        color: #91a7c1;
+        font-size: .75rem;
+        margin-top: .35rem;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)

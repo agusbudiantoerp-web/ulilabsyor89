@@ -9,8 +9,15 @@ import requests
 from pypdf import PdfReader
 
 MAX_PDF_BYTES = 25 * 1024 * 1024
-ALLOWED_HOSTS = {"bri.co.id", "www.bri.co.id", "ir-bri.com", "www.ir-bri.com", "bankmandiri.co.id", "www.bankmandiri.co.id"}
-BANK_FILING_REGISTRY = {"BBRI": {
+ALLOWED_HOSTS = {"bri.co.id", "www.bri.co.id", "ir-bri.com", "www.ir-bri.com", "bankmandiri.co.id", "www.bankmandiri.co.id", "bca.co.id", "www.bca.co.id", "pustaka.bca.co.id"}
+# BCA 9M26 ratios remain review-only; the generic ROE parser does not infer an equity basis from an ROE label.
+BANK_FILING_REGISTRY = {"BBCA": {
+    "issuer": "PT Bank Central Asia Tbk",
+    "title": "Financial Report September 2026 — Financial Ratios",
+    "period": "2026-09-30",
+    "url": "https://pustaka.bca.co.id/-/media/Feature/Report/File/S8/Laporan-Triwulan/2026/20261027-financial-report-september-2026.pdf",
+    "source_name": "BCA September 2026 Financial Ratios — official quarterly filing",
+}, "BBRI": {
     "issuer": "PT Bank Rakyat Indonesia (Persero) Tbk",
     "title": "Laporan Rasio Keuangan BRI per 30 September 2026",
     "period": "2026-09-30",
@@ -129,7 +136,7 @@ def extract_metrics_from_pdf_text(text: str, *, source_url: str, source_name: st
                                   roe_definition_mode: str = "explicit") -> dict:
     lines = [re.sub(r"\s+", " ", x).strip() for x in str(text or "").splitlines()]
     specs = {
-        "NPL gross (%)": ((r"\bNPL\s+gross\b",), ()),
+        "NPL gross (%)": ((r"\bNPL\s+gross\b", r"\bGross\s+NPL\b"), ()),
         "CAR (%)": ((r"\bKPMM\b", r"Capital\s+Adequacy\s+Ratio"), ()),
         "NIM (%)": ((r"\bNIM\b", r"Net\s+Interest\s+Margin"), ()),
         "LDR (%)": ((r"\bLDR\b", r"Loan\s+to\s+Deposit\s+Ratio"), ()),
@@ -137,8 +144,15 @@ def extract_metrics_from_pdf_text(text: str, *, source_url: str, source_name: st
     if roe_definition_mode == "bri_q3_2026":
         # Footnote 4 is average total equity only in this registered BRI Q3 2026 report.
         specs["Official reported ROE (%)"] = ((r"\bROE\b.*4\)",), (r"Tier\s*1",))
+    elif roe_definition_mode == "bca_q3_2026":
+        # BCA's registered ratio sheet labels ROE but does not state the equity
+        # denominator beside the row. Extract as a candidate only; analyst review
+        # and matching financial periods remain mandatory before use.
+        specs["Official reported ROE (%)"] = (
+            (r"Return\s+on\s+Equity\s*\(ROE\)",), (r"Tier\s*1",)
+        )
     else:
-        # For other issuers, require the equity basis to be explicit in the same row.
+        # For generic issuer uploads, require the equity basis to be explicit.
         specs["Official reported ROE (%)"] = (
             (r"\bROE\b.*(?:average\s+(?:total\s+)?equity|rata[- ]rata\s+(?:total\s+)?ekuitas)",),
             (r"Tier\s*1",),
@@ -199,7 +213,7 @@ def extract_bmri_q3_2026_metrics_from_pdf_text(text: str, *, source_url: str,
                 continue
             values = numeric.findall(line)
             if len(values) < 5:
-                for following in lines[index + 1:index + 4]:
+                for following in table_lines[index + 1:index + 4]:
                     if re.search(r"\[\[PAGE:\d+\]\]", following):
                         break
                     values.extend(numeric.findall(following))
@@ -306,13 +320,14 @@ def extract_official_bank_filing(ticker: str) -> dict:
         result = extract_metrics_from_pdf_text(text, source_url=final_url,
             source_name=config["source_name"], period=config["period"],
             document_sha256=sha256(content).hexdigest(),
-            roe_definition_mode="bri_q3_2026")
+            roe_definition_mode=("bri_q3_2026" if key == "BBRI" else "bca_q3_2026" if key == "BBCA" else "explicit"))
     result.update({"ticker": key, "issuer": config["issuer"], "document_title": config["title"],
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
         "pages_read": len(reader.pages),
         "extraction_method": (
             f"{extraction_mode}; BMRI registered 3Q26 Bank-Only 9M26 table extraction"
-            if key == "BMRI" else f"{extraction_mode}; registered BRI Q3 2026 metric extraction"
+            if key == "BMRI" else
+            f"{extraction_mode}; registered {key} Q3 2026 metric extraction (ROE remains review-only)"
         )})
     return result
 

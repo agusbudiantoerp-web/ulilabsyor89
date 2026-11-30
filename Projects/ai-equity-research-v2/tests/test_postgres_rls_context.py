@@ -34,8 +34,9 @@ def test_postgres_context_sets_transaction_local_owner_and_actor(monkeypatch):
     assert connect_with_owner_context("postgresql://private", "issuer|owner", "issuer|actor") is connection
     assert calls == [(
         "SELECT set_config('app.current_owner_id', %s, true), "
-        "set_config('app.current_actor_id', %s, true)",
-        ("issuer|owner", "issuer|actor"),
+        "set_config('app.current_actor_id', %s, true), "
+        "set_config('app.current_actor_role', %s, true)",
+        ("issuer|owner", "issuer|actor", ""),
     )]
 
 

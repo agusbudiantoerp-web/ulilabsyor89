@@ -14,6 +14,22 @@ def _data(fcf=100.0, debt=20.0, cash=30.0, shares=10.0):
     }
 
 
+def test_bank_issuer_is_blocked_from_generic_fcff_dcf_and_sensitivity():
+    bank = {
+        **_data(),
+        "ticker": "BBCA.JK",
+        "company": "PT Bank Central Asia Tbk",
+        "sector": "Financial Services",
+        "industry": "Banks - Regional",
+    }
+    result = calculate_dcf(bank)
+    sensitivity = dcf_sensitivity(bank)
+    assert result["available"] is False
+    assert "bank/asuransi" in result["reason"].lower()
+    assert sensitivity["available"] is False
+    assert "bank/asuransi" in sensitivity["reason"].lower()
+
+
 def test_standard_dcf_rejects_non_positive_equity_value():
     result = calculate_dcf(_data(debt=100_000, cash=0))
     assert result["available"] is False

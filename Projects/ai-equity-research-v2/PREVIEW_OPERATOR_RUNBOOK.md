@@ -15,7 +15,7 @@ This runbook is for a disposable Preview environment only. It does not authorize
 In Streamlit Community Cloud, create a separate app with:
 
 - Repository: `agusbudiantoerp-web/ulilabsyor89`
-- Branch: `feature/advanced-equity-intelligence`
+- Branch: `recovery/ai-equity-research-2026-11-28` (isolated recovery validation; do not merge or deploy Production)
 - Main file: `Projects/ai-equity-research-v2/app.py`
 
 Record the assigned Preview hostname. Do not change the production app.

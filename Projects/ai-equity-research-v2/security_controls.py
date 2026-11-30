@@ -100,18 +100,16 @@ def _connect_sqlite(path: str | None = None) -> sqlite3.Connection:
     return db
 
 
-def _connect_postgres():
+def _connect_postgres(actor_id: str, actor_role: str):
     url = _database_url()
     if not url:
         raise RuntimeError("DATABASE_URL belum dikonfigurasi.")
-    try:
-        import psycopg
-        from psycopg.rows import dict_row
-    except ImportError as exc:
-        raise RuntimeError("Driver PostgreSQL belum terpasang. Instal psycopg[binary].") from exc
-    # Runtime connections must never execute DDL or bootstrap schema rows.
-    # The dedicated administrator migration provisions both audit tables.
-    return psycopg.connect(url, row_factory=dict_row, connect_timeout=15)
+    from postgres_rls import connect_with_owner_context
+    # Audit access is scoped to the authenticated actor; admin visibility is
+    # granted by the database policy only when this trusted role context is set.
+    return connect_with_owner_context(
+        url, owner_id=actor_id, actor_id=actor_id, actor_role=actor_role,
+    )
 
 
 def initialize_postgres_audit_schema() -> None:
@@ -147,12 +145,26 @@ def initialize_postgres_audit_schema() -> None:
                 )
             """)
             cur.execute("INSERT INTO audit_chain_lock(id) VALUES(1) ON CONFLICT(id) DO NOTHING")
+            cur.execute("ALTER TABLE audit_chain_lock ADD COLUMN IF NOT EXISTS last_hash TEXT NOT NULL DEFAULT 'GENESIS'")
+            cur.execute("UPDATE audit_chain_lock SET last_hash=COALESCE((SELECT event_hash FROM audit_events ORDER BY id DESC LIMIT 1), 'GENESIS') WHERE id=1")
 
 
-def _connect(path: str | None = None):
+def resolve_audit_storage_path(configured_path: str | None = None) -> str | None:
+    """Prefer the configured PostgreSQL audit store over a legacy SQLite path."""
+    if _database_url():
+        return None
+    return str(configured_path) if configured_path else None
+
+
+def _connect(
+    path: str | None = None, *, actor_id: str | None = None,
+    actor_role: str | None = None,
+):
     if path is not None or not _database_url():
         return _connect_sqlite(path)
-    return _connect_postgres()
+    if not actor_id:
+        raise PermissionError("Identitas pengguna diperlukan untuk koneksi audit PostgreSQL.")
+    return _connect_postgres(str(actor_id), str(actor_role or ""))
 
 
 def _canonical_event(event: dict[str, Any]) -> str:
@@ -201,14 +213,15 @@ def record_audit_event(
         raise ValueError("Audit details tidak boleh memuat kredensial atau secret.")
 
     if path is None and _database_url():
-        with _connect_postgres() as db:
+        with _connect_postgres(actor, role) as db:
             with db.cursor() as cur:
-                # A single-row lock serializes hash-chain appends across app instances.
-                cur.execute("SELECT id FROM audit_chain_lock WHERE id=1 FOR UPDATE")
-                previous = db.execute(
-                    "SELECT event_hash FROM audit_events ORDER BY id DESC LIMIT 1"
-                ).fetchone()
-                previous_hash = str(previous["event_hash"]) if previous else "GENESIS"
+                # The global head is stored separately so tenant-scoped readers
+                # never need unrestricted SELECT access to other audit events.
+                cur.execute("SELECT last_hash FROM audit_chain_lock WHERE id=1 FOR UPDATE")
+                lock_row = cur.fetchone()
+                if not lock_row:
+                    raise RuntimeError("Audit chain lock is not provisioned.")
+                previous_hash = str(lock_row["last_hash"] or "GENESIS")
                 event = {
                     "occurred_at": datetime.now(timezone.utc).isoformat(),
                     "actor_id": actor, "actor_role": role, "action": action_value,
@@ -225,7 +238,9 @@ def record_audit_event(
                     event["occurred_at"], actor, role, action_value, resource,
                     event["resource_id"], event["details_json"], previous_hash, event_hash,
                 ))
-                return int(cur.fetchone()["id"])
+                event_id = int(cur.fetchone()["id"])
+                cur.execute("UPDATE audit_chain_lock SET last_hash=%s WHERE id=1", (event_hash,))
+                return event_id
 
     with _connect_sqlite(path) as db:
         # Serialize local appends so concurrent writers cannot fork the hash chain.
@@ -257,8 +272,17 @@ def record_audit_event(
         return int(cur.lastrowid)
 
 
-def verify_audit_chain(path: str | None = None) -> dict:
-    with _connect(path) as db:
+def verify_audit_chain(
+    path: str | None = None, *, actor_id: str | None = None,
+    actor_role: str | None = None,
+) -> dict:
+    if path is None and _database_url():
+        if not actor_id or normalize_role(actor_role) != "admin":
+            raise PermissionError("Verifikasi seluruh hash chain hanya tersedia untuk administrator.")
+        db_context = _connect_postgres(str(actor_id), str(actor_role))
+    else:
+        db_context = _connect(path)
+    with db_context as db:
         rows = db.execute("SELECT * FROM audit_events ORDER BY id").fetchall()
     previous_hash = "GENESIS"
     for row in rows:
@@ -279,7 +303,10 @@ def verify_audit_chain(path: str | None = None) -> dict:
     return {"valid": True, "checked_events": len(rows), "failed_event_id": None}
 
 
-def list_audit_events(limit: int = 100, path: str | None = None) -> list[dict]:
+def list_audit_events(
+    limit: int = 100, path: str | None = None, *,
+    actor_id: str | None = None, actor_role: str | None = None,
+) -> list[dict]:
     if isinstance(limit, bool) or not isinstance(limit, numbers.Integral) or int(limit) < 1:
         raise ValueError("Limit harus berupa bilangan bulat positif.")
     bounded = min(int(limit), 1000)
@@ -289,7 +316,9 @@ def list_audit_events(limit: int = 100, path: str | None = None) -> list[dict]:
         "FROM audit_events ORDER BY id DESC LIMIT "
     )
     if path is None and _database_url():
-        with _connect_postgres() as db:
+        if not actor_id:
+            raise PermissionError("Identitas pengguna diperlukan untuk membaca audit log.")
+        with _connect_postgres(str(actor_id), str(actor_role or "")) as db:
             return [dict(row) for row in db.execute(query + "%s", (bounded,)).fetchall()]
     with _connect_sqlite(path) as db:
         rows = db.execute(query + "?", (bounded,)).fetchall()

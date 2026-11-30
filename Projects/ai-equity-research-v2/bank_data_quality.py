@@ -12,6 +12,16 @@ from urllib.parse import urlsplit
 
 BANK_RATIO_FIELDS = ("NPL gross (%)", "CAR (%)", "LDR (%)", "NIM (%)")
 
+# Domains whose filings can qualify as official source references. New issuers
+# should be added only after their ownership is checked.
+ISSUER_SOURCE_DOMAINS = {
+    "BBCA": ("bca.co.id",),
+    "BBRI": ("bri.co.id", "ir-bri.com"),
+    "BMRI": ("bankmandiri.co.id",),
+}
+REGULATOR_SOURCE_DOMAINS = ("ojk.go.id", "idx.co.id")
+US_REGULATOR_SOURCE_DOMAINS = ("sec.gov",)
+
 
 def _num(value):
     try:
@@ -37,6 +47,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
 
     checks = []
     missing = []
+    calculated_roe = None
     if equity is None or equity <= 0:
         missing.append("Total stockholders equity")
     if net_income is None:
@@ -118,6 +129,18 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
                 "Detail": "Expected a value between 0 and 200 percent.",
             })
 
+    if entered["Official reported ROE (%)"] is not None and calculated_roe is not None:
+        roe_difference = abs(entered["Official reported ROE (%)"] - calculated_roe)
+        checks.append({
+            "Check": "Official filing ROE vs calculated ROE",
+            "Value": roe_difference,
+            "Status": "PASS" if roe_difference <= 2.0 else "REVIEW REQUIRED",
+            "Detail": (
+                "Difference in percentage points. Confirm annualisation, "
+                "profit attribution and average-equity definition."
+            ),
+        })
+
     source_url_value = str(source_url or "").strip()
     parsed_url = urlsplit(source_url_value)
     source_url_ok = bool(
@@ -125,6 +148,23 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         and parsed_url.hostname
         and not parsed_url.username
         and not parsed_url.password
+    )
+
+    source_host = (parsed_url.hostname or "").lower().rstrip(".")
+    issuer_ticker = str(data.get("ticker") or "").upper().replace(".JK", "").strip()
+    issuer_domains = ISSUER_SOURCE_DOMAINS.get(issuer_ticker, ())
+    is_idx_ticker = str(data.get("ticker") or "").upper().endswith(".JK")
+    applicable_domains = (
+        tuple(issuer_domains) + REGULATOR_SOURCE_DOMAINS
+        if is_idx_ticker
+        else tuple(issuer_domains) + REGULATOR_SOURCE_DOMAINS + US_REGULATOR_SOURCE_DOMAINS
+    )
+    source_url_official = bool(
+        source_url_ok
+        and any(
+            source_host == domain or source_host.endswith("." + domain)
+            for domain in applicable_domains
+        )
     )
 
     # The filing period must be a real ISO date and must match the periods
@@ -188,7 +228,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         str(source_name or "").strip()
         and source_period_date
         and period_matches
-        and source_url_ok
+        and source_url_official
         and source_confirmed is True
     )
     all_ratios = all(entered.get(field) is not None for field in BANK_RATIO_FIELDS)
@@ -199,7 +239,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     )
     if not core_ok:
         status = "INSUFFICIENT DATA"
-    elif source_ok and all_ratios and average_equity is not None and average_equity > 0 and not failed_checks:
+    elif source_ok and all_ratios and entered.get("Official reported ROE (%)") is not None and average_equity is not None and average_equity > 0 and not failed_checks:
         status = "VERIFIED"
     else:
         status = "REVIEW REQUIRED"
@@ -219,10 +259,14 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         )
     if source_url_value and not source_url_ok:
         notes.append("The filing URL must be a valid HTTPS URL without embedded credentials.")
+    elif source_url_value and not source_url_official:
+        notes.append("The HTTPS host is not an approved domain for this issuer or an approved regulator domain; VERIFIED is blocked.")
     if failed_checks:
         notes.append("At least one consistency check requires review; VERIFIED status is blocked.")
     if not all_ratios:
         notes.append("NPL gross, CAR, LDR and NIM must all be supplied from the same official reporting period.")
+    if entered.get("Official reported ROE (%)") is None:
+        notes.append("Official reported ROE is missing; provider ROE alone cannot qualify the bank dataset as VERIFIED.")
     if average_equity is None:
         notes.append("Average equity unavailable; closing-equity ROE is only a proxy.")
     if source_ok:
@@ -256,6 +300,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         "source_confirmed": bool(source_confirmed),
         "source_period_matches_financials": period_matches,
         "source_url_valid_https": source_url_ok,
+        "source_url_official": source_url_official,
         "notes": notes,
         "missing_fields": missing,
         "calculated_roe_pct": (

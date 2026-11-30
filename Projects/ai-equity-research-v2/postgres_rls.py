@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 
-def connect_with_owner_context(url: str, owner_id: str | None, actor_id: str | None = None, *, connect_timeout: int = 15) -> Any:
+def connect_with_owner_context(url: str, owner_id: str | None, actor_id: str | None = None, *, actor_role: str | None = None, connect_timeout: int = 15) -> Any:
     """Bind trusted identity to this transaction; context cannot leak across transactions."""
     owner, actor = str(owner_id or "").strip(), str(actor_id or "").strip()
+    role = str(actor_role or "").strip().lower()
     if not owner and not actor:
         raise ValueError("PostgreSQL tenant context requires an authenticated owner or actor.")
     try:
@@ -18,8 +19,9 @@ def connect_with_owner_context(url: str, owner_id: str | None, actor_id: str | N
         with connection.cursor() as cursor:
             cursor.execute(
                 "SELECT set_config('app.current_owner_id', %s, true), "
-                "set_config('app.current_actor_id', %s, true)",
-                (owner, actor),
+                "set_config('app.current_actor_id', %s, true), "
+                "set_config('app.current_actor_role', %s, true)",
+                (owner, actor, role),
             )
         return connection
     except Exception:

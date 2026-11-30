@@ -1,0 +1,101 @@
+from io import BytesIO
+
+import pytest
+from pypdf import PdfWriter
+
+from financial_statement_analyzer import (
+    _number, analyze_financial_statements, extract_financial_statements_pdf,
+)
+
+
+def make_pdf(text: str) -> bytes:
+    from reportlab.pdfgen import canvas
+    output = BytesIO()
+    pdf = canvas.Canvas(output)
+    y = 790
+    for line in text.splitlines():
+        pdf.drawString(35, y, line[:110])
+        y -= 18
+    pdf.save()
+    return output.getvalue()
+
+
+def test_number_parser_handles_indonesian_and_us_formats():
+    assert _number("1,234.56") == 1234.56
+    assert _number("1.234,56") == 1234.56
+    assert _number("(1.234,56)") == -1234.56
+    assert _number("2.500") == 2500.0
+
+
+def test_extracts_indonesian_statements_with_page_provenance():
+    pdf = make_pdf("""Laporan Posisi Keuangan
+Kas dan setara kas 1.250
+Aset lancar 2.000
+Total aset 5.000
+Total liabilitas 3.000
+Total ekuitas 2.000
+Laporan Laba Rugi
+Pendapatan usaha 4.000
+Laba bruto 1.600
+Laba usaha 800
+Laba bersih 500
+Arus kas dari aktivitas operasi 650
+Arus kas dari aktivitas investasi (300)
+Arus kas dari aktivitas pendanaan (100)
+Perolehan aset tetap 200
+""")
+    result = extract_financial_statements_pdf(
+        pdf, market="IDX", ticker="TEST", reporting_period="2025",
+        currency="IDR", unit="Rp juta", enable_ocr=False,
+    )
+    assert result["status"] == "REVIEW REQUIRED"
+    assert result["metrics"]["revenue"]["value"] == 4000
+    assert result["metrics"]["total_assets"]["page"] == 1
+    assert result["metrics"]["net_income"]["source_line"].lower().startswith("laba bersih")
+    assert result["statement_status"]["cash_flow"] == "AVAILABLE"
+
+
+def test_extracts_us_english_labels_and_computes_ratios_and_balance_check():
+    pdf = make_pdf("""Consolidated Statements of Operations
+Total revenue 10,000
+Gross profit 4,000
+Operating income 2,000
+Net income 1,000
+Consolidated Balance Sheets
+Total assets 20,000
+Total liabilities 12,000
+Total equity 8,000
+Current assets 5,000
+Current liabilities 2,500
+Consolidated Statements of Cash Flows
+Net cash from operating activities 1,500
+Net cash from investing activities (700)
+Net cash from financing activities (200)
+Capital expenditures 400
+""")
+    result = extract_financial_statements_pdf(
+        pdf, market="US", ticker="ACME", reporting_period="FY2025",
+        currency="USD", unit="USD millions", enable_ocr=False,
+    )
+    analysis = analyze_financial_statements(result)
+    assert result["metrics"]["revenue"]["value"] == 10000
+    assert analysis["ratios"]["Gross margin (%)"] == 40
+    assert analysis["ratios"]["Net margin (%)"] == 10
+    assert analysis["ratios"]["ROE (%)"] == 12.5
+    assert analysis["ratios"]["Current ratio (x)"] == 2
+    assert result["metrics"]["current_assets"]["value"] == 5000
+    assert analysis["accounting_checks"][0]["status"] == "PASS"
+
+
+def test_missing_values_are_not_silently_zero_and_encrypted_or_invalid_pdf_rejected():
+    result = extract_financial_statements_pdf(make_pdf("Revenue 100"), enable_ocr=False)
+    assert "net_income" in result["missing_fields"]
+    assert result["statement_status"]["balance_sheet"] == "INCOMPLETE"
+    with pytest.raises(ValueError):
+        extract_financial_statements_pdf(b"not a pdf")
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    buffer = BytesIO()
+    writer.write(buffer)
+    with pytest.raises(ValueError):
+        extract_financial_statements_pdf(buffer.getvalue()[:20])

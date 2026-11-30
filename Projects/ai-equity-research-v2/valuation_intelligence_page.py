@@ -15,6 +15,7 @@ from market_data_provider import YahooFinanceProvider
 from report_export_utils import safe_csv_bytes
 from valuation_reconciliation import reconcile_dcf_models
 from peer_filing_reconciliation import reconcile_peer_filing_records
+from financial_statement_bridge import equity_review_packet_rows
 
 
 def _peer_record(symbol: str, market: str) -> dict:
@@ -54,6 +55,31 @@ def render_valuation_intelligence() -> None:
     require_permission(st.session_state.get("_auth_role"), "run_analysis")
     render_page_hero("VALUATION INTELLIGENCE", "Relative Valuation & Reverse DCF", "Compare peer multiples and examine market-implied cash-flow growth with fiscal-period and currency context.", "PEER MULTIPLES  ·  REVERSE DCF")
     st.caption("Peer multiples dan market-implied FCF growth. Periksa mata uang, periode fiskal, dan definisi metrik sebelum membandingkan.")
+
+    pdf_packet = st.session_state.get("financial_statement_equity_review_packet") or {}
+    if pdf_packet:
+        with st.expander("PDF filing evidence · valuation review", expanded=False):
+            st.caption(
+                f"Dokumen: {pdf_packet.get('company') or pdf_packet.get('ticker') or 'Unspecified'} · "
+                f"{pdf_packet.get('market') or 'Market not stated'} · "
+                f"{pdf_packet.get('reporting_period') or 'Period not stated'} · "
+                f"{pdf_packet.get('currency') or 'Currency not stated'} · "
+                f"{pdf_packet.get('unit') or 'Unit not stated'}"
+            )
+            st.dataframe(
+                pd.DataFrame(equity_review_packet_rows(pdf_packet)),
+                use_container_width=True,
+                hide_index=True,
+            )
+            st.warning(
+                "Bukti PDF untuk rekonsiliasi analis saja. Angka tidak otomatis masuk ke "
+                "peer multiples, reverse DCF, atau menggantikan data Yahoo Finance. "
+                "Samakan periode fiskal, mata uang, satuan, dan definisi metrik sebelum digunakan."
+            )
+            st.caption(
+                f"Status: {pdf_packet.get('verification_status', 'REVIEW REQUIRED')} · "
+                f"SHA-256: {pdf_packet.get('document_sha256') or 'N/A'}"
+            )
     with st.expander("Peer valuation comparison", expanded=True):
         c1, c2 = st.columns(2)
         market = c1.selectbox("Market peer", ["IDX", "US"], key="peer_market")

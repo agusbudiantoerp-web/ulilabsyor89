@@ -11,6 +11,7 @@ from scenario_ui import render_scenario_analysis
 from dcf_sensitivity import run_dcf_sensitivity
 from historical_ui import render_historical_analysis
 from security_controls import require_permission, record_audit_event
+from financial_statement_bridge import equity_review_packet_rows
 
 
 def _audit_equity_action(action: str, ticker: str, details: dict | None = None) -> None:
@@ -187,8 +188,9 @@ def render_equity_research():
 
             st.markdown("**Official filing collector · issuer source retrieval**")
             bank_ticker_key = symbol.strip().upper().replace(".JK", "")
-            if bank_ticker_key in {"BBRI", "BMRI"}:
-                bank_issuer_label = "BRI" if bank_ticker_key == "BBRI" else "Bank Mandiri"
+            bank_issuer_labels = {"BBCA": "BCA", "BBRI": "BRI", "BMRI": "Bank Mandiri"}
+            if bank_ticker_key in bank_issuer_labels:
+                bank_issuer_label = bank_issuer_labels[bank_ticker_key]
                 if st.button(
                     f"Ambil data resmi {bank_issuer_label} · Q3 2026",
                     key=f"fetch_official_{bank_ticker_key.lower()}_filing",
@@ -204,7 +206,7 @@ def render_equity_research():
                     except Exception as filing_error:
                         st.error(f"Pengambilan dokumen resmi gagal: {filing_error}")
             else:
-                st.caption("Konektor otomatis tersedia untuk BBRI dan BMRI Q3 2026; ticker bank lain tetap memakai upload/input manual.")
+                st.caption("Konektor otomatis tersedia untuk BBCA, BBRI, dan BMRI Q3 2026; ticker bank lain tetap memakai upload/input manual.")
             filing_preview = st.session_state.get("bank_filing_preview")
             if (filing_preview and filing_preview.get("ticker") == symbol.strip().upper().replace(".JK", "")):
                 if filing_preview.get("ocr_required"):
@@ -305,6 +307,35 @@ def render_equity_research():
 
         run = st.button("Analyze stock", type="primary", use_container_width=True)
     
+    pdf_packet = st.session_state.get("financial_statement_equity_review_packet") or {}
+    if pdf_packet:
+        with st.expander("PDF financial statement source · analyst review packet", expanded=False):
+            packet_ticker = str(pdf_packet.get("ticker") or "").upper()
+            current_ticker = str(symbol or "").upper().replace(".JK", "")
+            if packet_ticker and current_ticker and packet_ticker != current_ticker:
+                st.warning(
+                    f"Packet PDF ini untuk {packet_ticker}, sedangkan ticker aktif {current_ticker}. "
+                    "Ganti ticker atau tinjau packet pada emiten yang sesuai."
+                )
+            st.caption(
+                f"PDF source: {pdf_packet.get('company') or packet_ticker or 'Unspecified'} · "
+                f"{pdf_packet.get('market') or 'Market not stated'} · "
+                f"{pdf_packet.get('reporting_period') or 'Period not stated'} · "
+                f"{pdf_packet.get('currency') or 'Currency not stated'} · "
+                f"{pdf_packet.get('unit') or 'Unit not stated'}"
+            )
+            st.dataframe(
+                equity_review_packet_rows(pdf_packet),
+                use_container_width=True,
+                hide_index=True,
+            )
+            st.warning(
+                "ANALYST-APPROVED FOR REVIEW, NOT VERIFIED. Nilai PDF tetap dalam unit "
+                "laporan asli dan hanya menjadi bukti pembanding; tidak menimpa data pasar, "
+                "fundamental Yahoo Finance, DCF, atau RIM secara otomatis."
+            )
+            st.caption("Document SHA-256: " + str(pdf_packet.get("document_sha256") or "N/A"))
+
     if run:
         try:
             with st.spinner("Mengambil data pasar dan menghitung indikator..."):
