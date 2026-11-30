@@ -3,8 +3,10 @@
 Additive Streamlit module for AI Equity Research V2.
 
 ## Features
-- Macro market proxies from Yahoo Finance: IHSG, S&P 500, Nasdaq, USD/IDR, DXY, US 10Y, gold and WTI.
-- US macro observations from FRED public graph CSV (Fed Funds, CPI, unemployment, 10Y yield).
+- Macro market proxies from Yahoo Finance: IHSG, S&P 500, Nasdaq, USD/IDR, DXY and US Treasury yields.
+- Cross-asset monitor for precious/industrial metals, energy, agriculture, global equity indices and major FX pairs against USD.
+- Smart alert candidates for large daily moves (configurable percentage threshold) and priority central-bank, inflation, FX, trade and geopolitical headlines.
+- US macro observations from FRED public graph CSV (Fed Funds, 2Y/10Y/30Y Treasury yields, CPI index and unemployment).
 - Annual GDP growth and CPI inflation observations from World Bank API for Indonesia and the US.
 - Indonesia and global news headlines from Google News RSS, retaining publisher/source links and publication timestamps.
 - Initial keyword-based sector/ticker mapping with explicit analyst-validation caveats.
@@ -45,3 +47,33 @@ python macro_news_telegram.py --hours 24 --limit 10
 - BI/BPS/Fed/BLS/BEA calendar pages are linked as official sources. Event dates are not fabricated or scraped into a false unified calendar.
 - News classification is keyword-based triage, not an LLM fact-check or causal impact model. Verify publisher article and issuer exposure before decisions.
 - News and macro cache plus manually entered events currently live in the Streamlit session; they are not a durable multi-user research archive.
+
+## Expanded cross-asset dashboard
+
+The 3i dashboard now has dedicated tabs for:
+- Macro Dashboard (FRED, World Bank and Yahoo Finance observations).
+- Commodities (gold, silver, platinum, palladium, copper, nickel, tin, coal, WTI, Brent, natural gas, CPO, corn, wheat and soybeans).
+- Global indices (IDX, US, Japan, Hong Kong, China, Korea, Singapore, UK, Germany, France, Australia, India and Malaysia).
+- FX monitor (USD/IDR and major developed/emerging-market currencies).
+- News and keyword-based sector/ticker impact triage.
+- Official economic-calendar links and session-level manual reminders.
+- Bull/Base/Bear research report and smart-alert preview/Telegram action.
+
+### Important source and coverage controls
+
+- Yahoo Finance symbols are provider identifiers. A catalog row marked UNAVAILABLE means no usable observation was returned; the app must not substitute a guessed price.
+- Some LME/coal/CPO futures may not be licensed or exposed through Yahoo Finance. For those instruments, use the linked LME, Bursa Malaysia Derivatives or World Bank commodity reference and treat the dashboard row as unavailable until a verified feed is integrated.
+- FX quote direction is shown explicitly: for example, USD/JPY is JPY per USD, while EUR/USD is USD per EUR. Do not compare percentage directions without accounting for quote convention.
+- BI-Rate / BI 7DRRR and monthly BPS CPI are deliberately not inferred from an unrelated FRED or Yahoo proxy. The dashboard offers a manual official-release entry and links to BI/BPS. These manual entries are session-scoped, not a persistent verified data store.
+- FRED CPIAUCSL is a US CPI index, not the year-over-year inflation rate. The observation date and series label are retained.
+- Yahoo Finance prices may be delayed and global markets have different local close times. Data is for research context, not execution.
+
+### Smart Telegram worker
+
+The local worker evaluates new headlines plus cross-asset daily percentage moves. By default, market-move candidates trigger at an absolute move of 1.5%; adjust with --move-threshold. It keeps separate SQLite deduplication ledgers for article URLs and alert keys. Example:
+
+```powershell
+.\.venv\Scripts\python.exe .\macro_news_telegram.py --hours 24 --limit 10 --move-threshold 1.5
+```
+
+The existing Windows Task Scheduler task can keep the same command arguments; its worker code must be refreshed from the development branch before the expanded alert logic is available locally.
