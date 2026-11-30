@@ -315,7 +315,7 @@ def _pink_sheet_download_url() -> str:
     """Resolve the current workbook URL from the official World Bank landing page."""
     try:
         html = _safe_get("https://www.worldbank.org/en/research/commodity-markets").text
-        match = re.search(r'https?://thedocs\.worldbank\.org/[^"\\s<>]+CMO-Historical-Data-Monthly\.xlsx', html)
+        match = re.search(r'https?://thedocs\.worldbank\.org/[^"\s<>]+CMO-Historical-Data-Monthly\.xlsx', html)
         if match:
             return match.group(0).replace("&amp;", "&")
     except Exception:
@@ -334,7 +334,7 @@ def fetch_world_bank_pink_sheet() -> list[dict]:
     frame = frame.iloc[1:].copy()
     date_col = frame.columns[0]
     def parse_period(value):
-        match = re.search(r"(\\d{4})\\s*M\\s*(\\d{1,2})", str(value), re.I)
+        match = re.search(r"(\d{4})\s*M\s*(\d{1,2})", str(value), re.I)
         if not match:
             return None
         try:
