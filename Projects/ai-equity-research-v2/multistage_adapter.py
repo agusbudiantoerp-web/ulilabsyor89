@@ -183,14 +183,18 @@ def calculate_multistage_dcf(
         if 0 <= calculated_tax_rate <= 1:
             tax_rate = calculated_tax_rate
 
-    blocking_warnings = list(warnings) + list(critical_data_warnings)
+    # Model-review warnings (for example, a material Normalized EBITDA
+    # difference) should remain visible but must not suppress the valuation
+    # preview. Only critical source/period integrity warnings block by default.
+    blocking_warnings = list(critical_data_warnings)
     if blocking_warnings and not allow_data_quality_override:
         return {
             "available": False,
             "reason": "Requires Manual Review: " + " ".join(blocking_warnings),
             "warnings": warnings,
             "critical_data_quality_warnings": critical_data_warnings,
-            "data_quality_warnings": informational_warnings
+            "data_quality_warnings": informational_warnings,
+            "review_status": "REVIEW REQUIRED",
         }
 
     model_assumptions = dict(assumptions)
@@ -298,6 +302,11 @@ def calculate_multistage_dcf(
         result["fx_rate_applied"] = applied_fx_rate
         result["data_quality_override"] = bool(
             blocking_warnings and allow_data_quality_override
+        )
+        result["review_status"] = (
+            "REVIEW REQUIRED"
+            if warnings or critical_data_warnings
+            else "CALCULATION READY"
         )
 
     return result
