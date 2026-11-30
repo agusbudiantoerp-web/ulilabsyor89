@@ -423,4 +423,4 @@ def build_calendar_alert_message(alerts: list[dict]) -> str:
     for event in alerts[:20]:
         when = event["date"] + (f" {event['time']} {event['timezone']}" if event.get("time") else f" · time TBC ({event['timezone']})")
         lines.extend(["", f"[{event['kind']}] {when}", event["title"], event["source"]])
-    return "\\n".join(lines)
+    return "\n".join(lines)
