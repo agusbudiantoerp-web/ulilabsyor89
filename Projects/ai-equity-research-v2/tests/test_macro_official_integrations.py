@@ -30,6 +30,24 @@ def test_bps_yoy_parser_requires_explicit_yoy_context():
     assert macro._extract_bps_yoy("Inflasi month-to-month sebesar 0,3 persen.") is None
 
 
+def test_bps_inflation_reads_only_latest_explicit_official_yoy_release(monkeypatch):
+    listing = """<a href="/id/pressrelease/2026/11/03/1234/inflasi-oktober-2026.html">Inflasi Oktober 2026</a>"""
+    detail = """<html><body>Inflasi year-on-year (y-on-y) sebesar 2,72 persen.</body></html>"""
+    class Response:
+        def __init__(self, text): self.text = text
+        def raise_for_status(self): pass
+    calls = []
+    def fake_get(url):
+        calls.append(url)
+        return Response(listing if len(calls) == 1 else detail)
+    monkeypatch.setattr(macro, "_get", fake_get)
+    result = macro.fetch_bps_inflation()
+    assert result["status"] == "VERIFIED"
+    assert result["value"] == 2.72
+    assert result["date"] == "2026-11-03"
+    assert "bps.go.id" in result["source"]
+
+
 def test_official_calendar_parser_extracts_date_time_and_timezone():
     html = """
     <table><tr><td>Tuesday, December 01, 2026</td><td>10:00 AM</td>
