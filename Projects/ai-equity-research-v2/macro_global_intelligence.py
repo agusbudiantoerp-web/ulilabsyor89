@@ -243,13 +243,9 @@ COMMODITY_CATALOG = [
     {"name":"Platinum","symbol":"PL=F","unit":"USD / troy oz","group":"Precious metals"},
     {"name":"Palladium","symbol":"PA=F","unit":"USD / troy oz","group":"Precious metals"},
     {"name":"Copper","symbol":"HG=F","unit":"USD / lb","group":"Industrial metals"},
-    {"name":"Nickel","symbol":"NI=F","unit":"USD / tonne (contract dependent)","group":"Industrial metals"},
-    {"name":"Tin","symbol":"SN=F","unit":"USD / tonne (contract dependent)","group":"Industrial metals"},
-    {"name":"Coal","symbol":"MTF=F","unit":"USD / tonne (contract dependent)","group":"Energy & bulk"},
     {"name":"Crude Oil WTI","symbol":"CL=F","unit":"USD / barrel","group":"Energy & bulk"},
     {"name":"Crude Oil Brent","symbol":"BZ=F","unit":"USD / barrel","group":"Energy & bulk"},
     {"name":"Natural Gas","symbol":"NG=F","unit":"USD / MMBtu","group":"Energy & bulk"},
-    {"name":"Palm Oil (CPO)","symbol":"FCPO=F","unit":"MYR / tonne (contract dependent)","group":"Agriculture"},
     {"name":"Corn","symbol":"ZC=F","unit":"US cents / bushel","group":"Agriculture"},
     {"name":"Wheat","symbol":"ZW=F","unit":"US cents / bushel","group":"Agriculture"},
     {"name":"Soybeans","symbol":"ZS=F","unit":"US cents / bushel","group":"Agriculture"},
@@ -299,7 +295,7 @@ FX_CATALOG = [
 PINK_SHEET_FALLBACK_URL = "https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx"
 PINK_SHEET_COLUMNS = {
     "Coal Australia": {"aliases":["coal australia","coal aus","coalaustralia"],"unit":"USD / metric tonne"},
-    "Coal South Africa": {"aliases":["coal south africa","coal sa","coalsouthafrica"],"unit":"USD / metric tonne"},
+    "Coal South Africa": {"aliases":["coal south africa","coal sa","coal safr","coalsouthafrica"],"unit":"USD / metric tonne"},
     "Nickel": {"aliases":["nickel"],"unit":"USD / metric tonne"},
     "Tin": {"aliases":["tin"],"unit":"USD / metric tonne"},
     "Palm Oil (CPO)": {"aliases":["palm oil","palmoil"],"unit":"USD / metric tonne"},
@@ -308,7 +304,18 @@ PINK_SHEET_COLUMNS = {
     "Copper": {"aliases":["copper"],"unit":"USD / metric tonne"},
     "Crude Oil Brent": {"aliases":["crude oil brent","oil brent","oilbrent"],"unit":"USD / barrel"},
     "Crude Oil WTI": {"aliases":["crude oil wti","oil wti","oilwti"],"unit":"USD / barrel"},
-    "Natural Gas US": {"aliases":["natural gas us","gas us","naturalgasus"],"unit":"USD / MMBtu"},
+    "Natural Gas US": {"aliases":["natural gas us","gas us","naturalgasus","ngas us","ngasus"],"unit":"USD / MMBtu"},
+    "Aluminum": {"aliases":["aluminum"],"unit":"USD / metric tonne"},
+    "Iron Ore": {"aliases":["iron ore","ironore"],"unit":"USD / dry metric tonne"},
+    "Zinc": {"aliases":["zinc"],"unit":"USD / metric tonne"},
+    "Lead": {"aliases":["lead"],"unit":"USD / metric tonne"},
+    "Rubber": {"aliases":["rubber"],"unit":"USD / kg"},
+    "Coffee Arabica": {"aliases":["coffee arabica","coffee_arabica"],"unit":"USD / kg"},
+    "Coffee Robusta": {"aliases":["coffee robusta","coffee_robusta"],"unit":"USD / kg"},
+    "Cocoa": {"aliases":["cocoa"],"unit":"USD / tonne"},
+    "Sugar": {"aliases":["sugar world","sugar wld","sugar"],"unit":"USD / kg"},
+    "Rice Thai 5%": {"aliases":["rice thai 5","rice 5 thai"],"unit":"USD / tonne"},
+    "Soybean Oil": {"aliases":["soybean oil","soybeanoil"],"unit":"USD / tonne"},
 }
 
 def _pink_sheet_download_url() -> str:
