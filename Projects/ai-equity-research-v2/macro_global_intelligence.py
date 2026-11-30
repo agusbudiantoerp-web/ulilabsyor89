@@ -223,97 +223,341 @@ def send_telegram_message(message: str, secrets=None) -> dict:
             sent += 1; time.sleep(0.05)
     return {"sent_messages": sent, "recipients": len(allowed)}
 
+# Expanded cross-asset universe. Symbols are provider identifiers, not exchange guarantees.
+COMMODITY_CATALOG = [
+    {"name":"Gold","symbol":"GC=F","unit":"USD / troy oz","group":"Precious metals"},
+    {"name":"Silver","symbol":"SI=F","unit":"USD / troy oz","group":"Precious metals"},
+    {"name":"Platinum","symbol":"PL=F","unit":"USD / troy oz","group":"Precious metals"},
+    {"name":"Palladium","symbol":"PA=F","unit":"USD / troy oz","group":"Precious metals"},
+    {"name":"Copper","symbol":"HG=F","unit":"USD / lb","group":"Industrial metals"},
+    {"name":"Nickel","symbol":"NI=F","unit":"USD / tonne (contract dependent)","group":"Industrial metals"},
+    {"name":"Tin","symbol":"SN=F","unit":"USD / tonne (contract dependent)","group":"Industrial metals"},
+    {"name":"Coal","symbol":"MTF=F","unit":"USD / tonne (contract dependent)","group":"Energy & bulk"},
+    {"name":"Crude Oil WTI","symbol":"CL=F","unit":"USD / barrel","group":"Energy & bulk"},
+    {"name":"Crude Oil Brent","symbol":"BZ=F","unit":"USD / barrel","group":"Energy & bulk"},
+    {"name":"Natural Gas","symbol":"NG=F","unit":"USD / MMBtu","group":"Energy & bulk"},
+    {"name":"Palm Oil (CPO)","symbol":"FCPO=F","unit":"MYR / tonne (contract dependent)","group":"Agriculture"},
+    {"name":"Corn","symbol":"ZC=F","unit":"US cents / bushel","group":"Agriculture"},
+    {"name":"Wheat","symbol":"ZW=F","unit":"US cents / bushel","group":"Agriculture"},
+    {"name":"Soybeans","symbol":"ZS=F","unit":"US cents / bushel","group":"Agriculture"},
+]
+GLOBAL_INDEX_CATALOG = [
+    {"name":"IHSG / IDX Composite","symbol":"^JKSE","region":"Indonesia"},
+    {"name":"LQ45","symbol":"^JKLQ45","region":"Indonesia"},
+    {"name":"S&P 500","symbol":"^GSPC","region":"United States"},
+    {"name":"Nasdaq Composite","symbol":"^IXIC","region":"United States"},
+    {"name":"Dow Jones Industrial Average","symbol":"^DJI","region":"United States"},
+    {"name":"Russell 2000","symbol":"^RUT","region":"United States"},
+    {"name":"VIX","symbol":"^VIX","region":"United States"},
+    {"name":"Nikkei 225","symbol":"^N225","region":"Japan"},
+    {"name":"Hang Seng","symbol":"^HSI","region":"Hong Kong"},
+    {"name":"Shanghai Composite","symbol":"000001.SS","region":"China"},
+    {"name":"KOSPI","symbol":"^KS11","region":"South Korea"},
+    {"name":"STI","symbol":"^STI","region":"Singapore"},
+    {"name":"FTSE 100","symbol":"^FTSE","region":"United Kingdom"},
+    {"name":"DAX","symbol":"^GDAXI","region":"Germany"},
+    {"name":"CAC 40","symbol":"^FCHI","region":"France"},
+    {"name":"S&P/ASX 200","symbol":"^AXJO","region":"Australia"},
+    {"name":"BSE Sensex","symbol":"^BSESN","region":"India"},
+    {"name":"Bursa Malaysia KLCI","symbol":"^KLSE","region":"Malaysia"},
+]
+FX_CATALOG = [
+    {"name":"USD / IDR","symbol":"IDR=X","quote":"IDR per USD"},
+    {"name":"EUR / USD","symbol":"EURUSD=X","quote":"USD per EUR"},
+    {"name":"GBP / USD","symbol":"GBPUSD=X","quote":"USD per GBP"},
+    {"name":"USD / JPY","symbol":"JPY=X","quote":"JPY per USD"},
+    {"name":"USD / CNY","symbol":"CNY=X","quote":"CNY per USD"},
+    {"name":"AUD / USD","symbol":"AUDUSD=X","quote":"USD per AUD"},
+    {"name":"NZD / USD","symbol":"NZDUSD=X","quote":"USD per NZD"},
+    {"name":"USD / CHF","symbol":"CHF=X","quote":"CHF per USD"},
+    {"name":"USD / CAD","symbol":"CAD=X","quote":"CAD per USD"},
+    {"name":"USD / SGD","symbol":"SGD=X","quote":"SGD per USD"},
+    {"name":"USD / HKD","symbol":"HKD=X","quote":"HKD per USD"},
+    {"name":"USD / INR","symbol":"INR=X","quote":"INR per USD"},
+    {"name":"USD / KRW","symbol":"KRW=X","quote":"KRW per USD"},
+    {"name":"USD / MYR","symbol":"MYR=X","quote":"MYR per USD"},
+    {"name":"USD / THB","symbol":"THB=X","quote":"THB per USD"},
+    {"name":"USD / PHP","symbol":"PHP=X","quote":"PHP per USD"},
+    {"name":"USD / TWD","symbol":"TWD=X","quote":"TWD per USD"},
+    {"name":"USD / ZAR","symbol":"ZAR=X","quote":"ZAR per USD"},
+    {"name":"USD / MXN","symbol":"MXN=X","quote":"MXN per USD"},
+    {"name":"USD / BRL","symbol":"BRL=X","quote":"BRL per USD"},
+]
+RATE_SERIES = [
+    ("FEDFUNDS","Fed Funds Rate","%"),
+    ("DGS2","US Treasury 2Y","%"),
+    ("DGS10","US Treasury 10Y","%"),
+    ("DGS30","US Treasury 30Y","%"),
+    ("CPIAUCSL","US CPI Index (not YoY rate)","index"),
+    ("UNRATE","US Unemployment Rate","%"),
+]
+OFFICIAL_CALENDAR_LINKS = OFFICIAL_CALENDAR_LINKS + [
+    ("BI – RDG / BI Rate", "https://www.bi.go.id/id/publikasi/ruang-media/news-release/Default.aspx"),
+    ("BPS – Berita Resmi Statistik", "https://www.bps.go.id/id/pressrelease.html"),
+    ("ECB – Monetary policy & calendar", "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"),
+    ("Bank of Japan – Monetary policy meetings", "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"),
+    ("OPEC – Meetings & announcements", "https://www.opec.org/"),
+]
+
+def fetch_yahoo_catalog(catalog: list[dict], category: str, period: str = "5d") -> list[dict]:
+    """Batch-fetch a catalog; retain unavailable rows instead of fabricating prices."""
+    import yfinance as yf
+    symbols = list(dict.fromkeys(item["symbol"] for item in catalog))
+    try:
+        data = yf.download(symbols, period=period, interval="1d", auto_adjust=True,
+                           progress=False, threads=True, group_by="ticker")
+    except Exception as exc:
+        return [{**item, "category": category, "value": None, "change_pct": None,
+                 "date": None, "source": "Yahoo Finance", "status": "UNAVAILABLE",
+                 "error": str(exc)[:120]} for item in catalog]
+    output = []
+    for item in catalog:
+        symbol = item["symbol"]
+        try:
+            if data is None or data.empty:
+                raise ValueError("No observations returned")
+            if hasattr(data.columns, "nlevels") and data.columns.nlevels > 1:
+                if symbol in data.columns.get_level_values(0):
+                    frame = data[symbol]
+                elif symbol in data.columns.get_level_values(1):
+                    frame = data.xs(symbol, axis=1, level=1)
+                else:
+                    raise ValueError("Ticker not returned by provider")
+            else:
+                frame = data
+            close = frame["Close"]
+            if getattr(close, "ndim", 1) > 1:
+                close = close.iloc[:, 0]
+            series = close.dropna()
+            if len(series) < 1:
+                raise ValueError("No recent close")
+            last = float(series.iloc[-1])
+            previous = float(series.iloc[-2]) if len(series) > 1 else None
+            change = ((last / previous) - 1) * 100 if previous else None
+            output.append({**item, "category": category, "value": last, "change_pct": change,
+                           "date": str(series.index[-1].date()), "source": "Yahoo Finance",
+                           "status": "OK" if change is not None else "LIMITED"})
+        except Exception as exc:
+            output.append({**item, "category": category, "value": None, "change_pct": None,
+                           "date": None, "source": "Yahoo Finance", "status": "UNAVAILABLE",
+                           "error": str(exc)[:120]})
+    return output
+
+def fetch_cross_asset_snapshot() -> dict:
+    """Commodity, global equity-index and major FX observations."""
+    return {
+        "commodities": fetch_yahoo_catalog(COMMODITY_CATALOG, "COMMODITY"),
+        "indices": fetch_yahoo_catalog(GLOBAL_INDEX_CATALOG, "INDEX"),
+        "fx": fetch_yahoo_catalog(FX_CATALOG, "FX"),
+    }
+
+def build_smart_alerts(news: list[dict], macro: dict, move_threshold: float = 1.5) -> list[dict]:
+    """Rule-based alert candidates; threshold is configurable and explicitly non-causal."""
+    alerts = []
+    for group in ("commodities", "indices", "fx", "market"):
+        for row in macro.get(group, []):
+            change = row.get("change_pct")
+            if change is not None and abs(float(change)) >= move_threshold:
+                name = row.get("name") or row.get("indicator") or row.get("symbol")
+                alerts.append({"kind":"MARKET MOVE", "key":f"{group}:{row.get('symbol') or name}:{row.get('date')}",
+                    "title":f"{name} bergerak {change:+.2f}%", "detail":f"Nilai {row.get('value')} · {row.get('date')} · {row.get('source')}"})
+    urgent_terms = ("bank indonesia", "bi rate", "federal reserve", "fed rate", "rate decision",
+        "inflation", "inflasi", "rupiah", "default", "sanction", "sanksi", "war", "perang",
+        "tariff", "tarif", "opec", "recession", "resesi", "emergency", "geopolit")
+    for item in news:
+        tagged = classify_news(item)
+        haystack = (item.get("title","") + " " + item.get("summary","")).lower()
+        if any(term in haystack for term in urgent_terms):
+            alerts.append({"kind":"MACRO NEWS", "key":"news:"+item.get("url",""),
+                "title":item.get("title","Headline macro penting"),
+                "detail":f"{tagged['sentiment']} · {', '.join(tagged['sectors'])} · {item.get('url','')}"})
+    return alerts
+
+def build_smart_alert_message(alerts: list[dict], threshold: float = 1.5) -> str:
+    lines = ["AI EQUITY RESEARCH V2 · SMART MACRO ALERT",
+             f"Trigger: perubahan harian >= {threshold:.2f}% atau headline kebijakan/geopolitik prioritas."]
+    for alert in alerts[:20]:
+        lines.extend(["", f"[{alert['kind']}] {alert['title']}", alert["detail"]])
+    lines.append("\\nCatatan: alert berbasis aturan dan data provider; verifikasi sumber primer, waktu, likuiditas, dan eksposur emiten.")
+    return "\\n".join(lines)
+
+def build_macro_snapshot() -> dict:
+    snapshot = {"market": [], "fred": {}, "world_bank": {}, "errors": []}
+    try:
+        snapshot["market"] = fetch_market_proxies()
+    except Exception as exc:
+        snapshot["errors"].append("Market proxies: " + str(exc)[:180])
+    for series, label, unit in RATE_SERIES:
+        try:
+            snapshot["fred"][label] = fetch_fred_series(series, 24)
+        except Exception as exc:
+            snapshot["errors"].append(f"{label}: " + str(exc)[:180])
+    for country, country_label in [("IDN", "Indonesia"), ("USA", "United States")]:
+        for indicator, indicator_label in [("NY.GDP.MKTP.KD.ZG", "GDP growth"), ("FP.CPI.TOTL.ZG", "CPI inflation")]:
+            try:
+                snapshot["world_bank"][country_label + " · " + indicator_label] = fetch_world_bank(country, indicator, 8)
+            except Exception as exc:
+                snapshot["errors"].append(f"{country_label} {indicator_label}: " + str(exc)[:180])
+    try:
+        snapshot.update(fetch_cross_asset_snapshot())
+    except Exception as exc:
+        snapshot["errors"].append("Cross-asset data: " + str(exc)[:180])
+    return snapshot
+
+def _render_market_table(st, pd, rows: list[dict], label: str):
+    if not rows:
+        st.info(f"Belum ada data {label}. Tekan Refresh cross-asset data.")
+        return
+    frame = pd.DataFrame(rows)
+    if "status" in frame:
+        st.caption(f"{int((frame['status'] == 'OK').sum())} dari {len(frame)} instrumen memiliki observasi dan perubahan harian.")
+    preferred = [c for c in ("name","indicator","symbol","value","unit","quote","change_pct","date","source","status") if c in frame.columns]
+    st.dataframe(frame[preferred], use_container_width=True, hide_index=True)
+
 def render_macro_global_intelligence():
     import pandas as pd
     import streamlit as st
     from security_controls import require_permission
     require_permission(st.session_state.get("_auth_role", "viewer"), "run_analysis")
     st.subheader("3i · Macro & Global Intelligence")
-    st.caption("Analisis makroekonomi, berita nasional dan global, kalender peristiwa, dampak sektor/saham, laporan riset dan Telegram alerts.")
-    tabs = st.tabs(["Macro Dashboard", "Indonesia & Global News", "Economic Calendar", "Sector & Stock Impact", "AI Macro Reports & Alerts"])
+    st.caption("Institutional macro dashboard · Commodities · Global indices · FX · Economic calendar · Sector impact · AI research · Smart alerts")
+    tabs = st.tabs(["Macro Dashboard", "Commodities", "Global Indices", "FX Monitor", "News & Impact", "Economic Calendar", "AI Reports & Alerts"])
     st.session_state.setdefault("macro_news_cache", [])
     st.session_state.setdefault("macro_snapshot_cache", {})
+    snap = st.session_state["macro_snapshot_cache"]
+    with st.sidebar:
+        st.caption("3i data controls")
+        if st.button("Refresh ALL macro & market data", key="macro_refresh_all"):
+            with st.spinner("Mengambil data makro, komoditas, indeks, FX dan berita..."):
+                st.session_state["macro_snapshot_cache"] = build_macro_snapshot()
+                st.session_state["macro_news_cache"] = fetch_news(8)
+            snap = st.session_state["macro_snapshot_cache"]
+            st.success("Refresh selesai. Periksa timestamp dan status ketersediaan setiap instrumen.")
     with tabs[0]:
         st.markdown("#### Macro Economic Dashboard")
-        if st.button("Refresh macro data", key="macro_refresh"):
-            with st.spinner("Mengambil indikator pasar dan data makro..."): st.session_state["macro_snapshot_cache"] = build_macro_snapshot()
-        snap = st.session_state["macro_snapshot_cache"]
-        if not snap: st.info("Tekan Refresh macro data untuk mengambil data terbaru dari Yahoo Finance, FRED dan World Bank.")
+        if not snap:
+            st.info("Klik Refresh ALL macro & market data di panel kiri untuk mengambil data.")
         else:
-            if snap.get("market"): st.dataframe(pd.DataFrame(snap["market"]), use_container_width=True, hide_index=True)
-            cols = st.columns(2)
-            for idx, (name, rows) in enumerate(snap.get("fred", {}).items()):
+            market = snap.get("market", [])
+            if market:
+                st.markdown("**Market & currency proxies**")
+                st.dataframe(pd.DataFrame(market), use_container_width=True, hide_index=True)
+            st.markdown("**US monetary policy, inflation and Treasury curve**")
+            rate_cols = st.columns(3)
+            rate_items = list(snap.get("fred", {}).items())
+            for i, (name, rows) in enumerate(rate_items):
                 if rows:
-                    with cols[idx % 2]: st.metric(name, f"{rows[-1]['value']:.3g}", f"{rows[-1]['date']}")
+                    with rate_cols[i % 3]:
+                        st.metric(name, f"{rows[-1]['value']:.3g}", rows[-1]["date"])
+            st.markdown("**Indonesia & US annual macro indicators**")
             wb = snap.get("world_bank", {})
-            if wb: st.dataframe(pd.DataFrame([{"Indicator": k, "Latest year": v[-1]["date"], "Value (%)": v[-1]["value"]} for k, v in wb.items() if v]), use_container_width=True, hide_index=True)
+            if wb:
+                st.dataframe(pd.DataFrame([{"Indicator":k,"Latest year":v[-1]["date"],"Value (%)":v[-1]["value"],"Frequency":"Annual","Source":"World Bank"} for k,v in wb.items() if v]), use_container_width=True, hide_index=True)
+            st.markdown("**Official Indonesia policy indicators – verified manual release entry**")
+            st.caption("BI 7-Day Reverse Repo Rate dan inflasi bulanan BPS tidak diganti dengan proxy yang tidak setara. Masukkan angka dari rilis resmi; tautan sumber tersedia di Economic Calendar.")
+            with st.form("macro_official_id_form"):
+                bi_rate = st.number_input("BI-Rate / BI 7DRRR (%)", min_value=0.0, max_value=30.0, value=float(st.session_state.get("macro_bi_rate",0.0)), step=0.25, format="%.2f")
+                bps_inflation = st.number_input("Inflasi CPI Indonesia YoY (%)", min_value=-20.0, max_value=100.0, value=float(st.session_state.get("macro_bps_inflation",0.0)), step=0.1, format="%.2f")
+                release_date = st.date_input("Tanggal rilis resmi", key="macro_official_release_date")
+                official_saved = st.form_submit_button("Simpan angka rilis resmi")
+            if official_saved:
+                st.session_state["macro_bi_rate"] = bi_rate
+                st.session_state["macro_bps_inflation"] = bps_inflation
+                st.session_state["macro_official_release_saved"] = str(release_date)
+                st.success("Angka tersimpan pada sesi ini; cocokkan kembali dengan rilis BI/BPS sebelum digunakan.")
+            if "macro_official_release_saved" in st.session_state:
+                a,b = st.columns(2)
+                a.metric("BI-Rate (manual official entry)", f"{st.session_state['macro_bi_rate']:.2f}%")
+                b.metric("Inflasi Indonesia YoY (manual official entry)", f"{st.session_state['macro_bps_inflation']:.2f}%")
+                st.caption("Tanggal rilis: "+st.session_state["macro_official_release_saved"]+" · input manual, bukan feed otomatis.")
             if snap.get("errors"):
                 with st.expander("Data coverage & source errors"):
                     for error in snap["errors"]: st.warning(error)
-        st.caption("Market proxies: Yahoo Finance. US macro series: FRED. GDP/CPI annual series: World Bank; values may lag. Official BI/BPS/Fed sources are linked in Economic Calendar.")
+        st.caption("Yahoo Finance market prices may be delayed. FRED and World Bank retain observation dates; World Bank macro series are annual and lagged. Data is not an executable trading feed.")
     with tabs[1]:
-        st.markdown("#### Indonesia & Global News")
-        limit = st.selectbox("Headline per feed", [3, 5, 8, 12], index=2, key="macro_news_limit")
-        if st.button("Fetch latest news", type="primary", key="macro_fetch_news"):
-            with st.spinner("Mengambil RSS berita nasional dan global..."): st.session_state["macro_news_cache"] = fetch_news(limit)
+        st.markdown("#### Global Commodity Monitor")
+        st.caption("Harga kontrak futures/proxy; unit dan kontrak dapat berbeda antar bursa. Coal, nickel, tin and CPO may be unavailable on Yahoo Finance.")
+        _render_market_table(st,pd,snap.get("commodities",[]),"komoditas")
+        st.markdown("**Official / primary reference links**")
+        for label,url in [("World Bank Commodity Markets","https://www.worldbank.org/en/research/commodity-markets"),("LME – Nickel & Tin","https://www.lme.com/"),("Bursa Malaysia Derivatives – FCPO","https://www.bursamalaysia.com/trade/our_products_services/derivatives/commodity_derivatives/crude_palm_oil")]:
+            st.markdown(f"- [{label}]({url})")
+    with tabs[2]:
+        st.markdown("#### Global Equity Index Monitor")
+        _render_market_table(st,pd,snap.get("indices",[]),"indeks")
+        st.caption("Ticker indeks mengikuti simbol penyedia data dan dapat memiliki jam penutupan/time zone yang berbeda.")
+    with tabs[3]:
+        st.markdown("#### Global FX Monitor")
+        st.caption("Perhatikan konvensi kuotasi: USD/JPY = JPY per USD, sedangkan EUR/USD = USD per EUR. Perubahan positif tidak memiliki arti yang sama untuk semua arah kuotasi.")
+        _render_market_table(st,pd,snap.get("fx",[]),"FX")
+    with tabs[4]:
+        st.markdown("#### Indonesia & Global News / Sector Impact")
+        if st.button("Fetch latest news", key="macro_fetch_news"):
+            with st.spinner("Mengambil RSS berita nasional dan global..."):
+                st.session_state["macro_news_cache"] = fetch_news(8)
         news = st.session_state["macro_news_cache"]
         st.caption(f"{len(news)} berita tersimpan pada sesi ini.")
         if news and st.button("Kirim ringkasan berita terbaru ke Telegram", key="macro_send_news"):
             try:
                 result = send_telegram_message(build_news_digest(news), st.secrets)
                 st.success(f"Ringkasan berita terkirim: {result['sent_messages']} pesan.")
-            except Exception as exc:
-                st.error(str(exc))
+            except Exception as exc: st.error(str(exc))
         if news:
-            for item in [classify_news(x) for x in news]:
-                with st.expander(f"{item['title']} · {item['sentiment']}"):
-                    st.caption(f"{item['region']} · {item['source']} · {item.get('published_at') or 'Waktu publikasi tidak tersedia'}")
-                    if item.get("summary"): st.write(item["summary"])
-                    st.write("Sektor terkait: " + ", ".join(item["sectors"]))
-                    st.write("Ticker pantauan: " + (", ".join(item["tickers"]) or "Belum terpetakan"))
-                    st.write(item["impact"]); st.markdown(f"[Buka berita asli]({item['url']})")
-        else: st.info("Belum ada berita di sesi ini. Klik Fetch latest news.")
-    with tabs[2]:
+            rows = []
+            for item in map(classify_news,news):
+                rows.append({"Published":item.get("published_at"),"Sentiment":item["sentiment"],"Headline":item["title"],"Region":item.get("region"),"Sector":", ".join(item["sectors"]),"Tickers":", ".join(item["tickers"]),"Source":item["url"]})
+            st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
+            for item in map(classify_news,news[:12]):
+                with st.expander(item["title"]+" · "+item["sentiment"]):
+                    st.write(item["impact"])
+                    st.markdown(f"[Buka berita asli]({item['url']})")
+        else:
+            st.info("Belum ada berita. Klik Fetch latest news atau Refresh ALL.")
+    with tabs[5]:
         st.markdown("#### Economic Calendar")
-        st.warning("Tanggal peristiwa tidak dibuat otomatis atau ditebak. Gunakan kalender resmi untuk tanggal rilis yang telah dikonfirmasi.")
-        for label, url in OFFICIAL_CALENDAR_LINKS: st.markdown(f"- [{label}]({url})")
-        st.markdown("**Catat agenda dan kirim pengingat Telegram**")
+        st.warning("Tanggal peristiwa hanya boleh dianggap terkonfirmasi bila tampil pada kalender resmi. Modul ini tidak mengarang tanggal rilis.")
+        for label,url in OFFICIAL_CALENDAR_LINKS: st.markdown(f"- [{label}]({url})")
+        st.markdown("**Agenda manual dan pengingat Telegram**")
         with st.form("macro_event_form"):
-            event_name = st.text_input("Nama peristiwa"); event_date = st.date_input("Tanggal peristiwa")
-            event_time = st.time_input("Waktu lokal Indonesia (WIB)"); event_region = st.selectbox("Wilayah", ["Indonesia", "Amerika Serikat", "Global"])
-            submitted = st.form_submit_button("Simpan agenda pada sesi")
+            event_name=st.text_input("Nama peristiwa")
+            event_date=st.date_input("Tanggal peristiwa")
+            event_time=st.time_input("Waktu lokal Indonesia (WIB)")
+            event_region=st.selectbox("Wilayah",["Indonesia","Amerika Serikat","Global","Eropa","Asia"])
+            submitted=st.form_submit_button("Simpan agenda pada sesi")
         if submitted and event_name.strip():
-            st.session_state.setdefault("macro_manual_events", []).append({"name": event_name.strip(), "date": str(event_date), "time": str(event_time), "region": event_region})
+            st.session_state.setdefault("macro_manual_events",[]).append({"name":event_name.strip(),"date":str(event_date),"time":str(event_time),"region":event_region})
             st.success("Agenda tersimpan pada sesi aplikasi ini.")
-        for index, event in enumerate(st.session_state.get("macro_manual_events", [])):
+        for index,event in enumerate(st.session_state.get("macro_manual_events",[])):
             st.write(f"- {event['date']} {event['time']} WIB · {event['region']} · {event['name']}")
-            if st.button("Kirim pengingat Telegram", key=f"macro_event_{index}"):
+            if st.button("Kirim pengingat Telegram",key=f"macro_event_{index}"):
                 try:
-                    result = send_telegram_message(f"ECONOMIC EVENT REMINDER\n{event['date']} {event['time']} WIB · {event['region']}\n{event['name']}", st.secrets)
+                    result=send_telegram_message(f"ECONOMIC EVENT REMINDER\\n{event['date']} {event['time']} WIB · {event['region']}\\n{event['name']}",st.secrets)
                     st.success(f"Pengingat terkirim: {result['sent_messages']} pesan.")
                 except Exception as exc: st.error(str(exc))
-    with tabs[3]:
-        st.markdown("#### Sector & Stock Impact Analysis")
-        news = st.session_state["macro_news_cache"]
-        if not news: st.info("Ambil berita terlebih dahulu pada tab Indonesia & Global News.")
-        else:
-            rows = [{"Tanggal": x.get("published_at"), "Sentimen": x["sentiment"], "Headline": x["title"], "Sektor": ", ".join(x["sectors"]), "Ticker": ", ".join(x["tickers"]), "Sumber": x["url"]} for x in map(classify_news, news)]
-            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-            st.caption("Pemetaan berbasis kata kunci untuk triase awal. Bukan rekomendasi transaksi dan bukan bukti dampak kausal.")
-    with tabs[4]:
-        st.markdown("#### AI Macro Research Reports")
-        news, snap = st.session_state["macro_news_cache"], st.session_state["macro_snapshot_cache"]
-        if st.button("Generate macro research report", type="primary", key="macro_report"):
-            with st.spinner("Menyusun laporan; Ollama digunakan bila endpoint tersedia..."):
-                st.session_state["macro_report_text"] = generate_ai_report(news, snap, st.secrets)
-        report = st.session_state.get("macro_report_text", "")
+    with tabs[6]:
+        st.markdown("#### AI Macro Research & Smart Alerts")
+        news=st.session_state["macro_news_cache"]
+        if st.button("Generate Bull / Base / Bear macro report",type="primary",key="macro_report"):
+            with st.spinner("Menyusun laporan berdasarkan data yang tersedia..."):
+                st.session_state["macro_report_text"]=generate_ai_report(news,snap,st.secrets)
+        report=st.session_state.get("macro_report_text","")
         if report:
-            st.text_area("Research report", report, height=360)
-            st.download_button("Download report (.txt)", report, file_name="macro_global_intelligence_report.txt", mime="text/plain")
-            if st.button("Kirim laporan berita & makro ke Telegram", key="macro_send_report"):
+            st.text_area("Macro research report",report,height=380)
+            st.download_button("Download report (.txt)",report,file_name="macro_global_intelligence_report.txt",mime="text/plain")
+            if st.button("Kirim laporan ke Telegram",key="macro_send_report"):
                 try:
-                    result = send_telegram_message(report, st.secrets)
-                    st.success(f"Laporan Telegram terkirim: {result['sent_messages']} pesan ke {result['recipients']} penerima allowlist.")
+                    result=send_telegram_message(report,st.secrets)
+                    st.success(f"Laporan terkirim: {result['sent_messages']} pesan.")
                 except Exception as exc: st.error(str(exc))
-        else: st.info("Ambil berita dan macro data, kemudian generate laporan.")
-        st.caption("Telegram dikirim hanya setelah tombol ditekan. Pengiriman otomatis terjadwal memerlukan worker lokal/cron yang aktif; Streamlit Cloud tidak menjalankan scheduler persisten.")
+        threshold=st.slider("Ambang perubahan harian untuk market alerts (%)",0.5,5.0,1.5,0.25,key="macro_alert_threshold")
+        alerts=build_smart_alerts(news,snap,threshold)
+        st.caption(f"{len(alerts)} alert candidate(s) saat ini. Alert berbasis aturan; bukan sinyal transaksi.")
+        if alerts:
+            st.dataframe(pd.DataFrame(alerts),use_container_width=True,hide_index=True)
+            if st.button("Kirim Smart Macro Alerts ke Telegram",key="macro_send_smart_alerts"):
+                try:
+                    result=send_telegram_message(build_smart_alert_message(alerts,threshold),st.secrets)
+                    st.success(f"Smart alerts terkirim: {result['sent_messages']} pesan.")
+                except Exception as exc: st.error(str(exc))
+        else:
+            st.info("Belum ada alert yang melewati ambang atau aturan prioritas. Refresh data untuk evaluasi terbaru.")
+        st.caption("Telegram cloud dashboard sends only after a button click. Scheduled alerts run from the local worker. Ollama on localhost is not reachable from Streamlit Cloud unless securely exposed.")
