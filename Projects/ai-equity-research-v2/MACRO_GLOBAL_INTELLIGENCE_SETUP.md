@@ -77,3 +77,30 @@ The local worker evaluates new headlines plus cross-asset daily percentage moves
 ```
 
 The existing Windows Task Scheduler task can keep the same command arguments; its worker code must be refreshed from the development branch before the expanded alert logic is available locally.
+
+
+## Official BI/BPS feeds, automatic economic calendar and quantitative sensitivity
+
+The additive `macro_official_integrations.py` adapter now attempts to read:
+- BI policy rate from Bank Indonesia's official SDDS statistics page.
+- Indonesia CPI year-on-year inflation from the latest matching official BPS press release.
+- Date-bearing event rows from the official BI calendar, BPS Advanced Release Calendar (ARC), Federal Reserve FOMC/statistical release calendars, BLS release schedule and BEA release schedule.
+
+The adapter uses conservative parsing. It reports `VERIFIED` only when a numeric value and its context can be identified unambiguously. Otherwise it returns `UNAVAILABLE`; it does not substitute World Bank annual CPI, FRED or market proxies for the current monthly BPS CPI or BI policy rate. The source URL and observation/release date are displayed with the result. BI/BPS source HTML can change, so a failed parse must be reviewed against the official page before any manual override.
+
+Calendar events retain source timezone. When a source provides a date but no time, the event is explicitly marked time TBC; the local Telegram worker uses 09:00 in the source timezone as a reminder trigger only, not as a claimed publication time. The existing daily Windows task checks the next 24 hours and deduplicates event alerts in `data/macro_news_telegram.sqlite3`. The task should continue to run daily with the existing command and internet connectivity.
+
+The new Quant Sensitivity tab estimates OLS daily return loadings against USD/IDR percentage changes, US 10Y yield changes (percentage points), gold and WTI. It can use the current holdings calculated in Portfolio & Risk Management and produces currency-separated value-weighted portfolio factor exposures. Minimum 60 overlapping observations are required. Betas and R-squared are descriptive historical associations, not causal estimates or forecasts; coverage, sample length, regime shifts and factor collinearity must be reviewed.
+
+### Official source references
+- BI SDDS: https://www.bi.go.id/id/statistik/sdds/default.aspx
+- BI calendar: https://www.bi.go.id/id/publikasi/kalender/default.aspx
+- BPS press releases: https://www.bps.go.id/id/pressrelease
+- BPS Advanced Release Calendar: https://www.bps.go.id/id/arc
+- BPS WebAPI documentation (optional future API-key integration): https://webapi.bps.go.id/documentation/
+- Federal Reserve FOMC calendar: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+- Federal Reserve statistical release calendar: https://www.federalreserve.gov/data/releaseschedule.htm
+- BLS schedule: https://www.bls.gov/schedule/
+- BEA release schedule: https://www.bea.gov/news/schedule/full
+
+BPS WebAPI requires registration and an API key. This implementation currently uses BPS's public release/calendar pages and does not require a BPS API key. The WebAPI can be added later for structured time series after the appropriate key and table/variable identifiers are configured.
