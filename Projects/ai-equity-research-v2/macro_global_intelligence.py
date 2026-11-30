@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote_plus
 import requests
+from macro_official_integrations import fetch_bi_policy_rate, fetch_bps_inflation, fetch_official_economic_calendar, fetch_ticker_factor_sensitivity
 try:
     from dotenv import load_dotenv
     load_dotenv()
@@ -510,6 +511,16 @@ def build_macro_snapshot() -> dict:
         snapshot.update(fetch_cross_asset_snapshot())
     except Exception as exc:
         snapshot["errors"].append("Cross-asset data: " + str(exc)[:180])
+    snapshot["official"] = {}
+    for key, loader in (("bi_rate", fetch_bi_policy_rate), ("bps_inflation", fetch_bps_inflation)):
+        try:
+            snapshot["official"][key] = loader()
+        except Exception as exc:
+            snapshot["official"][key] = {"status": "ERROR", "value": None, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+    try:
+        snapshot["official_calendar"] = fetch_official_economic_calendar()
+    except Exception as exc:
+        snapshot["official_calendar"] = {"events": [], "errors": [{"source": "calendar", "error": str(exc)[:160]}], "status": "ERROR"}
     return snapshot
 
 def _render_market_table(st, pd, rows: list[dict], label: str):
@@ -529,7 +540,7 @@ def render_macro_global_intelligence():
     require_permission(st.session_state.get("_auth_role", "viewer"), "run_analysis")
     st.subheader("3i · Macro & Global Intelligence")
     st.caption("Institutional macro dashboard · Commodities · Global indices · FX · Economic calendar · Sector impact · AI research · Smart alerts")
-    tabs = st.tabs(["Macro Dashboard", "Commodities", "Global Indices", "FX Monitor", "News & Impact", "Economic Calendar", "AI Reports & Alerts"])
+    tabs = st.tabs(["Macro Dashboard", "Commodities", "Global Indices", "FX Monitor", "News & Impact", "Economic Calendar", "AI Reports & Alerts", "Quant Sensitivity"])
     st.session_state.setdefault("macro_news_cache", [])
     st.session_state.setdefault("macro_snapshot_cache", {})
     snap = st.session_state["macro_snapshot_cache"]
@@ -561,23 +572,36 @@ def render_macro_global_intelligence():
             wb = snap.get("world_bank", {})
             if wb:
                 st.dataframe(pd.DataFrame([{"Indicator":k,"Latest year":v[-1]["date"],"Value (%)":v[-1]["value"],"Frequency":"Annual","Source":"World Bank"} for k,v in wb.items() if v]), use_container_width=True, hide_index=True)
-            st.markdown("**Official Indonesia policy indicators – verified manual release entry**")
-            st.caption("BI 7-Day Reverse Repo Rate dan inflasi bulanan BPS tidak diganti dengan proxy yang tidak setara. Masukkan angka dari rilis resmi; tautan sumber tersedia di Economic Calendar.")
-            with st.form("macro_official_id_form"):
-                bi_rate = st.number_input("BI-Rate / BI 7DRRR (%)", min_value=0.0, max_value=30.0, value=float(st.session_state.get("macro_bi_rate",0.0)), step=0.25, format="%.2f")
-                bps_inflation = st.number_input("Inflasi CPI Indonesia YoY (%)", min_value=-20.0, max_value=100.0, value=float(st.session_state.get("macro_bps_inflation",0.0)), step=0.1, format="%.2f")
-                release_date = st.date_input("Tanggal rilis resmi", key="macro_official_release_date")
-                official_saved = st.form_submit_button("Simpan angka rilis resmi")
-            if official_saved:
-                st.session_state["macro_bi_rate"] = bi_rate
-                st.session_state["macro_bps_inflation"] = bps_inflation
-                st.session_state["macro_official_release_saved"] = str(release_date)
-                st.success("Angka tersimpan pada sesi ini; cocokkan kembali dengan rilis BI/BPS sebelum digunakan.")
-            if "macro_official_release_saved" in st.session_state:
-                a,b = st.columns(2)
-                a.metric("BI-Rate (manual official entry)", f"{st.session_state['macro_bi_rate']:.2f}%")
-                b.metric("Inflasi Indonesia YoY (manual official entry)", f"{st.session_state['macro_bps_inflation']:.2f}%")
-                st.caption("Tanggal rilis: "+st.session_state["macro_official_release_saved"]+" · input manual, bukan feed otomatis.")
+            st.markdown("**Indikator resmi Indonesia · otomatis dari halaman BI/BPS**")
+            official = snap.get("official", {})
+            bi = official.get("bi_rate", {})
+            bps = official.get("bps_inflation", {})
+            oa, ob = st.columns(2)
+            if bi.get("status") == "VERIFIED" and bi.get("value") is not None:
+                oa.metric("BI-Rate / BI 7DRRR", f"{bi['value']:.2f}%", bi.get("date") or "Tanggal observasi tidak tersedia")
+                oa.caption(f"Sumber: {bi.get('source')}")
+            else:
+                oa.warning("BI-Rate belum dapat dibaca otomatis dari halaman resmi. Nilai tidak diisi dengan proxy.")
+            if bps.get("status") == "VERIFIED" and bps.get("value") is not None:
+                ob.metric("Inflasi CPI Indonesia YoY", f"{bps['value']:.2f}%", bps.get("date") or "Tanggal rilis tidak tersedia")
+                ob.caption(f"Sumber: {bps.get('source')}")
+            else:
+                ob.warning("Inflasi BPS belum dapat diparsing secara tidak ambigu. Periksa rilis resmi BPS.")
+            st.caption("Status VERIFIED hanya diberikan bila nilai dapat diekstrak secara jelas dari halaman sumber resmi. Data yang gagal dibaca tetap UNAVAILABLE.")
+            with st.expander("Input manual sementara (opsional)"):
+                st.caption("Fallback sesi saja; tidak menggantikan data otomatis atau dianggap sebagai data terverifikasi.")
+                with st.form("macro_official_id_form"):
+                    bi_rate = st.number_input("BI-Rate / BI 7DRRR (%)", min_value=0.0, max_value=30.0, value=float(st.session_state.get("macro_bi_rate",0.0)), step=0.25, format="%.2f")
+                    bps_inflation = st.number_input("Inflasi CPI Indonesia YoY (%)", min_value=-20.0, max_value=100.0, value=float(st.session_state.get("macro_bps_inflation",0.0)), step=0.1, format="%.2f")
+                    release_date = st.date_input("Tanggal rilis resmi", key="macro_official_release_date")
+                    official_saved = st.form_submit_button("Simpan angka manual sementara")
+                if official_saved:
+                    st.session_state["macro_bi_rate"] = bi_rate
+                    st.session_state["macro_bps_inflation"] = bps_inflation
+                    st.session_state["macro_official_release_saved"] = str(release_date)
+                    st.success("Input manual tersimpan pada sesi ini dan tidak diberi status VERIFIED.")
+                if "macro_official_release_saved" in st.session_state:
+                    st.write(f"Manual BI-Rate: {st.session_state['macro_bi_rate']:.2f}% · Manual CPI YoY: {st.session_state['macro_bps_inflation']:.2f}% · {st.session_state['macro_official_release_saved']}")
             if snap.get("errors"):
                 with st.expander("Data coverage & source errors"):
                     for error in snap["errors"]: st.warning(error)
@@ -626,7 +650,17 @@ def render_macro_global_intelligence():
             st.info("Belum ada berita. Klik Fetch latest news atau Refresh ALL.")
     with tabs[5]:
         st.markdown("#### Economic Calendar")
-        st.warning("Tanggal peristiwa hanya boleh dianggap terkonfirmasi bila tampil pada kalender resmi. Modul ini tidak mengarang tanggal rilis.")
+        st.warning("Kalender otomatis mengambil tanggal dari halaman resmi. Waktu yang tidak diumumkan sumber ditandai TBC; tanggal tidak diperkirakan.")
+        calendar_data = snap.get("official_calendar", {})
+        calendar_events = calendar_data.get("events", [])
+        st.caption(f"Status: {calendar_data.get('status', 'BELUM DIREFRESH')} · {len(calendar_events)} event terbaca · {calendar_data.get('sources_checked', 0)} sumber diperiksa.")
+        if calendar_events:
+            st.dataframe(pd.DataFrame(calendar_events), use_container_width=True, hide_index=True)
+        else:
+            st.info("Belum ada event yang berhasil diparsing. Gunakan tautan resmi di bawah dan periksa status sumber.")
+        if calendar_data.get("errors"):
+            with st.expander("Calendar source errors"):
+                st.dataframe(pd.DataFrame(calendar_data["errors"]), use_container_width=True, hide_index=True)
         for label,url in OFFICIAL_CALENDAR_LINKS: st.markdown(f"- [{label}]({url})")
         st.markdown("**Agenda manual dan pengingat Telegram**")
         with st.form("macro_event_form"):
@@ -673,3 +707,64 @@ def render_macro_global_intelligence():
         else:
             st.info("Belum ada alert yang melewati ambang atau aturan prioritas. Refresh data untuk evaluasi terbaru.")
         st.caption("Telegram cloud dashboard sends only after a button click. Scheduled alerts run from the local worker. Ollama on localhost is not reachable from Streamlit Cloud unless securely exposed.")
+
+
+    with tabs[7]:
+        st.markdown("#### Quantitative Macro Sensitivity · IDX / US")
+        st.caption("OLS factor loading dari return harian saham terhadap perubahan USD/IDR, US Treasury 10Y, emas dan WTI. Ini adalah asosiasi historis, bukan bukti kausal atau prediksi.")
+        portfolio_result = st.session_state.get("portfolio_result")
+        portfolio_positions = portfolio_result.get("positions") if isinstance(portfolio_result, dict) else None
+        if portfolio_positions is not None and not portfolio_positions.empty:
+            st.success(f"Portfolio & Risk Management terdeteksi: {len(portfolio_positions)} posisi. Anda dapat memakai posisi tersebut sebagai universe analisis.")
+            use_portfolio = st.checkbox("Gunakan posisi dari Portfolio & Risk Management", value=True, key="macro_use_portfolio")
+        else:
+            use_portfolio = False
+            st.info("Untuk analisis portofolio, hitung posisi terlebih dahulu pada menu 3. Portfolio & Risk Management.")
+        if use_portfolio and portfolio_positions is not None:
+            selected_positions = portfolio_positions.copy()
+            ticker_list = selected_positions["Ticker"].astype(str).tolist()
+            market_map = dict(zip(selected_positions["Ticker"].astype(str), selected_positions["Market"].astype(str)))
+        else:
+            ticker_text = st.text_area("Ticker untuk analisis (pisahkan koma/baris baru; IDX boleh BBCA.JK, US misalnya AAPL)", value="BBCA.JK, BBRI.JK, BMRI.JK, AAPL, MSFT", key="macro_sensitivity_tickers")
+            ticker_list = list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,\\n; ]+", ticker_text) if x.strip()))
+            market_map = {ticker: ("IDX" if ticker.endswith(".JK") else "US") for ticker in ticker_list}
+            selected_positions = None
+        sens_period = st.selectbox("Periode estimasi", ["1y", "2y", "5y"], index=1, key="macro_sensitivity_period")
+        if st.button("Hitung sensitivitas faktor makro", type="primary", key="macro_run_sensitivity"):
+            if not ticker_list:
+                st.warning("Masukkan minimal satu ticker.")
+            else:
+                with st.spinner("Mengunduh harga saham dan faktor makro untuk estimasi OLS..."):
+                    sensitivity = fetch_ticker_factor_sensitivity(ticker_list, market_map, sens_period, 60)
+                st.session_state["macro_sensitivity_result"] = sensitivity
+        sensitivity = st.session_state.get("macro_sensitivity_result", [])
+        if sensitivity:
+            rows = []
+            for item in sensitivity:
+                rows.append({"Ticker": item.get("ticker"), "Market": item.get("market"), "Status": item.get("status"),
+                    "Observations": item.get("observations", 0), "R-squared": item.get("r_squared"),
+                    **{f"Beta {key}": value for key, value in item.get("betas", {}).items()},
+                    "Error": item.get("error")})
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            if use_portfolio and portfolio_positions is not None and not portfolio_positions.empty:
+                st.markdown("**Estimasi sensitivitas tertimbang untuk posisi portfolio**")
+                sensitivity_map = {item.get("ticker"): item for item in sensitivity if item.get("status") == "ESTIMATED"}
+                weighted_rows = []
+                for currency, group in portfolio_positions.groupby("Currency"):
+                    valid = [row for _, row in group.iterrows() if row["Ticker"] in sensitivity_map]
+                    total = float(group["Market Value"].sum())
+                    covered = float(sum(float(row["Market Value"]) for row in valid))
+                    if not valid or total <= 0:
+                        weighted_rows.append({"Currency": currency, "Coverage %": 0.0, "Status": "INSUFFICIENT_DATA"})
+                        continue
+                    factor_names = sorted({name for row in valid for name in sensitivity_map[row["Ticker"]].get("betas", {})})
+                    weighted = {"Currency": currency, "Coverage %": covered / total * 100, "Status": "ESTIMATED"}
+                    for factor in factor_names:
+                        weighted[f"Portfolio beta {factor}"] = sum(
+                            float(row["Market Value"]) / covered * sensitivity_map[row["Ticker"]]["betas"].get(factor, 0.0)
+                            for row in valid
+                        )
+                    weighted_rows.append(weighted)
+                st.dataframe(pd.DataFrame(weighted_rows), use_container_width=True, hide_index=True)
+            st.caption("Beta faktor dihitung dari data harian yang overlap dan complete-case. Beta yield 10Y menunjukkan respons return saham terhadap perubahan yield dalam percentage points.")
+        st.caption("Data harga menggunakan Yahoo Finance dan dapat tertunda. Hasil tidak menggantikan penilaian fundamental, stress test, atau risk limits.")
