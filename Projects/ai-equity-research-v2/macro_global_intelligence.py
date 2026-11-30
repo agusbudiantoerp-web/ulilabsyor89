@@ -726,7 +726,7 @@ def render_macro_global_intelligence():
             market_map = dict(zip(selected_positions["Ticker"].astype(str), selected_positions["Market"].astype(str)))
         else:
             ticker_text = st.text_area("Ticker untuk analisis (pisahkan koma/baris baru; IDX boleh BBCA.JK, US misalnya AAPL)", value="BBCA.JK, BBRI.JK, BMRI.JK, AAPL, MSFT", key="macro_sensitivity_tickers")
-            ticker_list = list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,\\n; ]+", ticker_text) if x.strip()))
+            ticker_list = list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,\n; ]+", ticker_text) if x.strip()))
             market_map = {ticker: ("IDX" if ticker.endswith(".JK") else "US") for ticker in ticker_list}
             selected_positions = None
         sens_period = st.selectbox("Periode estimasi", ["1y", "2y", "5y"], index=1, key="macro_sensitivity_period")
