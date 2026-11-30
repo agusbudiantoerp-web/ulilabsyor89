@@ -326,6 +326,11 @@ def render_equity_research():
             )
     
             if multistage_dcf and multistage_dcf.get("available"):
+                review_status = multistage_dcf.get("review_status", "REVIEW REQUIRED")
+                if review_status == "CALCULATION READY":
+                    st.success("Multi-Stage DCF status: CALCULATION READY · tetap periksa sumber dan asumsi.")
+                else:
+                    st.warning("Multi-Stage DCF status: REVIEW REQUIRED · hasil indikatif tersedia, tetapi peringatan model harus ditinjau sebelum digunakan.")
                 ms_currency = multistage_dcf.get("quote_currency", data["currency"])
     
                 m1, m2, m3, m4 = st.columns(4)
