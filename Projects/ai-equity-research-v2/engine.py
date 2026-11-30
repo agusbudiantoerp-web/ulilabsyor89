@@ -148,6 +148,52 @@ def _safe_info(ticker):
             return {}
 
 
+def _safe_fast_info(ticker):
+    """Read yfinance fast_info without allowing metadata failures to stop research."""
+    try:
+        value = ticker.fast_info
+        if value is None:
+            return {}
+        return {key: value.get(key) for key in (
+            "currency", "shares", "market_cap", "last_price"
+        )}
+    except Exception:
+        return {}
+
+
+def _resolve_currencies(info: dict, fast_info: dict, market: str):
+    """Resolve quote currency from explicit market metadata before using market convention."""
+    market_currency = {"IDX": "IDR", "US": "USD"}.get(str(market).upper())
+    quote = info.get("currency") or fast_info.get("currency") or market_currency
+    financial = info.get("financialCurrency") or quote
+    quote_source = (
+        "Yahoo Finance metadata" if info.get("currency")
+        else "Yahoo fast_info" if fast_info.get("currency")
+        else "market convention" if market_currency else "unavailable"
+    )
+    financial_source = (
+        "Yahoo Finance financialCurrency"
+        if info.get("financialCurrency")
+        else "assumed same as quote currency; verify against issuer filing"
+        if financial else "unavailable"
+    )
+    return quote or "Unknown", financial or "Unknown", quote_source, financial_source
+
+
+def _resolve_shares_outstanding(info: dict, fast_info: dict, latest_price: float):
+    """Prefer reported shares; fall back to yfinance fast_info, then clearly label implied shares."""
+    reported = _number(info.get("sharesOutstanding"))
+    if reported is not None and reported > 0:
+        return reported, "Yahoo Finance sharesOutstanding"
+    fast_shares = _number(fast_info.get("shares"))
+    if fast_shares is not None and fast_shares > 0:
+        return fast_shares, "Yahoo Finance fast_info.shares"
+    market_cap = _number(info.get("marketCap")) or _number(fast_info.get("market_cap"))
+    if market_cap is not None and market_cap > 0 and latest_price > 0:
+        return market_cap / latest_price, "Implied estimate: market capitalization / latest price"
+    return None, "unavailable"
+
+
 def _safe_statement(ticker, name):
     try:
         value = getattr(ticker, name)
@@ -161,6 +207,7 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
     ticker_symbol = market_info["ticker"]
     ticker = yf.Ticker(ticker_symbol)
     info = _safe_info(ticker)
+    fast_info = _safe_fast_info(ticker)
 
     hist = ticker.history(period=period, auto_adjust=True)
     if hist is None or hist.empty or "Close" not in hist:
@@ -335,9 +382,15 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         free_cash_flow = operating_cash_flow - abs(capex)
 
     # Quote currency and financial-statement currency are not always identical.
-    quote_currency = info.get("currency") or "Unknown"
-    financial_currency = (
-        info.get("financialCurrency") or quote_currency
+    quote_currency, financial_currency, quote_currency_source, financial_currency_source = (
+        _resolve_currencies(info, fast_info, market_info["market"])
+    )
+    shares_outstanding, shares_source = _resolve_shares_outstanding(
+        info, fast_info, latest
+    )
+    market_cap = (
+        _number(info.get("marketCap"))
+        or _number(fast_info.get("market_cap"))
     )
 
     raw_pe = _number(info.get("trailingPE"))
@@ -345,11 +398,28 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
 
     warnings = []
 
-    if quote_currency == "Unknown":
-        warnings.append("Mata uang harga saham tidak tersedia dari metadata.")
+    if quote_currency_source == "market convention":
+        warnings.append(
+            f"Mata uang kuotasi {quote_currency} diturunkan dari konvensi market "
+            "karena metadata Yahoo tidak mengirim currency; verifikasi bila ticker non-standar."
+        )
 
-    if financial_currency == "Unknown":
-        warnings.append("Mata uang laporan keuangan tidak dapat dipastikan.")
+    if financial_currency_source != "Yahoo Finance financialCurrency":
+        warnings.append(
+            f"Mata uang laporan keuangan diasumsikan {financial_currency} sama dengan "
+            "mata uang kuotasi. Verifikasi terhadap laporan resmi emiten."
+        )
+
+    if shares_source.startswith("Implied estimate"):
+        warnings.append(
+            "Shares outstanding tidak dilaporkan langsung oleh Yahoo Finance; "
+            "jumlah saham diestimasi dari market capitalization / harga terakhir. "
+            "DCF per saham bersifat indikatif dan perlu verifikasi jumlah saham resmi."
+        )
+    elif shares_outstanding is None:
+        warnings.append(
+            "Shares outstanding tidak tersedia dari metadata Yahoo Finance maupun fast_info."
+        )
 
     if quote_currency != financial_currency:
         warnings.append(
@@ -453,8 +523,9 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         "Accounts receivable": accounts_receivable,
         "Inventory": inventory,
         "Accounts payable": accounts_payable,
-        "Market capitalization": _number(info.get("marketCap")),
-        "Shares outstanding": _number(info.get("sharesOutstanding")),
+        "Market capitalization": market_cap,
+        "Shares outstanding": shares_outstanding,
+        "Shares outstanding source": shares_source,
         "Total stockholders equity": total_stockholders_equity,
         "Prior stockholders equity": prior_stockholders_equity,
         "Average stockholders equity": average_stockholders_equity,
@@ -485,6 +556,9 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         "currency": quote_currency,
         "quote_currency": quote_currency,
         "financial_currency": financial_currency,
+        "quote_currency_source": quote_currency_source,
+        "financial_currency_source": financial_currency_source,
+        "shares_outstanding_source": shares_source,
         "as_of": datetime.now(timezone.utc).isoformat(),
         "latest_price_date": str(history["Date"].iloc[-1]),
         "latest_financial_period": _latest_period(financials),
