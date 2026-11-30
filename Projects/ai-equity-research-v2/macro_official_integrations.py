@@ -17,7 +17,7 @@ import requests
 HTTP_TIMEOUT = 20
 BI_SDDS_URL = "https://www.bi.go.id/id/statistik/sdds/default.aspx"
 BI_CALENDAR_URL = "https://www.bi.go.id/id/publikasi/kalender/default.aspx"
-BPS_PRESS_URL = "https://www.bps.go.id/id/pressrelease"
+BPS_PRESS_URL = "https://www.bps.go.id/id/pressrelease.html"
 BPS_ARC_URL = "https://www.bps.go.id/id/arc"
 FED_FOMC_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 FED_RELEASE_URL = "https://www.federalreserve.gov/data/releaseschedule.htm"
