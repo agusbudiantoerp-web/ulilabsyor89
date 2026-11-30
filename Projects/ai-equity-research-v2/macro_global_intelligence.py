@@ -145,7 +145,7 @@ def build_research_report(news: list[dict], macro: dict) -> str:
     lines.extend(["", "TOP NEWS & POTENTIAL IMPACT"])
     for item in tagged[:8]:
         lines.extend([f"- [{item['sentiment']}] {item['title']}", "  Sector: " + ", ".join(item["sectors"]) + " | Tickers: " + (", ".join(item["tickers"]) or "Belum dipetakan"), "  Source: " + item["url"]])
-    for section, label in [("commodities","COMMODITIES"),("indices","GLOBAL EQUITY INDICES"),("fx","FOREIGN EXCHANGE")]:
+    for section, label in [("commodities","DAILY COMMODITY FUTURES"),("commodities_monthly","WORLD BANK MONTHLY COMMODITY BENCHMARKS"),("indices","GLOBAL EQUITY INDICES"),("fx","FOREIGN EXCHANGE")]:
         rows = macro.get(section, [])
         if rows:
             lines.extend(["", label])
@@ -296,6 +296,84 @@ FX_CATALOG = [
     {"name":"USD / MXN","symbol":"MXN=X","quote":"MXN per USD"},
     {"name":"USD / BRL","symbol":"BRL=X","quote":"BRL per USD"},
 ]
+PINK_SHEET_FALLBACK_URL = "https://thedocs.worldbank.org/en/doc/74e8be41ceb20fa0da750cda2f6b9e4e-0050012026/related/CMO-Historical-Data-Monthly.xlsx"
+PINK_SHEET_COLUMNS = {
+    "Coal Australia": {"aliases":["coal australia","coal aus","coalaustralia"],"unit":"USD / metric tonne"},
+    "Coal South Africa": {"aliases":["coal south africa","coal sa","coalsouthafrica"],"unit":"USD / metric tonne"},
+    "Nickel": {"aliases":["nickel"],"unit":"USD / metric tonne"},
+    "Tin": {"aliases":["tin"],"unit":"USD / metric tonne"},
+    "Palm Oil (CPO)": {"aliases":["palm oil","palmoil"],"unit":"USD / metric tonne"},
+    "Gold": {"aliases":["gold"],"unit":"USD / troy oz"},
+    "Silver": {"aliases":["silver"],"unit":"USD / troy oz"},
+    "Copper": {"aliases":["copper"],"unit":"USD / metric tonne"},
+    "Crude Oil Brent": {"aliases":["crude oil brent","oil brent","oilbrent"],"unit":"USD / barrel"},
+    "Crude Oil WTI": {"aliases":["crude oil wti","oil wti","oilwti"],"unit":"USD / barrel"},
+    "Natural Gas US": {"aliases":["natural gas us","gas us","naturalgasus"],"unit":"USD / MMBtu"},
+}
+
+def _pink_sheet_download_url() -> str:
+    """Resolve the current workbook URL from the official World Bank landing page."""
+    try:
+        html = _safe_get("https://www.worldbank.org/en/research/commodity-markets").text
+        match = re.search(r'https?://thedocs\.worldbank\.org/[^"\\s<>]+CMO-Historical-Data-Monthly\.xlsx', html)
+        if match:
+            return match.group(0).replace("&amp;", "&")
+    except Exception:
+        pass
+    return PINK_SHEET_FALLBACK_URL
+
+def fetch_world_bank_pink_sheet() -> list[dict]:
+    """Monthly benchmark commodity prices from the World Bank Pink Sheet workbook."""
+    import pandas as pd
+    from io import BytesIO
+    response = _safe_get(_pink_sheet_download_url())
+    frame = pd.read_excel(BytesIO(response.content), sheet_name="Monthly Prices", header=4, engine="openpyxl")
+    if frame.empty or len(frame.index) < 2:
+        return []
+    units = frame.iloc[0].to_dict()
+    frame = frame.iloc[1:].copy()
+    date_col = frame.columns[0]
+    def parse_period(value):
+        match = re.search(r"(\\d{4})\\s*M\\s*(\\d{1,2})", str(value), re.I)
+        if not match:
+            return None
+        try:
+            return datetime(int(match.group(1)), int(match.group(2)), 1).date()
+        except ValueError:
+            return None
+    frame["_parsed_date"] = frame[date_col].map(parse_period)
+    frame = frame[frame["_parsed_date"].notna()].sort_values("_parsed_date")
+    normalized = {col: re.sub(r"[^a-z0-9]+", "", str(col).lower()) for col in frame.columns if col != "_parsed_date"}
+    output = []
+    for name, spec in PINK_SHEET_COLUMNS.items():
+        selected = None
+        for col, key in normalized.items():
+            if any(re.sub(r"[^a-z0-9]+", "", alias.lower()) == key or
+                   re.sub(r"[^a-z0-9]+", "", alias.lower()) in key for alias in spec["aliases"]):
+                if "kernel" not in key:
+                    selected = col
+                    break
+        if selected is None:
+            output.append({"name":name,"symbol":None,"value":None,"change_pct":None,"date":None,
+                           "unit":spec["unit"],"frequency":"Monthly","source":"World Bank Pink Sheet",
+                           "status":"UNAVAILABLE"})
+            continue
+        series = pd.to_numeric(frame[selected], errors="coerce").dropna()
+        if series.empty:
+            output.append({"name":name,"symbol":str(selected),"value":None,"change_pct":None,"date":None,
+                           "unit":str(units.get(selected) or spec["unit"]),"frequency":"Monthly",
+                           "source":"World Bank Pink Sheet","status":"UNAVAILABLE"})
+            continue
+        idx = series.index[-1]
+        latest_date = frame.loc[idx, "_parsed_date"]
+        previous = float(series.iloc[-2]) if len(series) > 1 else None
+        value = float(series.iloc[-1])
+        output.append({"name":name,"symbol":str(selected),"value":value,
+                       "change_pct":((value/previous)-1)*100 if previous else None,
+                       "date":str(latest_date),"unit":str(units.get(selected) or spec["unit"]),
+                       "frequency":"Monthly","source":"World Bank Pink Sheet","status":"OK"})
+    return output
+
 RATE_SERIES = [
     ("FEDFUNDS","Fed Funds Rate","%"),
     ("DGS2","US Treasury 2Y","%"),
@@ -360,6 +438,7 @@ def fetch_cross_asset_snapshot() -> dict:
     """Commodity, global equity-index and major FX observations."""
     return {
         "commodities": fetch_yahoo_catalog(COMMODITY_CATALOG, "COMMODITY"),
+        "commodities_monthly": fetch_world_bank_pink_sheet(),
         "indices": fetch_yahoo_catalog(GLOBAL_INDEX_CATALOG, "INDEX"),
         "fx": fetch_yahoo_catalog(FX_CATALOG, "FX"),
     }
@@ -367,7 +446,7 @@ def fetch_cross_asset_snapshot() -> dict:
 def build_smart_alerts(news: list[dict], macro: dict, move_threshold: float = 1.5) -> list[dict]:
     """Rule-based alert candidates; threshold is configurable and explicitly non-causal."""
     alerts = []
-    for group in ("commodities", "indices", "fx", "market"):
+    for group in ("commodities", "commodities_monthly", "indices", "fx", "market"):
         for row in macro.get(group, []):
             change = row.get("change_pct")
             if change is not None and abs(float(change)) >= move_threshold:
@@ -490,7 +569,11 @@ def render_macro_global_intelligence():
     with tabs[1]:
         st.markdown("#### Global Commodity Monitor")
         st.caption("Harga kontrak futures/proxy; unit dan kontrak dapat berbeda antar bursa. Coal, nickel, tin and CPO may be unavailable on Yahoo Finance.")
-        _render_market_table(st,pd,snap.get("commodities",[]),"komoditas")
+        st.markdown("**Daily futures / market proxies**")
+        _render_market_table(st,pd,snap.get("commodities",[]),"komoditas harian")
+        st.markdown("**Monthly benchmark prices – World Bank Pink Sheet**")
+        _render_market_table(st,pd,snap.get("commodities_monthly",[]),"komoditas bulanan")
+        st.caption("World Bank Pink Sheet publishes monthly averages in source-defined units; it is not an intraday futures quote.")
         st.markdown("**Official / primary reference links**")
         for label,url in [("World Bank Commodity Markets","https://www.worldbank.org/en/research/commodity-markets"),("LME – Nickel & Tin","https://www.lme.com/"),("Bursa Malaysia Derivatives – FCPO","https://www.bursamalaysia.com/trade/our_products_services/derivatives/commodity_derivatives/crude_palm_oil")]:
             st.markdown(f"- [{label}]({url})")
