@@ -745,6 +745,11 @@ def render_equity_research():
                 )
         
                 if multistage_dcf and multistage_dcf.get("available"):
+                    review_status = multistage_dcf.get("review_status", "CALCULATION READY")
+                    if review_status == "REVIEW REQUIRED":
+                        st.warning("STATUS: REVIEW REQUIRED — valuasi indikatif tersedia, tetapi peringatan kualitas data harus ditinjau sebelum digunakan sebagai dasar keputusan.")
+                    else:
+                        st.success("STATUS: CALCULATION READY — tidak ada peringatan kualitas data yang terdeteksi oleh pemeriksaan model.")
                     ms_currency = multistage_dcf.get("quote_currency", data["currency"])
         
                     m1, m2, m3, m4 = st.columns(4)
