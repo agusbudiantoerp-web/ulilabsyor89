@@ -145,6 +145,14 @@ def build_research_report(news: list[dict], macro: dict) -> str:
     lines.extend(["", "TOP NEWS & POTENTIAL IMPACT"])
     for item in tagged[:8]:
         lines.extend([f"- [{item['sentiment']}] {item['title']}", "  Sector: " + ", ".join(item["sectors"]) + " | Tickers: " + (", ".join(item["tickers"]) or "Belum dipetakan"), "  Source: " + item["url"]])
+    for section, label in [("fred","US MACRO SERIES · FRED"),("world_bank","INDONESIA & US MACRO · WORLD BANK")]:
+        series_map = macro.get(section, {})
+        if series_map:
+            lines.extend(["", label])
+            for name, rows in series_map.items():
+                if rows:
+                    latest = rows[-1]
+                    lines.append(f"- {name}: {latest['value']:.5g} · observation {latest['date']}")
     for section, label in [("commodities","DAILY COMMODITY FUTURES"),("commodities_monthly","WORLD BANK MONTHLY COMMODITY BENCHMARKS"),("indices","GLOBAL EQUITY INDICES"),("fx","FOREIGN EXCHANGE")]:
         rows = macro.get(section, [])
         if rows:
@@ -583,7 +591,7 @@ def render_macro_global_intelligence():
         _render_market_table(st,pd,snap.get("commodities_monthly",[]),"komoditas bulanan")
         st.caption("World Bank Pink Sheet publishes monthly averages in source-defined units; it is not an intraday futures quote.")
         st.markdown("**Official / primary reference links**")
-        for label,url in [("World Bank Commodity Markets","https://www.worldbank.org/en/research/commodity-markets"),("LME – Nickel & Tin","https://www.lme.com/"),("Bursa Malaysia Derivatives – FCPO","https://www.bursamalaysia.com/trade/our_products_services/derivatives/commodity_derivatives/crude_palm_oil")]:
+        for label,url in [("World Bank Commodity Markets","https://www.worldbank.org/en/research/commodity-markets"),("LME – Nickel & Tin","https://www.lme.com/"),("Bursa Malaysia Derivatives – FCPO","https://www.bursamalaysia.com/trade/our_products_services/derivatives/commodity_derivatives/crude_palm_oil"),("Kemendag RI – Harga Internasional","https://satudata.kemendag.go.id/data-informasi/perdagangan-luar-negeri/harga-internasional")]:
             st.markdown(f"- [{label}]({url})")
     with tabs[2]:
         st.markdown("#### Global Equity Index Monitor")
