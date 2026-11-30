@@ -145,9 +145,22 @@ def build_research_report(news: list[dict], macro: dict) -> str:
     lines.extend(["", "TOP NEWS & POTENTIAL IMPACT"])
     for item in tagged[:8]:
         lines.extend([f"- [{item['sentiment']}] {item['title']}", "  Sector: " + ", ".join(item["sectors"]) + " | Tickers: " + (", ".join(item["tickers"]) or "Belum dipetakan"), "  Source: " + item["url"]])
-    lines.extend(["", "ANALYST CONSIDERATIONS", "- Headline sentiment is a screening signal, not a verified causal market impact.",
-        "- Validate the original article, event date, issuer exposure, financial statements and current market prices.",
-        "- Bull: policy easing / growth surprise; Base: consensus path; Bear: inflation, rates, FX or geopolitical shock.",
+    for section, label in [("commodities","COMMODITIES"),("indices","GLOBAL EQUITY INDICES"),("fx","FOREIGN EXCHANGE")]:
+        rows = macro.get(section, [])
+        if rows:
+            lines.extend(["", label])
+            for row in rows:
+                if row.get("value") is not None:
+                    lines.append(f"- {row.get('name', row.get('symbol'))}: {row['value']:.5g} {row.get('unit', row.get('quote',''))} ({row.get('change_pct') or 0:+.2f}%) · {row.get('date')} · {row.get('source')}")
+    lines.extend(["", "BULL / BASE / BEAR SCENARIOS",
+        "BULL: disinflasi berlanjut, bank sentral memiliki ruang pelonggaran, USD melemah secara luas, dan pertumbuhan/permintaan komoditas membaik. Uji sensitivitas eksportir, bank, properti dan konsumer.",
+        "BASE: data bergerak dekat konsensus, suku bunga dan kurs berfluktuasi dalam rentang, sehingga seleksi emiten dan kualitas neraca lebih dominan daripada tema makro.",
+        "BEAR: inflasi atau yield naik, USD menguat, rupiah melemah, komoditas input melonjak atau risiko geopolitik/perdagangan meningkat. Uji tekanan biaya, refinancing, likuiditas dan arus modal.",
+        "", "ANALYST CONSIDERATIONS",
+        "- Headline sentiment and ticker mapping are screening signals, not verified causal market impacts.",
+        "- Validate original releases, timestamps, issuer exposure, financial statements and current market prices.",
+        "- BI Rate and monthly Indonesia CPI are not auto-substituted with non-equivalent proxies; enter verified official releases in the dashboard.",
+        "- Data gaps, delayed quotes and stale observations must be treated as unavailable, not as zero.",
         "- This report is decision support, not investment advice."])
     return "\n".join(lines)
 
