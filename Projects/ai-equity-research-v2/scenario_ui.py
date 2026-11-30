@@ -117,6 +117,33 @@ def render_scenario_analysis(data: dict, fx_rate: float, years: int = 5):
         },
     }
 
+    # Keep the full Bear/Base/Bull operating assumptions visible by default;
+    # detailed year-by-year forecasts remain available in the expanders below.
+    assumption_labels = {
+        "revenue_growth": "Revenue growth",
+        "ebitda_margin": "EBITDA margin",
+        "da_pct_revenue": "D&A / revenue",
+        "capex_pct_revenue": "CAPEX / revenue",
+        "nwc_pct_revenue": "NWC / revenue",
+        "tax_rate": "Tax rate",
+        "wacc": "WACC",
+        "terminal_growth": "Terminal growth",
+    }
+    assumption_rows = []
+    for key, label in assumption_labels.items():
+        assumption_rows.append({
+            "Operating assumption": label,
+            "Bear": f"{scenarios['Bear'][key]:.2%}",
+            "Base": f"{scenarios['Base'][key]:.2%}",
+            "Bull": f"{scenarios['Bull'][key]:.2%}",
+        })
+    st.subheader("Scenario operating assumptions · Bear / Base / Bull")
+    st.dataframe(
+        pd.DataFrame(assumption_rows),
+        use_container_width=True,
+        hide_index=True,
+    )
+
     results = run_scenarios(financials, scenarios, years=years)
     rows = []
 
