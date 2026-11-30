@@ -323,7 +323,7 @@ def upcoming_calendar_alerts(calendar: dict, now: datetime | None = None, hours:
                 event_dt = local_dt.astimezone(timezone.utc)
             else:
                 from zoneinfo import ZoneInfo
-                event_dt = datetime.combine(event_day, datetime.min.time(), ZoneInfo(event["timezone"])).astimezone(timezone.utc)
+                event_dt = datetime.combine(event_day, datetime.strptime("09:00", "%H:%M").time(), ZoneInfo(event["timezone"])).astimezone(timezone.utc)
             if now <= event_dt <= end:
                 alerts.append({
                     "key": f"calendar:{event['source_name']}:{event['date']}:{event['title']}",
@@ -416,3 +416,11 @@ def fetch_ticker_factor_sensitivity(tickers: list[str], market_by_ticker: dict[s
         result = estimate_factor_sensitivity(asset, factor_data, min_observations)
         output.append({"ticker": ticker, "market": (market_by_ticker or {}).get(ticker), **result})
     return output
+
+def build_calendar_alert_message(alerts: list[dict]) -> str:
+    lines = ["AI EQUITY RESEARCH V2 · UPCOMING OFFICIAL ECONOMIC EVENTS",
+             "Pengingat berdasarkan kalender resmi; waktu TBC tidak diperkirakan."]
+    for event in alerts[:20]:
+        when = event["date"] + (f" {event['time']} {event['timezone']}" if event.get("time") else f" · time TBC ({event['timezone']})")
+        lines.extend(["", f"[{event['kind']}] {when}", event["title"], event["source"]])
+    return "\\n".join(lines)
