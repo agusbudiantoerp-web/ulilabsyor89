@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from macro_global_intelligence import (
     classify_news, build_research_report, telegram_settings,
-    COMMODITY_CATALOG, GLOBAL_INDEX_CATALOG, FX_CATALOG,
+    COMMODITY_CATALOG, GLOBAL_INDEX_CATALOG, FX_CATALOG, PINK_SHEET_COLUMNS,
     build_smart_alerts, build_smart_alert_message,
 )
 
@@ -37,7 +37,9 @@ def test_telegram_secret_allowlist_parses():
 
 def test_cross_asset_catalogs_cover_requested_markets():
     commodity_names = {item["name"] for item in COMMODITY_CATALOG}
-    assert {"Gold", "Silver", "Coal", "Nickel", "Tin", "Palm Oil (CPO)"} <= commodity_names
+    benchmark_names = set(PINK_SHEET_COLUMNS)
+    assert {"Gold", "Silver", "Copper"} <= commodity_names
+    assert {"Coal Australia", "Nickel", "Tin", "Palm Oil (CPO)", "Silver"} <= benchmark_names
     index_names = {item["name"] for item in GLOBAL_INDEX_CATALOG}
     assert {"IHSG / IDX Composite", "S&P 500", "Nasdaq Composite", "Nikkei 225", "Hang Seng"} <= index_names
     fx_names = {item["name"] for item in FX_CATALOG}
