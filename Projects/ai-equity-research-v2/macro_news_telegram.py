@@ -15,6 +15,7 @@ from macro_global_intelligence import (
     fetch_news, build_news_digest, send_telegram_message,
     build_macro_snapshot, build_smart_alerts, build_smart_alert_message,
 )
+from macro_official_integrations import upcoming_calendar_alerts, build_calendar_alert_message
 
 DB_PATH = Path("data/macro_news_telegram.sqlite3")
 
@@ -43,6 +44,8 @@ def main():
     print("Fetching macro and cross-asset indicators for smart alert evaluation...")
     macro = build_macro_snapshot()
     alerts = build_smart_alerts(fresh, macro, args.move_threshold)
+    calendar = macro.get("official_calendar", {})
+    calendar_alerts = upcoming_calendar_alerts(calendar, hours=24)
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
     with sqlite3.connect(DB_PATH) as db:
@@ -52,9 +55,10 @@ def main():
         known_alerts = {row[0] for row in db.execute("SELECT alert_key FROM sent_alerts").fetchall()}
         unseen_news = [item for item in fresh if item["url"] not in known_news][:args.limit]
         unseen_alerts = [item for item in alerts if item["key"] not in known_alerts][:20]
+        unseen_calendar = [item for item in calendar_alerts if item["key"] not in known_alerts][:20]
 
-        if not unseen_news and not unseen_alerts:
-            print("No fresh unseen headlines or new smart alerts; Telegram not sent.")
+        if not unseen_news and not unseen_alerts and not unseen_calendar:
+            print("No fresh unseen headlines, smart alerts or upcoming official events; Telegram not sent.")
             return
 
         sent_at = datetime.now(timezone.utc).isoformat()
@@ -69,6 +73,12 @@ def main():
             db.executemany("INSERT OR IGNORE INTO sent_alerts(alert_key,sent_at) VALUES(?,?)",
                            [(item["key"], sent_at) for item in unseen_alerts])
             print(f"Sent {len(unseen_alerts)} new smart alerts in {result['sent_messages']} Telegram message(s).")
+
+        if unseen_calendar:
+            result = send_telegram_message(build_calendar_alert_message(unseen_calendar))
+            db.executemany("INSERT OR IGNORE INTO sent_alerts(alert_key,sent_at) VALUES(?,?)",
+                           [(item["key"], sent_at) for item in unseen_calendar])
+            print(f"Sent {len(unseen_calendar)} upcoming official calendar events in {result['sent_messages']} Telegram message(s).")
 
 
 if __name__ == "__main__":
