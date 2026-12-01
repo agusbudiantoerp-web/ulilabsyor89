@@ -482,518 +482,531 @@ def render_equity_research():
     
         st.info(data["data_quality_note"])
     
-        tab1, tab2, tab3, tab4, tab5 = st.tabs(
-            ["Overview", "Fundamentals", "Technical", "Valuation", "Historical Analysis"]
-        )
-    
-        with tab1:
-            st.write(f"**Sector:** {data['sector']} · **Industry:** {data['industry']}")
-            st.write(f"**Data source:** {data['data_source']} · **Generated:** {data['as_of']}")
-    
-            for item in build_research_summary(data):
-                st.write("• " + item)
-    
-            st.line_chart(data["history"].set_index("Date")["Close"])
-    
-        with tab2:
-            st.dataframe(
-                [
-                    {"Metric": k, "Value": v if v is not None else "N/A"}
-                    for k, v in data["ratios"].items()
-                ],
-                use_container_width=True,
-                hide_index=True
+        with st.expander("Legacy detailed analysis panels", expanded=False):
+            tab1, tab2, tab3, tab4, tab5 = st.tabs(
+                ["Overview", "Fundamentals", "Technical", "Valuation", "Historical Analysis"]
             )
-    
-        with tab3:
-            metrics = {
-                "SMA 20": data["sma20"],
-                "SMA 50": data["sma50"],
-                "SMA 200": data["sma200"],
-                "RSI 14": data["rsi14"]
-            }
-    
-            st.dataframe(
-                [
-                    {"Indicator": k, "Value": v if v is not None else "N/A"}
-                    for k, v in metrics.items()
-                ],
-                use_container_width=True,
-                hide_index=True
-            )
-            st.write("Trend:", data["trend"], "· RSI:", data["rsi_signal"])
-    
-        with tab4:
-            if is_bank(data):
-                st.subheader("Bank Valuation Model · Residual Income")
-                st.caption(
-                    "Valuasi ekuitas bank berbasis book value dan residual income. "
-                    "FCFF DCF dan Multi-Stage DCF tidak digunakan untuk bank."
+        
+            with tab1:
+                st.write(f"**Sector:** {data['sector']} · **Industry:** {data['industry']}")
+                st.write(f"**Data source:** {data['data_source']} · **Generated:** {data['as_of']}")
+        
+                for item in build_research_summary(data):
+                    st.write("• " + item)
+        
+                st.line_chart(data["history"].set_index("Date")["Close"])
+        
+            with tab2:
+                st.dataframe(
+                    [
+                        {"Metric": k, "Value": v if v is not None else "N/A"}
+                        for k, v in data["ratios"].items()
+                    ],
+                    use_container_width=True,
+                    hide_index=True
                 )
-                if bank_valuation and bank_valuation.get("available"):
-                    b1, b2, b3, b4 = st.columns(4)
-                    b1.metric(
-                        "Intrinsic Value / Share",
-                        f"{bank_valuation['intrinsic_value_per_share']:,.2f} {bank_valuation['currency']}"
-                    )
-                    b2.metric(
-                        "Current Price",
-                        f"{bank_valuation['current_price']:,.2f} {bank_valuation['currency']}"
-                    )
-                    b3.metric(
-                        "Upside / Downside",
-                        f"{bank_valuation['upside_downside_pct']:+.2f}%"
-                    )
-                    b4.metric(
-                        "Current P/B",
-                        f"{bank_valuation['current_pb']:.2f}x"
-                        if bank_valuation.get("current_pb") is not None else "N/A"
-                    )
-                    status = bank_valuation.get("data_quality_status", "REVIEW REQUIRED")
-                    st.markdown(f"**Bank data quality: {status}**")
-                    quality = bank_valuation.get("data_quality") or {}
-                    freshness = quality.get("fundamental_freshness_status", "UNKNOWN")
-                    gap_days = quality.get("price_fundamental_gap_days")
-                    if freshness == "STALE":
-                        st.error(f"Fundamental data freshness: STALE · {gap_days} calendar days between market price and latest financial statements. Refresh financials before relying on this valuation.")
-                    elif freshness == "CURRENT":
-                        st.caption(f"Fundamental data freshness: CURRENT · {gap_days} calendar-day gap.")
-                    else:
-                        st.warning("Fundamental data freshness: UNKNOWN · reporting dates are incomplete.")
-                    metric_rows = [
-                        {"Indicator": name, "Value (%)": value if value is not None else "Not supplied"}
-                        for name, value in (quality.get("metrics") or {}).items()
-                    ]
-                    st.markdown("#### Bank operating and regulatory indicators")
-                    st.dataframe(metric_rows, use_container_width=True, hide_index=True)
-                    if quality.get("source_name") or quality.get("source_period"):
-                        st.caption(
-                            f"Source: {quality.get('source_name') or 'Not supplied'} · "
-                            f"Reporting period: {quality.get('source_period') or 'Not supplied'} · "
-                            f"Filing URL: {quality.get('source_url') or 'Not supplied'}"
-                        )
-                    if quality.get("checks"):
-                        st.markdown("#### Fundamental consistency checks")
-                        st.dataframe(quality["checks"], use_container_width=True, hide_index=True)
-                    for note in quality.get("notes", []):
-                        st.info(note)
+        
+            with tab3:
+                metrics = {
+                    "SMA 20": data["sma20"],
+                    "SMA 50": data["sma50"],
+                    "SMA 200": data["sma200"],
+                    "RSI 14": data["rsi14"]
+                }
+        
+                st.dataframe(
+                    [
+                        {"Indicator": k, "Value": v if v is not None else "N/A"}
+                        for k, v in metrics.items()
+                    ],
+                    use_container_width=True,
+                    hide_index=True
+                )
+                st.write("Trend:", data["trend"], "· RSI:", data["rsi_signal"])
+        
+            with tab4:
+                if is_bank(data):
+                    st.subheader("Bank Valuation Model · Residual Income")
                     st.caption(
-                        f"Book value/share: {bank_valuation['book_value_per_share']:,.2f} "
-                        f"{bank_valuation['currency']} · Implied P/B: "
-                        f"{bank_valuation['implied_pb']:.2f}x · "
-                        f"ROE source: {bank_valuation['roe_source']} · "
-                        f"ROE − CoE: {bank_valuation.get('roe_spread_pct_points', 0.0):+.2f} pp"
+                        "Valuasi ekuitas bank berbasis book value dan residual income. "
+                        "FCFF DCF dan Multi-Stage DCF tidak digunakan untuk bank."
                     )
-                    if bank_valuation.get("fx_conversion_applied"):
-                        st.caption(
-                            f"FX conversion: {bank_valuation['financial_currency']} to "
-                            f"{bank_valuation['currency']} · Rate: "
-                            f"{bank_valuation['fx_rate_applied']:,.4f} · Reference date: "
-                            f"{bank_valuation.get('fx_source_date') or 'Not specified'}"
+                    if bank_valuation and bank_valuation.get("available"):
+                        b1, b2, b3, b4 = st.columns(4)
+                        b1.metric(
+                            "Intrinsic Value / Share",
+                            f"{bank_valuation['intrinsic_value_per_share']:,.2f} {bank_valuation['currency']}"
                         )
-                    st.markdown("#### Residual Income Forecast")
-                    st.dataframe(
-                        bank_valuation["forecast"].style.format({
-                            "Opening book value / share": "{:,.2f}",
-                            "Forecast ROE": "{:.2%}",
-                            "Cost of equity": "{:.2%}",
-                            "Residual income / share": "{:,.2f}",
-                            "Present value of residual income": "{:,.2f}",
-                        }),
-                        use_container_width=True,
-                        hide_index=True
-                    )
-                    st.markdown("#### Bear / Base / Bull Scenarios")
-                    st.dataframe(
-                        bank_valuation["scenarios"].style.format({
-                            "Expected ROE": "{:.2%}",
-                            "Cost of equity": "{:.2%}",
-                            "Stable growth": "{:.2%}",
-                            "Intrinsic value / share": "{:,.2f}",
-                            "Upside / downside (%)": "{:+.2f}%",
-                        }),
-                        use_container_width=True,
-                        hide_index=True
-                    )
-                    st.markdown("#### Sensitivity · ROE vs Cost of Equity")
-                    st.caption(
-                        "Nilai intrinsik per saham; asumsi stable growth dan periode forecast mengikuti Base Case."
-                    )
-                    sensitivity_display = bank_valuation["sensitivity"].copy()
-                    sensitivity_display["Cost of equity"] = sensitivity_display["Cost of equity"].map(
-                        lambda value: f"{value:.2%}"
-                    )
-                    st.dataframe(
-                        sensitivity_display.style.format(
-                            {column: "{:,.2f}" for column in sensitivity_display.columns if column != "Cost of equity"}
-                        ),
-                        use_container_width=True,
-                        hide_index=True
-                    )
-                    with st.expander("Bank valuation assumptions and methodology"):
-                        st.json(bank_valuation["assumptions"])
-                        st.write(
-                            f"Present value of forecast residual income: "
-                            f"{bank_valuation['pv_residual_income']:,.2f} {bank_valuation['currency']}"
+                        b2.metric(
+                            "Current Price",
+                            f"{bank_valuation['current_price']:,.2f} {bank_valuation['currency']}"
                         )
-                        st.write(
-                            f"Present value of terminal residual income: "
-                            f"{bank_valuation['pv_terminal_residual_income']:,.2f} {bank_valuation['currency']}"
+                        b3.metric(
+                            "Upside / Downside",
+                            f"{bank_valuation['upside_downside_pct']:+.2f}%"
                         )
-                    for warning in bank_valuation.get("warnings", []):
-                        st.warning(warning)
-                    if status == "VERIFIED":
-                        st.success("STATUS: VERIFIED — source, reporting period, core data and all four bank ratios have been supplied. Independently inspect the linked official filing.")
-                    elif status == "INSUFFICIENT DATA":
-                        st.error("STATUS: INSUFFICIENT DATA — data inti bank belum cukup untuk analisis yang dapat ditinjau.")
-                    else:
-                        st.warning("STATUS: REVIEW REQUIRED — verifikasi laporan resmi dan lengkapi rasio yang belum tersedia. Nilai intrinsik belum boleh diperlakukan sebagai hasil tervalidasi.")
-                else:
-                    if bank_valuation:
-                        status = bank_valuation.get("data_quality_status", "INSUFFICIENT DATA")
-                        if status == "INSUFFICIENT DATA":
-                            st.error(f"Bank data quality: {status}")
-                        else:
-                            st.warning(f"Bank data quality: {status}")
+                        b4.metric(
+                            "Current P/B",
+                            f"{bank_valuation['current_pb']:.2f}x"
+                            if bank_valuation.get("current_pb") is not None else "N/A"
+                        )
+                        status = bank_valuation.get("data_quality_status", "REVIEW REQUIRED")
+                        st.markdown(f"**Bank data quality: {status}**")
                         quality = bank_valuation.get("data_quality") or {}
-                        for missing_field in quality.get("missing_fields", []):
-                            st.write(f"Missing: {missing_field}")
+                        freshness = quality.get("fundamental_freshness_status", "UNKNOWN")
+                        gap_days = quality.get("price_fundamental_gap_days")
+                        if freshness == "STALE":
+                            st.error(f"Fundamental data freshness: STALE · {gap_days} calendar days between market price and latest financial statements. Refresh financials before relying on this valuation.")
+                        elif freshness == "CURRENT":
+                            st.caption(f"Fundamental data freshness: CURRENT · {gap_days} calendar-day gap.")
+                        else:
+                            st.warning("Fundamental data freshness: UNKNOWN · reporting dates are incomplete.")
+                        metric_rows = [
+                            {"Indicator": name, "Value (%)": value if value is not None else "Not supplied"}
+                            for name, value in (quality.get("metrics") or {}).items()
+                        ]
+                        st.markdown("#### Bank operating and regulatory indicators")
+                        st.dataframe(metric_rows, use_container_width=True, hide_index=True)
+                        if quality.get("source_name") or quality.get("source_period"):
+                            st.caption(
+                                f"Source: {quality.get('source_name') or 'Not supplied'} · "
+                                f"Reporting period: {quality.get('source_period') or 'Not supplied'} · "
+                                f"Filing URL: {quality.get('source_url') or 'Not supplied'}"
+                            )
+                        if quality.get("checks"):
+                            st.markdown("#### Fundamental consistency checks")
+                            st.dataframe(quality["checks"], use_container_width=True, hide_index=True)
                         for note in quality.get("notes", []):
                             st.info(note)
-                        st.warning(bank_valuation.get("reason", "Bank valuation belum tersedia."))
-                    else:
-                        st.warning("Jalankan analisis saham terlebih dahulu.")
-
-            if dcf and dcf.get("available"):
-                st.subheader("DCF valuation")
-    
-                if dcf.get("cash_flow_method") == "FCFF":
-                    st.metric("Enterprise Value", f"{dcf['enterprise_value']:,.2f} {dcf['currency']}")
-                else:
-                    st.metric("PV of Equity Cash Flows", f"{dcf['equity_value']:,.2f} {dcf['currency']}")
-                st.caption(f"Cash-flow method: {dcf.get('cash_flow_method')} · Source: {dcf.get('cash_flow_source') or 'Not specified'} · Discount rate: {dcf.get('discount_rate', 0):.2%}")
-                st.metric(
-                    "Equity Value",
-                    f"{dcf['equity_value']:,.2f} {dcf['currency']}"
-                )
-                st.metric(
-                    "Intrinsic Value per Share",
-                    f"{dcf['intrinsic_value_per_share']:,.2f} {dcf['display_currency']}"
-                )
-    
-                if dcf.get("fx_conversion_applied"):
-                    st.caption(
-                        f"Per-share conversion: {dcf['currency']} to "
-                        f"{dcf['display_currency']} · "
-                        f"Rate: {dcf['fx_rate']:,.2f} · "
-                        f"Reference date: {dcf.get('fx_source_date') or 'Not specified'}"
-                    )
-                else:
-                    st.caption(
-                        f"Valuation currency: {dcf['currency']}. "
-                        "No currency conversion applied."
-                    )
-    
-                if dcf["display_currency"] == data["currency"]:
-                    upside = (
-                        dcf["intrinsic_value_per_share"] / data["price"] - 1
-                    ) * 100 if data["price"] else None
-    
-                    if upside is not None:
-                        st.metric("Implied upside / downside", f"{upside:+.2f}%")
-    
-                st.subheader("FCF forecast")
-                st.dataframe(dcf["forecast"], use_container_width=True, hide_index=True)
-                st.caption(dcf["warning"])
-    
-                sensitivity = dcf_sensitivity(
-                    data,
-                    growth_rates=[x / 100 for x in sensitivity_growth],
-                    wacc_rates=[x / 100 for x in sensitivity_wacc],
-                    years=years,
-                    terminal_growth=terminal_pct / 100,
-                    fx_rate=fx_rate,
-                    cash_flow_method=dcf.get("cash_flow_method", cash_flow_method),
-                    cost_of_equity=cost_of_equity_pct / 100,
-                )
-    
-                if sensitivity.get("available"):
-                    st.subheader("Sensitivity · intrinsic value per share")
-                    st.caption(sensitivity["warning"])
-                    st.dataframe(
-                        sensitivity["matrix"],
-                        use_container_width=True,
-                        hide_index=True
-                    )
-    
-                    if dcf.get("cash_flow_method") == "FCFF":
-                        with st.expander("Show enterprise value sensitivity"):
-                            st.dataframe(sensitivity["enterprise_value_matrix"], use_container_width=True, hide_index=True)
-                else:
-                    st.info(sensitivity.get("reason", "Sensitivity not available."))
-    
-            else:
-                reason = dcf.get("reason", "Run analysis first.") if dcf else "Run analysis first."
-                st.info(reason)
-    
-                if "bank" in reason.lower() or "asuransi" in reason.lower():
-                    st.write(
-                        "Untuk bank, evaluasi P/B, ROE, pertumbuhan laba, kualitas aset, "
-                        "NPL, CAR, dan pendekatan residual income atau dividend discount."
-                    )
-    
-            if not is_bank(data):
-                st.divider()
-                st.subheader("Multi-Stage DCF Valuation")
-                st.caption(
-                    "Valuasi menggunakan tiga fase pertumbuhan: High Growth, "
-                    "Transition Growth, dan Stable Growth."
-                )
-        
-                if multistage_dcf and multistage_dcf.get("available"):
-                    ms_currency = multistage_dcf.get("quote_currency", data["currency"])
-        
-                    m1, m2, m3, m4 = st.columns(4)
-                    m1.metric(
-                        "Intrinsic Value / Share",
-                        f"{multistage_dcf['intrinsic_value_per_share']:,.2f} {ms_currency}"
-                    )
-                    m2.metric(
-                        "Current Price",
-                        f"{multistage_dcf['current_price']:,.2f} {ms_currency}"
-                    )
-                    m3.metric(
-                        "Upside / Downside",
-                        f"{multistage_dcf['upside_downside_pct']:+.2f}%"
-                    )
-                    m4.metric(
-                        "Equity Value",
-                        f"{multistage_dcf['equity_value']:,.2f} "
-                        f"{multistage_dcf.get('financial_currency', ms_currency)}"
-                    )
-        
-                    ms_financial_currency = multistage_dcf.get('financial_currency', ms_currency)
-                    ms_fx_rate = multistage_dcf.get('fx_rate_applied')
-                    ms_fx_date = multistage_dcf.get('fx_source_date')
-                    if ms_financial_currency != ms_currency:
-                        st.caption('Currency conversion: {} to {} - Applied FX rate: {:,.2f} - Reference date: {}'.format(ms_financial_currency, ms_currency, ms_fx_rate, ms_fx_date or 'Not specified'))
-                    else:
-                        st.caption('Valuation currency: {}. No currency conversion applied.'.format(ms_currency))
-                    # Transparansi sumber EBITDA yang digunakan model.
-                    ebitda_used = multistage_dcf.get("ebitda_used")
-                    ebitda_source = multistage_dcf.get("ebitda_source")
-                    financial_currency = multistage_dcf.get(
-                        "financial_currency", ms_currency
-                    )
-        
-                    st.markdown("#### EBITDA Data Source")
-        
-                    if ebitda_used is not None:
-                        e1, e2 = st.columns(2)
-                        e1.metric(
-                            "EBITDA Used",
-                            f"{ebitda_used:,.2f} {financial_currency}"
+                        st.caption(
+                            f"Book value/share: {bank_valuation['book_value_per_share']:,.2f} "
+                            f"{bank_valuation['currency']} · Implied P/B: "
+                            f"{bank_valuation['implied_pb']:.2f}x · "
+                            f"ROE source: {bank_valuation['roe_source']} · "
+                            f"ROE − CoE: {bank_valuation.get('roe_spread_pct_points', 0.0):+.2f} pp"
                         )
-                        e2.metric(
-                            "EBITDA Source",
-                            ebitda_source or "Not specified"
-                        )
-        
-                    if multistage_dcf.get("warnings"):
-                        st.warning("Valuasi memiliki peringatan yang memerlukan review manual.")
-                    elif multistage_dcf.get("data_quality_warnings"):
-                        st.info("Terdapat catatan kualitas data dari sumber Yahoo Finance.")
-                    else:
-                        st.success("Pemeriksaan konsistensi data: tidak ada warning.")
-        
-                    st.write(
-                        "**Enterprise Value:** "
-                        f"{multistage_dcf['enterprise_value']:,.2f} "
-                        f"{multistage_dcf.get('financial_currency', ms_currency)}"
-                    )
-                    st.write(
-                        "**Net Debt:** "
-                        f"{multistage_dcf['net_debt']:,.2f} "
-                        f"{multistage_dcf.get('financial_currency', ms_currency)}"
-                    )
-        
-                    st.subheader("Multi-Stage DCF Forecast")
-                    st.dataframe(
-                        multistage_dcf["forecast"],
-                        use_container_width=True,
-                        hide_index=True
-                    )
-        
-                    # Multi-Stage DCF Sensitivity Analysis
-                    st.subheader("Multi-Stage DCF Sensitivity Analysis")
-                    st.caption(
-                        "Nilai intrinsik per saham berdasarkan kombinasi "
-                        "WACC dan Terminal Growth."
-                    )
-        
-                    sensitivity_financials = multistage_dcf.get(
-                        "sensitivity_financials"
-                    )
-                    sensitivity_assumptions = multistage_dcf.get(
-                        "sensitivity_assumptions"
-                    )
-        
-                    if sensitivity_financials and sensitivity_assumptions:
-                        base_wacc = float(sensitivity_assumptions["wacc"])
-                        base_growth = float(
-                            sensitivity_assumptions["terminal_growth"]
-                        )
-        
-                        # Rentang otomatis di sekitar Base Case.
-                        wacc_values = sorted(set([
-                            round(base_wacc - 0.04, 4),
-                            round(base_wacc - 0.02, 4),
-                            round(base_wacc, 4),
-                            round(base_wacc + 0.02, 4),
-                            round(base_wacc + 0.04, 4),
-                        ]))
-        
-                        growth_values = sorted(set([
-                            round(max(0.0, base_growth - 0.01), 4),
-                            round(max(0.0, base_growth - 0.005), 4),
-                            round(base_growth, 4),
-                            round(base_growth + 0.005, 4),
-                            round(base_growth + 0.01, 4),
-                        ]))
-        
-                        ms_sensitivity = run_dcf_sensitivity(
-                            fundamentals=sensitivity_financials,
-                            assumptions=sensitivity_assumptions,
-                            years=years,
-                            wacc_values=wacc_values,
-                            terminal_growth_values=growth_values,
-                        )
-        
-                        if ms_sensitivity.get("available"):
-                            matrix_table = []
-        
-                            for row in ms_sensitivity["matrix"]:
-                                table_row = {
-                                    "WACC": f"{row['wacc']:.2%}"
-                                }
-        
-                                for growth, value in row["values"].items():
-                                    column = f"TG {growth:.2%}"
-                                    table_row[column] = (
-                                        f"{value:,.2f} {ms_currency}"
-                                        if value is not None
-                                        else "N/A"
-                                    )
-        
-                                matrix_table.append(table_row)
-        
-                            st.dataframe(
-                                matrix_table,
-                                use_container_width=True,
-                                hide_index=True
+                        if bank_valuation.get("fx_conversion_applied"):
+                            st.caption(
+                                f"FX conversion: {bank_valuation['financial_currency']} to "
+                                f"{bank_valuation['currency']} · Rate: "
+                                f"{bank_valuation['fx_rate_applied']:,.4f} · Reference date: "
+                                f"{bank_valuation.get('fx_source_date') or 'Not specified'}"
                             )
+                        st.markdown("#### Residual Income Forecast")
+                        st.dataframe(
+                            bank_valuation["forecast"].style.format({
+                                "Opening book value / share": "{:,.2f}",
+                                "Forecast ROE": "{:.2%}",
+                                "Cost of equity": "{:.2%}",
+                                "Residual income / share": "{:,.2f}",
+                                "Present value of residual income": "{:,.2f}",
+                            }),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+                        st.markdown("#### Bear / Base / Bull Scenarios")
+                        st.dataframe(
+                            bank_valuation["scenarios"].style.format({
+                                "Expected ROE": "{:.2%}",
+                                "Cost of equity": "{:.2%}",
+                                "Stable growth": "{:.2%}",
+                                "Intrinsic value / share": "{:,.2f}",
+                                "Upside / downside (%)": "{:+.2f}%",
+                            }),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+                        st.markdown("#### Sensitivity · ROE vs Cost of Equity")
+                        st.caption(
+                            "Nilai intrinsik per saham; asumsi stable growth dan periode forecast mengikuti Base Case."
+                        )
+                        sensitivity_display = bank_valuation["sensitivity"].copy()
+                        sensitivity_display["Cost of equity"] = sensitivity_display["Cost of equity"].map(
+                            lambda value: f"{value:.2%}"
+                        )
+                        st.dataframe(
+                            sensitivity_display.style.format(
+                                {column: "{:,.2f}" for column in sensitivity_display.columns if column != "Cost of equity"}
+                            ),
+                            use_container_width=True,
+                            hide_index=True
+                        )
+                        with st.expander("Bank valuation assumptions and methodology"):
+                            st.json(bank_valuation["assumptions"])
+                            st.write(
+                                f"Present value of forecast residual income: "
+                                f"{bank_valuation['pv_residual_income']:,.2f} {bank_valuation['currency']}"
+                            )
+                            st.write(
+                                f"Present value of terminal residual income: "
+                                f"{bank_valuation['pv_terminal_residual_income']:,.2f} {bank_valuation['currency']}"
+                            )
+                        for warning in bank_valuation.get("warnings", []):
+                            st.warning(warning)
+                        if status == "VERIFIED":
+                            st.success("STATUS: VERIFIED — source, reporting period, core data and all four bank ratios have been supplied. Independently inspect the linked official filing.")
+                        elif status == "INSUFFICIENT DATA":
+                            st.error("STATUS: INSUFFICIENT DATA — data inti bank belum cukup untuk analisis yang dapat ditinjau.")
+                        else:
+                            st.warning("STATUS: REVIEW REQUIRED — verifikasi laporan resmi dan lengkapi rasio yang belum tersedia. Nilai intrinsik belum boleh diperlakukan sebagai hasil tervalidasi.")
+                    else:
+                        if bank_valuation:
+                            status = bank_valuation.get("data_quality_status", "INSUFFICIENT DATA")
+                            if status == "INSUFFICIENT DATA":
+                                st.error(f"Bank data quality: {status}")
+                            else:
+                                st.warning(f"Bank data quality: {status}")
+                            quality = bank_valuation.get("data_quality") or {}
+                            for missing_field in quality.get("missing_fields", []):
+                                st.write(f"Missing: {missing_field}")
+                            for note in quality.get("notes", []):
+                                st.info(note)
+                            st.warning(bank_valuation.get("reason", "Bank valuation belum tersedia."))
+                        else:
+                            st.warning("Jalankan analisis saham terlebih dahulu.")
+
+                if dcf and dcf.get("available"):
+                    st.subheader("DCF valuation")
         
-                            base_case = ms_sensitivity.get("base_case")
+                    if dcf.get("cash_flow_method") == "FCFF":
+                        st.metric("Enterprise Value", f"{dcf['enterprise_value']:,.2f} {dcf['currency']}")
+                    else:
+                        st.metric("PV of Equity Cash Flows", f"{dcf['equity_value']:,.2f} {dcf['currency']}")
+                    st.caption(f"Cash-flow method: {dcf.get('cash_flow_method')} · Source: {dcf.get('cash_flow_source') or 'Not specified'} · Discount rate: {dcf.get('discount_rate', 0):.2%}")
+                    st.metric(
+                        "Equity Value",
+                        f"{dcf['equity_value']:,.2f} {dcf['currency']}"
+                    )
+                    st.metric(
+                        "Intrinsic Value per Share",
+                        f"{dcf['intrinsic_value_per_share']:,.2f} {dcf['display_currency']}"
+                    )
         
-                            if base_case and base_case.get(
-                                "intrinsic_value_per_share"
-                            ) is not None:
-                                base_sensitivity_value = base_case[
-                                    "intrinsic_value_per_share"
-                                ]
-                                main_value = multistage_dcf[
-                                    "intrinsic_value_per_share"
-                                ]
-                                difference = abs(
-                                    base_sensitivity_value - main_value
+                    if dcf.get("fx_conversion_applied"):
+                        st.caption(
+                            f"Per-share conversion: {dcf['currency']} to "
+                            f"{dcf['display_currency']} · "
+                            f"Rate: {dcf['fx_rate']:,.2f} · "
+                            f"Reference date: {dcf.get('fx_source_date') or 'Not specified'}"
+                        )
+                    else:
+                        st.caption(
+                            f"Valuation currency: {dcf['currency']}. "
+                            "No currency conversion applied."
+                        )
+        
+                    if dcf["display_currency"] == data["currency"]:
+                        upside = (
+                            dcf["intrinsic_value_per_share"] / data["price"] - 1
+                        ) * 100 if data["price"] else None
+        
+                        if upside is not None:
+                            st.metric("Implied upside / downside", f"{upside:+.2f}%")
+        
+                    st.subheader("FCF forecast")
+                    st.dataframe(dcf["forecast"], use_container_width=True, hide_index=True)
+                    st.caption(dcf["warning"])
+        
+                    sensitivity = dcf_sensitivity(
+                        data,
+                        growth_rates=[x / 100 for x in sensitivity_growth],
+                        wacc_rates=[x / 100 for x in sensitivity_wacc],
+                        years=years,
+                        terminal_growth=terminal_pct / 100,
+                        fx_rate=fx_rate,
+                        cash_flow_method=dcf.get("cash_flow_method", cash_flow_method),
+                        cost_of_equity=cost_of_equity_pct / 100,
+                    )
+        
+                    if sensitivity.get("available"):
+                        st.subheader("Sensitivity · intrinsic value per share")
+                        st.caption(sensitivity["warning"])
+                        st.dataframe(
+                            sensitivity["matrix"],
+                            use_container_width=True,
+                            hide_index=True
+                        )
+        
+                        if dcf.get("cash_flow_method") == "FCFF":
+                            with st.expander("Show enterprise value sensitivity"):
+                                st.dataframe(sensitivity["enterprise_value_matrix"], use_container_width=True, hide_index=True)
+                    else:
+                        st.info(sensitivity.get("reason", "Sensitivity not available."))
+        
+                else:
+                    reason = dcf.get("reason", "Run analysis first.") if dcf else "Run analysis first."
+                    st.info(reason)
+        
+                    if "bank" in reason.lower() or "asuransi" in reason.lower():
+                        st.write(
+                            "Untuk bank, evaluasi P/B, ROE, pertumbuhan laba, kualitas aset, "
+                            "NPL, CAR, dan pendekatan residual income atau dividend discount."
+                        )
+        
+                if not is_bank(data):
+                    st.divider()
+                    st.subheader("Multi-Stage DCF Valuation")
+                    st.caption(
+                        "Valuasi menggunakan tiga fase pertumbuhan: High Growth, "
+                        "Transition Growth, dan Stable Growth."
+                    )
+            
+                    if multistage_dcf and multistage_dcf.get("available"):
+                        ms_currency = multistage_dcf.get("quote_currency", data["currency"])
+            
+                        m1, m2, m3, m4 = st.columns(4)
+                        m1.metric(
+                            "Intrinsic Value / Share",
+                            f"{multistage_dcf['intrinsic_value_per_share']:,.2f} {ms_currency}"
+                        )
+                        m2.metric(
+                            "Current Price",
+                            f"{multistage_dcf['current_price']:,.2f} {ms_currency}"
+                        )
+                        m3.metric(
+                            "Upside / Downside",
+                            f"{multistage_dcf['upside_downside_pct']:+.2f}%"
+                        )
+                        m4.metric(
+                            "Equity Value",
+                            f"{multistage_dcf['equity_value']:,.2f} "
+                            f"{multistage_dcf.get('financial_currency', ms_currency)}"
+                        )
+            
+                        ms_financial_currency = multistage_dcf.get('financial_currency', ms_currency)
+                        ms_fx_rate = multistage_dcf.get('fx_rate_applied')
+                        ms_fx_date = multistage_dcf.get('fx_source_date')
+                        if ms_financial_currency != ms_currency:
+                            st.caption('Currency conversion: {} to {} - Applied FX rate: {:,.2f} - Reference date: {}'.format(ms_financial_currency, ms_currency, ms_fx_rate, ms_fx_date or 'Not specified'))
+                        else:
+                            st.caption('Valuation currency: {}. No currency conversion applied.'.format(ms_currency))
+                        # Transparansi sumber EBITDA yang digunakan model.
+                        ebitda_used = multistage_dcf.get("ebitda_used")
+                        ebitda_source = multistage_dcf.get("ebitda_source")
+                        financial_currency = multistage_dcf.get(
+                            "financial_currency", ms_currency
+                        )
+            
+                        st.markdown("#### EBITDA Data Source")
+            
+                        if ebitda_used is not None:
+                            e1, e2 = st.columns(2)
+                            e1.metric(
+                                "EBITDA Used",
+                                f"{ebitda_used:,.2f} {financial_currency}"
+                            )
+                            e2.metric(
+                                "EBITDA Source",
+                                ebitda_source or "Not specified"
+                            )
+            
+                        if multistage_dcf.get("warnings"):
+                            st.warning("Valuasi memiliki peringatan yang memerlukan review manual.")
+                        elif multistage_dcf.get("data_quality_warnings"):
+                            st.info("Terdapat catatan kualitas data dari sumber Yahoo Finance.")
+                        else:
+                            st.success("Pemeriksaan konsistensi data: tidak ada warning.")
+            
+                        st.write(
+                            "**Enterprise Value:** "
+                            f"{multistage_dcf['enterprise_value']:,.2f} "
+                            f"{multistage_dcf.get('financial_currency', ms_currency)}"
+                        )
+                        st.write(
+                            "**Net Debt:** "
+                            f"{multistage_dcf['net_debt']:,.2f} "
+                            f"{multistage_dcf.get('financial_currency', ms_currency)}"
+                        )
+            
+                        st.subheader("Multi-Stage DCF Forecast")
+                        st.dataframe(
+                            multistage_dcf["forecast"],
+                            use_container_width=True,
+                            hide_index=True
+                        )
+            
+                        # Multi-Stage DCF Sensitivity Analysis
+                        st.subheader("Multi-Stage DCF Sensitivity Analysis")
+                        st.caption(
+                            "Nilai intrinsik per saham berdasarkan kombinasi "
+                            "WACC dan Terminal Growth."
+                        )
+            
+                        sensitivity_financials = multistage_dcf.get(
+                            "sensitivity_financials"
+                        )
+                        sensitivity_assumptions = multistage_dcf.get(
+                            "sensitivity_assumptions"
+                        )
+            
+                        if sensitivity_financials and sensitivity_assumptions:
+                            base_wacc = float(sensitivity_assumptions["wacc"])
+                            base_growth = float(
+                                sensitivity_assumptions["terminal_growth"]
+                            )
+            
+                            # Rentang otomatis di sekitar Base Case.
+                            wacc_values = sorted(set([
+                                round(base_wacc - 0.04, 4),
+                                round(base_wacc - 0.02, 4),
+                                round(base_wacc, 4),
+                                round(base_wacc + 0.02, 4),
+                                round(base_wacc + 0.04, 4),
+                            ]))
+            
+                            growth_values = sorted(set([
+                                round(max(0.0, base_growth - 0.01), 4),
+                                round(max(0.0, base_growth - 0.005), 4),
+                                round(base_growth, 4),
+                                round(base_growth + 0.005, 4),
+                                round(base_growth + 0.01, 4),
+                            ]))
+            
+                            ms_sensitivity = run_dcf_sensitivity(
+                                fundamentals=sensitivity_financials,
+                                assumptions=sensitivity_assumptions,
+                                years=years,
+                                wacc_values=wacc_values,
+                                terminal_growth_values=growth_values,
+                            )
+            
+                            if ms_sensitivity.get("available"):
+                                matrix_table = []
+            
+                                for row in ms_sensitivity["matrix"]:
+                                    table_row = {
+                                        "WACC": f"{row['wacc']:.2%}"
+                                    }
+            
+                                    for growth, value in row["values"].items():
+                                        column = f"TG {growth:.2%}"
+                                        table_row[column] = (
+                                            f"{value:,.2f} {ms_currency}"
+                                            if value is not None
+                                            else "N/A"
+                                        )
+            
+                                    matrix_table.append(table_row)
+            
+                                st.dataframe(
+                                    matrix_table,
+                                    use_container_width=True,
+                                    hide_index=True
                                 )
-        
-                                st.metric(
-                                    "Base Case · Sensitivity",
-                                    f"{base_sensitivity_value:,.2f} {ms_currency}",
-                                    help=(
-                                        "Seharusnya sama dengan Intrinsic Value "
-                                        "utama jika asumsi dan input identik."
+            
+                                base_case = ms_sensitivity.get("base_case")
+            
+                                if base_case and base_case.get(
+                                    "intrinsic_value_per_share"
+                                ) is not None:
+                                    base_sensitivity_value = base_case[
+                                        "intrinsic_value_per_share"
+                                    ]
+                                    main_value = multistage_dcf[
+                                        "intrinsic_value_per_share"
+                                    ]
+                                    difference = abs(
+                                        base_sensitivity_value - main_value
                                     )
-                                )
-        
-                                if difference < max(0.01, abs(main_value) * 1e-8):
-                                    st.success(
-                                        "Base Case cocok dengan valuasi utama."
+            
+                                    st.metric(
+                                        "Base Case · Sensitivity",
+                                        f"{base_sensitivity_value:,.2f} {ms_currency}",
+                                        help=(
+                                            "Seharusnya sama dengan Intrinsic Value "
+                                            "utama jika asumsi dan input identik."
+                                        )
                                     )
+            
+                                    if difference < max(0.01, abs(main_value) * 1e-8):
+                                        st.success(
+                                            "Base Case cocok dengan valuasi utama."
+                                        )
+                                    else:
+                                        st.error(
+                                            "Base Case berbeda dari valuasi utama. "
+                                            "Perlu pemeriksaan input atau asumsi."
+                                        )
                                 else:
-                                    st.error(
-                                        "Base Case berbeda dari valuasi utama. "
-                                        "Perlu pemeriksaan input atau asumsi."
+                                    st.warning(
+                                        "Base Case tidak ditemukan dalam matriks."
                                     )
                             else:
                                 st.warning(
-                                    "Base Case tidak ditemukan dalam matriks."
+                                    ms_sensitivity.get(
+                                        "reason",
+                                        "Multi-Stage sensitivity tidak tersedia."
+                                    )
                                 )
                         else:
                             st.warning(
-                                ms_sensitivity.get(
-                                    "reason",
-                                    "Multi-Stage sensitivity tidak tersedia."
+                                "Input sensitivitas belum tersedia. "
+                                "Jalankan ulang analisis saham."
+                            )
+            
+                        assumptions = multistage_dcf.get("assumptions", {})
+                        if assumptions:
+                            with st.expander("Show Multi-Stage DCF assumptions"):
+                                st.dataframe(
+                                    [
+                                        {"Assumption": key, "Value": value}
+                                        for key, value in assumptions.items()
+                                    ],
+                                    use_container_width=True,
+                                    hide_index=True
                                 )
-                            )
-                    else:
-                        st.warning(
-                            "Input sensitivitas belum tersedia. "
-                            "Jalankan ulang analisis saham."
-                        )
-        
-                    assumptions = multistage_dcf.get("assumptions", {})
-                    if assumptions:
-                        with st.expander("Show Multi-Stage DCF assumptions"):
-                            st.dataframe(
-                                [
-                                    {"Assumption": key, "Value": value}
-                                    for key, value in assumptions.items()
-                                ],
-                                use_container_width=True,
-                                hide_index=True
-                            )
-        
-                    for warning in multistage_dcf.get("data_quality_warnings", []):
-                        st.info(warning)
-        
-                    for warning in multistage_dcf.get("warnings", []):
-                        st.warning(warning)
-        
-                    if multistage_dcf.get("data_quality_override"):
-                        st.warning(
-                            "Perhitungan dilanjutkan dengan persetujuan manual "
-                            "meskipun terdapat peringatan yang memerlukan review."
-                        )
-        
-                    st.caption(multistage_dcf.get("warning", ""))
-        
-                else:
-                    reason = (
-                        multistage_dcf.get("reason", "Run analysis first.")
-                        if multistage_dcf else "Run analysis first."
-                    )
-                    st.info(f"Multi-Stage DCF belum tersedia: {reason}")
-        
-                    if multistage_dcf:
+            
                         for warning in multistage_dcf.get("data_quality_warnings", []):
+                            st.info(warning)
+            
+                        for warning in multistage_dcf.get("warnings", []):
                             st.warning(warning)
-        
-                st.divider()
-                scenario_result = render_scenario_analysis(data, fx_rate=fx_rate, years=years)
-                st.session_state["equity_scenario_result"] = scenario_result
+            
+                        if multistage_dcf.get("data_quality_override"):
+                            st.warning(
+                                "Perhitungan dilanjutkan dengan persetujuan manual "
+                                "meskipun terdapat peringatan yang memerlukan review."
+                            )
+            
+                        st.caption(multistage_dcf.get("warning", ""))
+            
+                    else:
+                        reason = (
+                            multistage_dcf.get("reason", "Run analysis first.")
+                            if multistage_dcf else "Run analysis first."
+                        )
+                        st.info(f"Multi-Stage DCF belum tersedia: {reason}")
+            
+                        if multistage_dcf:
+                            for warning in multistage_dcf.get("data_quality_warnings", []):
+                                st.warning(warning)
+            
+                    st.divider()
+                    scenario_result = render_scenario_analysis(data, fx_rate=fx_rate, years=years)
+                    st.session_state["equity_scenario_result"] = scenario_result
+            
+
+                else:
+                    st.info(
+                        "Multi-Stage DCF dan FCFF scenario valuation dilewati untuk bank. "
+                        "Gunakan Bank Valuation Model berbasis Residual Income di atas."
+                    )
+
+            with tab5:
+                render_historical_analysis(symbol, market)
         
 
-            else:
-                st.info(
-                    "Multi-Stage DCF dan FCFF scenario valuation dilewati untuk bank. "
-                    "Gunakan Bank Valuation Model berbasis Residual Income di atas."
-                )
+        from equity_research_hub import render_equity_research_hub
+        render_equity_research_hub(
+            data,
+            dcf=dcf,
+            multistage_dcf=multistage_dcf,
+            bank_valuation=bank_valuation,
+            scenario_result=scenario_result,
+            years=years,
+            fx_rate=fx_rate,
+        )
 
-        with tab5:
-            render_historical_analysis(symbol, market)
-    
         col1, col2 = st.columns(2)
     
         col1.download_button(
