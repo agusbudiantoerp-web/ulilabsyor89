@@ -13,7 +13,8 @@ from auth import audit_login_once, get_claim, logout, oidc_is_configured, oidc_p
 from equity_research_page import render_equity_research
 from security_controls import require_permission
 from security_audit_page import render_security_audit
-from technical_intelligence import render_technical_intelligence\nfrom unified_dashboard_pages import (
+from technical_intelligence import render_technical_intelligence
+from unified_dashboard_pages import (
     render_daily_signal,
     render_portfolio_risk,
     render_backtesting,
