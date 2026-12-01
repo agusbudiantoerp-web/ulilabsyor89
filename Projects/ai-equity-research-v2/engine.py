@@ -612,10 +612,12 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
             else "Operating cash flow less absolute CAPEX"
             if fcfe is not None else "unavailable"
         ),
-        "FCFE": fcfe,
+        "FCFE": None,
+        "FCFE proxy": fcfe,
         "FCFF": fcff,
-        "FCFE source": "Operating cash flow less absolute CAPEX" if fcfe is not None else "unavailable",
-        "FCFF source": "FCFE plus after-tax interest add-back" if fcff is not None else "unavailable; interest expense or tax rate missing",
+        "FCFE source": "unavailable; net borrowing data is not available for a complete FCFE calculation",
+        "FCFE proxy source": "Operating cash flow less absolute CAPEX; excludes net borrowing",
+        "FCFF source": "FCFF proxy: OCF less absolute CAPEX plus after-tax interest add-back" if fcff is not None else "unavailable; interest expense or tax rate missing",
         "Interest expense": interest_expense,
         "Effective tax rate": effective_tax_rate,
         "Total debt": total_debt,
@@ -702,6 +704,7 @@ def calculate_dcf(
         return {"available": False, "reason": "Metode cash flow harus AUTO, FCFF, atau FCFE."}
     fcff = _number(ratios.get("FCFF"))
     fcfe = _number(ratios.get("FCFE"))
+    fcfe_proxy = _number(ratios.get("FCFE proxy"))
     yahoo_fcf = _number(ratios.get("Free cash flow"))
     debt = _number(ratios.get("Total debt"))
     cash = _number(ratios.get("Cash and equivalents"))
@@ -722,11 +725,11 @@ def calculate_dcf(
         if fcf is None:
             return {"available": False, "reason": "FCFE belum dapat dihitung dari operating cash flow dan CAPEX."}
     else:
-        fcf = yahoo_fcf
+        fcf = fcfe_proxy if fcfe_proxy is not None else yahoo_fcf
         if fcf is None:
-            return {"available": False, "reason": "DCF memerlukan FCFF/FCFE yang valid; Yahoo Free Cash Flow proxy tidak tersedia."}
+            return {"available": False, "reason": "DCF memerlukan FCFF/FCFE yang valid; OCF-CAPEX proxy tidak tersedia."}
         method = "FCFE_PROXY"
-        model_warnings.append("Yahoo Free Cash Flow diperlakukan sebagai proxy FCFE, bukan FCFF terverifikasi. Net debt tidak dikurangkan lagi.")
+        model_warnings.append("FCFE proxy = operating cash flow less CAPEX; net borrowing tidak tersedia sehingga ini bukan FCFE lengkap. Nilai diperlakukan sebagai equity cash-flow proxy dan net debt tidak dikurangkan lagi.")
     if fcf is None or fcf <= 0:
         return {"available": False, "reason": f"{method} harus positif untuk DCF Gordon Growth standar."}
 
@@ -817,6 +820,8 @@ def calculate_dcf(
     model_warnings.append(
         "FCFF uses WACC and EV-to-equity net-debt bridge; FCFE uses cost of equity and is already an equity cash flow. Verify reported statement definitions and periods."
     )
+    if method == "FCFF":
+        model_warnings.append("FCFF is an estimate built from OCF less CAPEX plus after-tax interest; validate interest classification, cash taxes, and reporting basis against issuer filings.")
     if terminal_value_share_pct is not None and terminal_value_share_pct > 75:
         model_warnings.append("PV terminal value exceeds 75% of total present value; valuation is highly sensitive to terminal assumptions.")
 
@@ -854,7 +859,7 @@ def calculate_dcf(
         "enterprise_value": enterprise_value,
         "present_value_of_equity_cash_flows": present_value if method != "FCFF" else None,
         "cash_flow_method": method,
-        "cash_flow_source": ratios.get("FCFF source") if method == "FCFF" else ratios.get("FCFE source") if method == "FCFE" else ratios.get("Free cash flow source"),
+        "cash_flow_source": ratios.get("FCFF source") if method == "FCFF" else ratios.get("FCFE source") if method == "FCFE" else ratios.get("FCFE proxy source") or ratios.get("Free cash flow source"),
         "discount_rate": discount_rate,
         "terminal_value_share_pct": terminal_value_share_pct,
         "model_warnings": model_warnings,
