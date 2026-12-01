@@ -698,7 +698,7 @@ def calculate_dcf(
 
     ratios = data.get("ratios", {})
     requested_method = str(cash_flow_method or "auto").strip().upper()
-    if requested_method not in {"AUTO", "FCFF", "FCFE"}:
+    if requested_method not in {"AUTO", "FCFF", "FCFE", "FCFE_PROXY"}:
         return {"available": False, "reason": "Metode cash flow harus AUTO, FCFF, atau FCFE."}
     fcff = _number(ratios.get("FCFF"))
     fcfe = _number(ratios.get("FCFE"))
@@ -710,8 +710,10 @@ def calculate_dcf(
     method = requested_method
     model_warnings = []
     if method == "AUTO":
-        method = "FCFF" if fcff is not None else "FCFE" if fcfe is not None else "FCFE_PROXY"
+        method = "FCFF" if fcff is not None and fcff > 0 else "FCFE" if fcfe is not None and fcfe > 0 else "FCFE_PROXY"
     if method == "FCFF":
+        if wacc <= terminal_growth:
+            return {"available": False, "reason": "WACC harus lebih tinggi daripada terminal growth."}
         fcf = fcff
         if fcf is None:
             return {"available": False, "reason": "FCFF belum dapat dihitung: diperlukan OCF, CAPEX, interest expense, dan tax rate yang valid."}
@@ -759,12 +761,6 @@ def calculate_dcf(
     if not -1 < terminal_growth < 1:
         return {"available": False, "reason": "Terminal growth harus di antara -100% dan 100%."}
 
-    if wacc <= terminal_growth:
-        return {
-            "available": False,
-            "reason": "WACC harus lebih tinggi daripada terminal growth."
-        }
-
     discount_rate = wacc
     if method in {"FCFE", "FCFE_PROXY"}:
         selected_coe = _number(cost_of_equity)
@@ -811,7 +807,7 @@ def calculate_dcf(
     if equity_value <= 0:
         return {
             "available": False,
-            "reason": "Equity value tidak positif setelah dikurangi net debt; intrinsic value per saham tidak layak ditampilkan.",
+            "reason": "Equity value tidak positif; intrinsic value per saham tidak layak ditampilkan.",
             "enterprise_value": enterprise_value,
             "net_debt": net_debt,
             "equity_value": equity_value,
@@ -822,7 +818,7 @@ def calculate_dcf(
         "FCFF uses WACC and EV-to-equity net-debt bridge; FCFE uses cost of equity and is already an equity cash flow. Verify reported statement definitions and periods."
     )
     if terminal_value_share_pct is not None and terminal_value_share_pct > 75:
-        model_warnings.append("PV terminal value exceeds 75% of enterprise value; valuation is highly sensitive to terminal assumptions.")
+        model_warnings.append("PV terminal value exceeds 75% of total present value; valuation is highly sensitive to terminal assumptions.")
 
     financial_currency = (
         data.get("financial_currency") or data.get("currency", "Unknown")
@@ -934,7 +930,7 @@ def dcf_sensitivity(
                 terminal_growth=terminal_growth,
                 fx_rate=fx_rate,
                 cash_flow_method=cash_flow_method,
-                cost_of_equity=w if str(cash_flow_method).upper() in {"AUTO", "FCFE"} else cost_of_equity,
+                cost_of_equity=w if str(cash_flow_method).upper() in {"AUTO", "FCFE", "FCFE_PROXY"} else cost_of_equity,
             )
             if not result.get("available"):
                 return {"available": False, "reason": result.get("reason", "DCF sensitivity cell unavailable.")}
