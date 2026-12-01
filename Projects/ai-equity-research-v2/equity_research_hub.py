@@ -418,12 +418,20 @@ def render_equity_research_hub(
         if close is not None and len(close) > 1:
             returns = close.pct_change().dropna()
             drawdown = close / close.cummax() - 1
+            var_95 = float(returns.quantile(0.05) * 100)
+            expected_shortfall_95 = float(returns[returns <= returns.quantile(0.05)].mean() * 100)
+            volume = pd.to_numeric(history["Volume"], errors="coerce") if "Volume" in history.columns else pd.Series(dtype=float)
+            traded_value = close * volume if not volume.empty else pd.Series(dtype=float)
+            average_daily_value_20d = float(traded_value.tail(20).mean()) if not traded_value.empty else None
             risk_rows = [
                 {"Metric": "Annualized volatility (%)", "Value": data.get("annualized_volatility_pct")},
                 {"Metric": "Maximum historical drawdown (%)", "Value": float(drawdown.min() * 100)},
+                {"Metric": "Historical 1-day VaR 95 (%)", "Value": var_95},
+                {"Metric": "Historical 1-day expected shortfall 95 (%)", "Value": expected_shortfall_95},
                 {"Metric": "Worst daily return (%)", "Value": float(returns.min() * 100)},
                 {"Metric": "Best daily return (%)", "Value": float(returns.max() * 100)},
-                {"Metric": "Net debt / EBITDA", "Value": (( _ratio(ratios, "Total debt") - _ratio(ratios, "Cash and equivalents")) / _ratio(ratios, "EBITDA")) if _ratio(ratios, "Total debt") is not None and _ratio(ratios, "Cash and equivalents") is not None and _ratio(ratios, "EBITDA") not in (None, 0) else None},
+                {"Metric": "Average daily traded value · last 20 bars", "Value": average_daily_value_20d},
+                {"Metric": "Net debt / EBITDA", "Value": ((_ratio(ratios, "Total debt") - _ratio(ratios, "Cash and equivalents")) / _ratio(ratios, "EBITDA")) if _ratio(ratios, "Total debt") is not None and _ratio(ratios, "Cash and equivalents") is not None and _ratio(ratios, "EBITDA") not in (None, 0) else None},
             ]
             _show_frame(pd.DataFrame(risk_rows), "Risk metrics")
             st.warning("Risiko historis bukan estimasi kerugian maksimum. Beta, liquidity-at-risk, stress testing, and sector risk need separate validated data.")
