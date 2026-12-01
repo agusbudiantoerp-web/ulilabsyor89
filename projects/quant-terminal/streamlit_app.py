@@ -66,10 +66,12 @@ with st.sidebar:
         symbols = ["BBCA"]
     symbols = symbols[:20]
     selected = st.selectbox("Fokus order flow", options=symbols, index=0)
-    refresh_seconds = st.selectbox("Interval refresh", [60, 120, 300], index=0,
+    refresh_seconds = st.selectbox("Interval refresh", [60, 120, 300], index=2,
                                    format_func=lambda x: f"{x} detik")
     auto_refresh = st.toggle("Refresh otomatis", value=True)
-    st.caption("Harga multi-saham memiliki cache upstream ±30 detik; order book dan running trade ±15 detik.")
+    show_orderflow = st.toggle("Ambil order book + running trades", value=False,
+                                help="Menambah dua endpoint API pada setiap pembaruan. Aktifkan bila kuota mencukupi.")
+    st.caption("Harga multi-saham memiliki cache upstream ±30 detik; order book dan running trade ±15 detik. Default 5 menit untuk menghemat kuota.")
 
     st.divider()
     st.subheader("Kuota API")
@@ -149,6 +151,10 @@ def _render_live_panel():
             ) or 0
         if last_price <= 0:
             raise RuntimeError(f"Tidak memperoleh harga terakhir/indikatif untuk {selected}.")
+
+        if not show_orderflow:
+            st.info("Order flow nonaktif untuk menghemat kuota. Aktifkan dari sidebar bila diperlukan.")
+            return
 
         flow = orderflow.get(selected, last_price, big=300, small=20, win=300,
                              levels=10, source="zapi", want_brk=False)
