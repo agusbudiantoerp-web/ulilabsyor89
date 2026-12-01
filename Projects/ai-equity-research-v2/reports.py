@@ -42,6 +42,7 @@ def make_excel_report(
     scenario_result: dict | None = None,
     bank_valuation: dict | None = None,
     research_thesis: dict | None = None,
+    research_context: dict | None = None,
 ) -> bytes:
     out = BytesIO()
 
@@ -333,6 +334,20 @@ def make_excel_report(
                 for key, value in research_thesis.items()
             ]
             pd.DataFrame(thesis_rows).to_excel(writer, sheet_name="Investment Thesis", index=False)
+
+        if research_context:
+            for context_name, context_value in research_context.items():
+                sheet_name = str(context_name)[:31].replace("/", " ").replace("\\", " ")
+                if isinstance(context_value, pd.DataFrame):
+                    context_frame = context_value
+                elif isinstance(context_value, list):
+                    context_frame = pd.DataFrame(context_value)
+                elif isinstance(context_value, dict):
+                    context_frame = pd.DataFrame([{"Metric": key, "Value": value} for key, value in context_value.items()])
+                else:
+                    context_frame = pd.DataFrame([{"Value": context_value}])
+                if not context_frame.empty:
+                    context_frame.to_excel(writer, sheet_name=sheet_name, index=False)
 
         for ws in writer.book.worksheets:
             for row in ws.iter_rows():
@@ -732,6 +747,29 @@ def make_pdf_report(
             styles["BodyText"]
         )
     ]
+
+    if research_context:
+        story.append(Paragraph("Additional Research Context", styles["Heading2"]))
+        for context_name, context_value in research_context.items():
+            story.append(Paragraph(escape(str(context_name)), styles["Heading3"]))
+            if isinstance(context_value, pd.DataFrame):
+                context_rows = context_value.head(12).fillna("").astype(str).values.tolist()
+                if context_rows:
+                    headers = [str(column) for column in context_value.columns]
+                    table_data = [headers] + context_rows
+                    context_table = Table(table_data, repeatRows=1)
+                    context_table.setStyle(TableStyle([
+                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163447")),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("GRID", (0, 0), (-1, -1), .3, colors.grey),
+                        ("FONTSIZE", (0, 0), (-1, -1), 7),
+                        ("PADDING", (0, 0), (-1, -1), 3),
+                    ]))
+                    story.append(context_table)
+            elif isinstance(context_value, dict):
+                for key, value in context_value.items():
+                    story.append(Paragraph(escape(str(key)) + ": " + escape(str(value)), styles["BodyText"]))
+            story.append(Spacer(1, 6))
 
     if research_thesis:
         story += [
