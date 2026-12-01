@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -22,9 +22,7 @@ try:
 except Exception:
     pass
 
-import orderflow
 import universe
-import zapi
 
 WIB = ZoneInfo("Asia/Jakarta")
 DATA_DIR = Path(os.environ.get("QT_DATA_DIR", APP_DIR / "data"))
@@ -32,6 +30,10 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("QT_DATA_DIR", str(DATA_DIR))
 os.environ.setdefault("ZAPI_USAGE_FILE", str(DATA_DIR / "zapi_usage.json"))
 os.environ.setdefault("ZAPI_BUDGET", "500")
+
+# Import after environment setup so the client uses the configured quota file.
+import zapi
+import orderflow
 
 st.set_page_config(page_title="Quant Terminal | Live Market", page_icon="📈", layout="wide")
 st.markdown("""
@@ -198,7 +200,7 @@ def _render_live_panel():
 
 
 if auto_refresh:
-    @st.fragment(run_every=f"{refresh_seconds}s")
+    @st.fragment(run_every=timedelta(seconds=refresh_seconds))
     def live_fragment():
         _render_live_panel()
     live_fragment()
