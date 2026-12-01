@@ -84,23 +84,64 @@ def render_scenario_analysis(data: dict, fx_rate: float, years: int = 5):
 
     st.dataframe(input_table, use_container_width=True, hide_index=True)
 
+    def _scenario_number(value, default=None):
+        try:
+            number = float(value)
+            return number if pd.notna(number) and abs(number) != float("inf") else default
+        except (TypeError, ValueError):
+            return default
+
+    revenue_value = _scenario_number(revenue)
+    reported_ebitda = _scenario_number(ratios.get("Normalized EBITDA"), _scenario_number(ratios.get("EBITDA")))
+    da_value = _scenario_number(ratios.get("Depreciation and amortization"))
+    capex_value = _scenario_number(ratios.get("Capital expenditure"))
+    ar_value = _scenario_number(ratios.get("Accounts receivable"))
+    inventory_value = _scenario_number(ratios.get("Inventory"))
+    ap_value = _scenario_number(ratios.get("Accounts payable"))
+    base_margin = (
+        min(1.0, max(0.0, reported_ebitda / revenue_value))
+        if revenue_value is not None and revenue_value > 0 and reported_ebitda is not None
+        else 0.12
+    )
+    base_da_pct = (
+        min(1.0, max(0.0, da_value / revenue_value))
+        if revenue_value is not None and revenue_value > 0 and da_value is not None
+        else 0.0305
+    )
+    base_capex_pct = (
+        min(2.0, max(0.0, abs(capex_value) / revenue_value))
+        if revenue_value is not None and revenue_value > 0 and capex_value is not None
+        else 0.094
+    )
+    base_nwc_pct = (
+        (ar_value + inventory_value - ap_value) / revenue_value
+        if revenue_value is not None and revenue_value > 0
+        and ar_value is not None and inventory_value is not None and ap_value is not None
+        else 0.0
+    )
+    base_tax_rate = _scenario_number(ratios.get("Tax Rate For Calcs"))
+    if base_tax_rate is None or not 0 <= base_tax_rate <= 1:
+        pretax = _scenario_number(ratios.get("Pretax income"))
+        tax = _scenario_number(ratios.get("Tax provision"))
+        base_tax_rate = tax / pretax if pretax is not None and pretax > 0 and tax is not None and 0 <= tax / pretax <= 1 else 0.22
+
     scenario_defaults = {
         "Bear": {
-            "revenue_growth": 0.02, "ebitda_margin": 0.08,
-            "da_pct_revenue": 0.0305, "capex_pct_revenue": 0.10,
-            "nwc_pct_revenue": 0.00, "tax_rate": 0.22,
+            "revenue_growth": 0.02, "ebitda_margin": max(0.0, base_margin - 0.03),
+            "da_pct_revenue": base_da_pct, "capex_pct_revenue": min(2.0, base_capex_pct * 1.10),
+            "nwc_pct_revenue": base_nwc_pct, "tax_rate": base_tax_rate,
             "wacc": 0.15, "terminal_growth": 0.02,
         },
         "Base": {
-            "revenue_growth": 0.06, "ebitda_margin": 0.12,
-            "da_pct_revenue": 0.0305, "capex_pct_revenue": 0.094,
-            "nwc_pct_revenue": 0.00, "tax_rate": 0.22,
+            "revenue_growth": 0.05, "ebitda_margin": base_margin,
+            "da_pct_revenue": base_da_pct, "capex_pct_revenue": base_capex_pct,
+            "nwc_pct_revenue": base_nwc_pct, "tax_rate": base_tax_rate,
             "wacc": 0.12, "terminal_growth": 0.025,
         },
         "Bull": {
-            "revenue_growth": 0.10, "ebitda_margin": 0.15,
-            "da_pct_revenue": 0.0305, "capex_pct_revenue": 0.07,
-            "nwc_pct_revenue": 0.00, "tax_rate": 0.22,
+            "revenue_growth": 0.10, "ebitda_margin": min(1.0, base_margin + 0.03),
+            "da_pct_revenue": base_da_pct, "capex_pct_revenue": max(0.0, base_capex_pct * 0.90),
+            "nwc_pct_revenue": base_nwc_pct, "tax_rate": base_tax_rate,
             "wacc": 0.10, "terminal_growth": 0.03,
         },
     }
