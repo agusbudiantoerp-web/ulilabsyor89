@@ -753,9 +753,10 @@ def make_pdf_report(
         for context_name, context_value in research_context.items():
             story.append(Paragraph(escape(str(context_name)), styles["Heading3"]))
             if isinstance(context_value, pd.DataFrame):
-                context_rows = context_value.head(12).fillna("").astype(str).values.tolist()
+                context_frame = context_value.iloc[:12, :6]
+                context_rows = context_frame.fillna("").astype(str).values.tolist()
                 if context_rows:
-                    headers = [str(column) for column in context_value.columns]
+                    headers = [str(column) for column in context_frame.columns]
                     table_data = [headers] + context_rows
                     context_table = Table(table_data, repeatRows=1)
                     context_table.setStyle(TableStyle([
