@@ -1,0 +1,402 @@
+"""Unified 14-module Equity Research workspace.
+
+The hub composes existing research engines. It does not fabricate missing
+fundamentals, peer multiples, analyst catalysts, or bank regulatory metrics.
+"""
+from __future__ import annotations
+
+import math
+import pandas as pd
+import streamlit as st
+
+from engine import analyze_equity, dcf_sensitivity, is_bank
+from technical_intelligence import add_indicators
+from historical_ui import render_historical_analysis
+from reports import make_excel_report, make_pdf_report
+
+
+MODULES = [
+    "1 Company Overview",
+    "2 Fundamental Analysis",
+    "3 Financial Quality",
+    "4 Technical Intelligence",
+    "5 Historical Analysis",
+    "6 Comparable Valuation",
+    "7 DCF Valuation",
+    "8 Multi-Stage DCF",
+    "9 Bank Valuation",
+    "10 Scenario Analysis",
+    "11 Sensitivity Analysis",
+    "12 Risk Assessment",
+    "13 Investment Thesis",
+    "14 Research Report",
+]
+
+
+def _fmt(value, suffix="", digits=2):
+    try:
+        number = float(value)
+        if not math.isfinite(number):
+            return "N/A"
+        return f"{number:,.{digits}f}{suffix}"
+    except (TypeError, ValueError):
+        return "N/A"
+
+
+def _ratio(ratios, *keys):
+    for key in keys:
+        value = ratios.get(key)
+        try:
+            number = float(value)
+            if math.isfinite(number):
+                return number
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _show_frame(frame, label):
+    if isinstance(frame, pd.DataFrame) and not frame.empty:
+        st.dataframe(frame, use_container_width=True, hide_index=True)
+    else:
+        st.info(f"{label} belum tersedia dari sumber data saat ini.")
+
+
+def render_equity_research_hub(
+    data: dict,
+    dcf: dict | None = None,
+    multistage_dcf: dict | None = None,
+    bank_valuation: dict | None = None,
+    scenario_result: dict | None = None,
+    years: int = 5,
+    fx_rate: float | None = None,
+):
+    """Render the agreed 14 research modules using one shared analysis snapshot."""
+    if not isinstance(data, dict):
+        st.info("Jalankan analisis saham terlebih dahulu.")
+        return
+
+    ticker = str(data.get("ticker") or "UNKNOWN")
+    ratios = data.get("ratios") or {}
+    history = data.get("history")
+    st.markdown("### Integrated Equity Research Modules")
+    st.caption(
+        "Satu snapshot data digunakan lintas modul. Angka yang tidak tersedia "
+        "ditandai N/A dan tidak diganti dengan estimasi tersembunyi."
+    )
+    tabs = st.tabs(MODULES)
+
+    # 1. Company Overview
+    with tabs[0]:
+        st.subheader(f"{data.get('company', ticker)} · {ticker}")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Latest price", f"{_fmt(data.get('price'))} {data.get('currency', '')}")
+        c2.metric("Daily change", _fmt(data.get("change_pct"), "%"))
+        c3.metric("Market cap", _fmt(ratios.get("Market capitalization")))
+        c4.metric("Shares outstanding", _fmt(ratios.get("Shares outstanding"), " shares", 0))
+        st.write({
+            "Market": data.get("market"),
+            "Exchange": data.get("exchange"),
+            "Sector": data.get("sector"),
+            "Industry": data.get("industry"),
+            "Quote currency": data.get("quote_currency"),
+            "Financial currency": data.get("financial_currency"),
+            "Price date": data.get("latest_price_date"),
+            "Income statement period": data.get("latest_financial_period"),
+            "Balance sheet period": data.get("latest_balance_period"),
+            "Cash-flow period": data.get("latest_cashflow_period"),
+            "Data source": data.get("data_source"),
+            "Shares source": data.get("shares_outstanding_source"),
+        })
+        for warning in data.get("data_quality_warnings") or []:
+            st.warning(warning)
+
+    # 2. Fundamental Analysis
+    with tabs[1]:
+        st.subheader("Financial statements and key ratios")
+        fundamental_rows = [
+            {"Metric": key, "Value": value}
+            for key, value in ratios.items()
+            if not isinstance(value, (dict, list, tuple))
+        ]
+        _show_frame(pd.DataFrame(fundamental_rows), "Fundamental metrics")
+        st.caption(
+            "Rasio dan nilai fundamental mengikuti mata uang serta periode "
+            "laporan yang ditampilkan pada Company Overview."
+        )
+
+    # 3. Financial Quality
+    with tabs[2]:
+        st.subheader("Earnings quality and cash conversion")
+        net_income = _ratio(ratios, "Net income attributable to parent", "Net income")
+        cfo = _ratio(ratios, "Operating cash flow")
+        fcfe = _ratio(ratios, "FCFE", "Free cash flow")
+        debt = _ratio(ratios, "Total debt")
+        cash = _ratio(ratios, "Cash and equivalents")
+        ebitda = _ratio(ratios, "Normalized EBITDA", "EBITDA")
+        equity = _ratio(ratios, "Total stockholders equity")
+        quality = [
+            {"Metric": "Operating cash flow / Net income", "Value": cfo / net_income if cfo is not None and net_income not in (None, 0) else None, "Interpretation": "Cash conversion; compare across multiple periods."},
+            {"Metric": "FCFE / Net income", "Value": fcfe / net_income if fcfe is not None and net_income not in (None, 0) else None, "Interpretation": "Cash available to equity holders; check financing effects."},
+            {"Metric": "Net debt / EBITDA", "Value": (debt - cash) / ebitda if debt is not None and cash is not None and ebitda not in (None, 0) else None, "Interpretation": "Leverage indicator; not meaningful for all sectors."},
+            {"Metric": "Calculated ROE", "Value": _ratio(ratios, "Calculated ROE (%)"), "Interpretation": "Reported net income divided by average equity, in percent."},
+            {"Metric": "Debt / Equity", "Value": _ratio(ratios, "Debt to equity"), "Interpretation": "Source-defined leverage ratio; confirm its unit."},
+        ]
+        _show_frame(pd.DataFrame(quality), "Financial quality metrics")
+        st.warning(
+            "Financial Quality saat ini merupakan diagnostic screen dari data "
+            "yang tersedia; belum menggantikan audit laporan, rekonsiliasi "
+            "restatement, atau analisis earnings quality multi-tahun."
+        )
+
+    # 4. Technical Intelligence
+    with tabs[3]:
+        st.subheader("Price trend and technical indicators")
+        if isinstance(history, pd.DataFrame) and not history.empty:
+            frame = history.copy()
+            if "Date" in frame.columns:
+                frame = frame.set_index(pd.to_datetime(frame["Date"], errors="coerce"))
+                frame = frame.drop(columns=["Date"], errors="ignore")
+            indicators = add_indicators(frame)
+            latest = indicators.iloc[-1]
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("RSI 14", _fmt(latest.get("RSI14")))
+            c2.metric("SMA 20", _fmt(latest.get("SMA20")))
+            c3.metric("SMA 50", _fmt(latest.get("SMA50")))
+            c4.metric("ATR 14", _fmt(latest.get("ATR14")))
+            chart_cols = [c for c in ("Close", "SMA20", "SMA50", "SMA200", "EMA9", "EMA21", "EMA55") if c in indicators.columns]
+            if chart_cols:
+                st.line_chart(indicators[chart_cols].tail(260), height=320)
+            if {"MACD", "MACD_SIGNAL"}.issubset(indicators.columns):
+                st.line_chart(indicators[["MACD", "MACD_SIGNAL", "MACD_HIST"]].tail(260), height=180)
+            st.caption("Indikator dihitung dari OHLCV pada snapshot yang sama; bukan sinyal eksekusi order.")
+        else:
+            st.info("OHLCV historis belum tersedia.")
+
+    # 5. Historical Analysis
+    with tabs[4]:
+        render_historical_analysis(
+            str(data.get("ticker") or "").replace(".JK", ""),
+            str(data.get("market") or "IDX"),
+        )
+
+    # 6. Comparable Valuation
+    with tabs[5]:
+        st.subheader("Comparable company valuation")
+        st.caption("Masukkan peer yang benar-benar sebanding dari sisi bisnis, geografi, dan model pendapatan.")
+        peer_text = st.text_input("Peer tickers, separated by commas", key=f"peer_symbols_{ticker}", placeholder="Contoh: BBRI, BMRI")
+        if st.button("Fetch peer multiples", key=f"fetch_peers_{ticker}"):
+            peer_rows = []
+            peers = [x.strip().upper() for x in peer_text.split(",") if x.strip()]
+            for peer in peers[:8]:
+                try:
+                    peer_data = analyze_equity(peer, "5y", market=str(data.get("market") or "IDX"))
+                    peer_ratios = peer_data.get("ratios") or {}
+                    peer_rows.append({
+                        "Ticker": peer_data.get("ticker"),
+                        "Company": peer_data.get("company"),
+                        "P/E": peer_ratios.get("Trailing P/E"),
+                        "P/B": peer_ratios.get("Price to book"),
+                        "ROE (%)": peer_ratios.get("ROE (%)"),
+                        "Market cap": peer_ratios.get("Market capitalization"),
+                        "Currency": peer_data.get("currency"),
+                        "Source": peer_data.get("data_source"),
+                    })
+                except Exception as exc:
+                    peer_rows.append({"Ticker": peer, "Status": f"Fetch failed: {type(exc).__name__}"})
+            st.session_state[f"peer_results_{ticker}"] = peer_rows
+        current_row = {
+            "Ticker": ticker,
+            "Company": data.get("company"),
+            "P/E": ratios.get("Trailing P/E"),
+            "P/B": ratios.get("Price to book"),
+            "ROE (%)": ratios.get("ROE (%)"),
+            "Market cap": ratios.get("Market capitalization"),
+            "Currency": data.get("currency"),
+            "Source": data.get("data_source"),
+        }
+        rows = [current_row] + (st.session_state.get(f"peer_results_{ticker}") or [])
+        _show_frame(pd.DataFrame(rows), "Comparable valuation")
+        st.warning("Peer multiples hanya dapat dibandingkan setelah ticker, periode, accounting basis, dan mata uang diverifikasi oleh analis.")
+
+    # 7. DCF Valuation
+    with tabs[6]:
+        st.subheader("DCF valuation · FCFF / FCFE")
+        if dcf and dcf.get("available"):
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Cash-flow method", str(dcf.get("cash_flow_method")))
+            c2.metric("Equity value", _fmt(dcf.get("equity_value")))
+            c3.metric("Intrinsic value / share", f"{_fmt(dcf.get('intrinsic_value_per_share'))} {dcf.get('display_currency')}")
+            if dcf.get("cash_flow_method") == "FCFF":
+                st.metric("Enterprise value", _fmt(dcf.get("enterprise_value")))
+            st.write({
+                "Cash-flow source": dcf.get("cash_flow_source"),
+                "Discount rate": dcf.get("discount_rate"),
+                "Terminal value share (%)": dcf.get("terminal_value_share_pct"),
+                "Shares outstanding": dcf.get("shares_outstanding"),
+                "Net debt": dcf.get("net_debt"),
+                "FX conversion applied": dcf.get("fx_conversion_applied"),
+            })
+            _show_frame(dcf.get("forecast"), "DCF forecast")
+            for warning in dcf.get("model_warnings") or []:
+                st.warning(warning)
+            st.info(dcf.get("warning", ""))
+        else:
+            st.warning((dcf or {}).get("reason", "DCF belum dijalankan."))
+
+    # 8. Multi-Stage DCF
+    with tabs[7]:
+        st.subheader("Three-stage DCF")
+        if multistage_dcf and multistage_dcf.get("available"):
+            st.metric("Intrinsic value / share", _fmt(multistage_dcf.get("intrinsic_value_per_share")))
+            st.write({
+                "EBITDA basis": multistage_dcf.get("ebitda_basis"),
+                "EBITDA source": multistage_dcf.get("ebitda_source"),
+                "EBITDA reported": multistage_dcf.get("ebitda_reported"),
+                "EBITDA normalized": multistage_dcf.get("ebitda_normalized"),
+                "EBITDA used": multistage_dcf.get("ebitda_used"),
+            })
+            _show_frame(multistage_dcf.get("forecast"), "Multi-Stage forecast")
+            for warning in multistage_dcf.get("warnings") or []:
+                st.warning(warning)
+        else:
+            st.warning((multistage_dcf or {}).get("reason", "Multi-Stage DCF belum tersedia; periksa input dan review flags."))
+
+    # 9. Bank Valuation
+    with tabs[8]:
+        if is_bank(data):
+            st.subheader("Bank valuation · Residual Income Model")
+            if bank_valuation and bank_valuation.get("available"):
+                st.metric("Intrinsic value / share", _fmt(bank_valuation.get("intrinsic_value_per_share"), f" {bank_valuation.get('currency', '')}"))
+                st.metric("Data quality status", bank_valuation.get("data_quality_status", "REVIEW REQUIRED"))
+                quality = bank_valuation.get("data_quality") or {}
+                _show_frame(pd.DataFrame(quality.get("checks") or []), "Bank consistency checks")
+                _show_frame(quality.get("metrics") if isinstance(quality.get("metrics"), pd.DataFrame) else pd.DataFrame([{"Metric": k, "Value": v} for k, v in (quality.get("metrics") or {}).items()]), "Bank operating metrics")
+                _show_frame(bank_valuation.get("forecast"), "Bank RIM forecast")
+                _show_frame(bank_valuation.get("scenarios"), "Bank scenarios")
+                _show_frame(bank_valuation.get("sensitivity"), "Bank sensitivity")
+                for note in quality.get("notes") or []:
+                    st.warning(note)
+            else:
+                st.warning((bank_valuation or {}).get("reason", "Bank RIM belum tersedia."))
+        else:
+            st.info("Modul ini aktif untuk bank. Emiten non-bank menggunakan DCF/FCFE atau metode sektoral yang sesuai.")
+
+    # 10. Scenario Analysis
+    with tabs[9]:
+        st.subheader("Bear / Base / Bull")
+        if scenario_result and scenario_result.get("available"):
+            results = scenario_result.get("results") or {}
+            rows = []
+            for name, item in results.items():
+                rows.append({
+                    "Scenario": name,
+                    "Status": "Available" if item.get("available") else "Not available",
+                    "Intrinsic value / share": item.get("intrinsic_value_per_share"),
+                    "Upside / downside (%)": item.get("upside_downside_pct"),
+                    "Reason": item.get("reason"),
+                })
+            _show_frame(pd.DataFrame(rows), "Scenario comparison")
+            st.caption("Skenario merupakan hasil asumsi model, bukan probabilitas atau target harga.")
+        else:
+            st.info("Buka panel Valuation lama di bawah untuk menjalankan Scenario Analysis, atau jalankan ulang analisis saham.")
+
+    # 11. Sensitivity Analysis
+    with tabs[10]:
+        st.subheader("Sensitivity analysis")
+        if scenario_result and scenario_result.get("sensitivity"):
+            sensitivity = scenario_result["sensitivity"]
+            st.write("Scenario WACC versus terminal growth")
+            _show_frame(pd.DataFrame(sensitivity.get("scenarios") or []), "Scenario sensitivity")
+            if scenario_result.get("operating_sensitivity"):
+                st.write("Revenue growth versus EBITDA margin")
+                st.json(scenario_result["operating_sensitivity"].get("note", ""))
+                matrix_rows = []
+                for row in scenario_result["operating_sensitivity"].get("sensitivity", []):
+                    matrix_rows.append({"EBITDA margin": row.get("ebitda_margin"), "Values": [cell.get("value_per_share") if cell.get("available") else None for cell in row.get("values", [])]})
+                _show_frame(pd.DataFrame(matrix_rows), "Operating sensitivity")
+        elif dcf and dcf.get("available"):
+            sensitivity = dcf_sensitivity(
+                data,
+                growth_rates=[0.00, 0.05, 0.10],
+                wacc_rates=[0.10, 0.12, 0.14],
+                years=years,
+                terminal_growth=(dcf.get("assumptions") or {}).get("terminal_growth", 0.025),
+                fx_rate=fx_rate,
+                cash_flow_method=dcf.get("cash_flow_method", "auto"),
+                cost_of_equity=dcf.get("discount_rate"),
+            )
+            if sensitivity.get("available"):
+                _show_frame(sensitivity.get("matrix"), "DCF sensitivity matrix")
+                st.caption(sensitivity.get("warning", ""))
+            else:
+                st.warning(sensitivity.get("reason", "Sensitivity unavailable."))
+        else:
+            st.info("Sensitivity menunggu hasil DCF atau Scenario Analysis.")
+
+    # 12. Risk Assessment
+    with tabs[11]:
+        st.subheader("Risk assessment")
+        close = None
+        if isinstance(history, pd.DataFrame) and "Close" in history.columns:
+            close = pd.to_numeric(history["Close"], errors="coerce").dropna()
+        if close is not None and len(close) > 1:
+            returns = close.pct_change().dropna()
+            drawdown = close / close.cummax() - 1
+            risk_rows = [
+                {"Metric": "Annualized volatility (%)", "Value": data.get("annualized_volatility_pct")},
+                {"Metric": "Maximum historical drawdown (%)", "Value": float(drawdown.min() * 100)},
+                {"Metric": "Worst daily return (%)", "Value": float(returns.min() * 100)},
+                {"Metric": "Best daily return (%)", "Value": float(returns.max() * 100)},
+                {"Metric": "Net debt / EBITDA", "Value": (( _ratio(ratios, "Total debt") - _ratio(ratios, "Cash and equivalents")) / _ratio(ratios, "EBITDA")) if _ratio(ratios, "Total debt") is not None and _ratio(ratios, "Cash and equivalents") is not None and _ratio(ratios, "EBITDA") not in (None, 0) else None},
+            ]
+            _show_frame(pd.DataFrame(risk_rows), "Risk metrics")
+            st.warning("Risiko historis bukan estimasi kerugian maksimum. Beta, liquidity-at-risk, stress testing, and sector risk need separate validated data.")
+        else:
+            st.info("Data historis belum cukup untuk menghitung drawdown dan return risk.")
+
+    # 13. Investment Thesis
+    with tabs[12]:
+        st.subheader("Investment thesis workspace")
+        st.caption("Catatan analis bersifat manual. Sistem tidak mengarang katalis atau peristiwa korporasi.")
+        thesis = st.text_area("Investment thesis", key=f"thesis_body_{ticker}", height=120)
+        catalysts = st.text_area("Key catalysts · include date and source", key=f"thesis_catalysts_{ticker}")
+        risks = st.text_area("Key risks · include date and source", key=f"thesis_risks_{ticker}")
+        horizon = st.selectbox("Investment horizon", ["Short term", "12 months", "3 years", "5 years"], key=f"thesis_horizon_{ticker}")
+        stance = st.selectbox("Analyst stance", ["Not rated", "Positive", "Neutral", "Negative"], key=f"thesis_stance_{ticker}")
+        if st.button("Save thesis draft to this session", key=f"save_thesis_{ticker}"):
+            st.session_state[f"saved_thesis_{ticker}"] = {
+                "ticker": ticker, "thesis": thesis, "catalysts": catalysts,
+                "risks": risks, "horizon": horizon, "stance": stance,
+                "updated_at": pd.Timestamp.utcnow().isoformat(),
+            }
+            st.success("Draft tersimpan pada sesi Streamlit ini. Ini belum merupakan approval atau persistensi database.")
+        saved = st.session_state.get(f"saved_thesis_{ticker}")
+        if saved:
+            st.caption(f"Draft terakhir diperbarui: {saved.get('updated_at')}")
+
+    # 14. Research Report
+    with tabs[13]:
+        st.subheader("Research report export")
+        st.caption("Ekspor menggunakan snapshot data, hasil valuasi, scenario, dan bank model yang tersedia saat ini.")
+        excel_bytes = make_excel_report(
+            data, dcf, multistage_dcf=multistage_dcf,
+            scenario_result=scenario_result, bank_valuation=bank_valuation,
+        )
+        pdf_bytes = make_pdf_report(
+            data, dcf, multistage_dcf=multistage_dcf,
+            scenario_result=scenario_result, bank_valuation=bank_valuation,
+        )
+        col1, col2 = st.columns(2)
+        col1.download_button(
+            "Download Excel research report", excel_bytes,
+            file_name=f"{ticker.replace('.', '_')}_integrated_research.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key=f"hub_excel_{ticker}",
+        )
+        col2.download_button(
+            "Download PDF research report", pdf_bytes,
+            file_name=f"{ticker.replace('.', '_')}_integrated_research.pdf",
+            mime="application/pdf",
+            key=f"hub_pdf_{ticker}",
+        )
