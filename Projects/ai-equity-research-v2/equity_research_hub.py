@@ -355,24 +355,33 @@ def render_equity_research_hub(
     # 10. Scenario Analysis
     with tabs[9]:
         st.subheader("Bear / Base / Bull")
-        if is_bank(data) and bank_valuation and bank_valuation.get("available"):
-            _show_frame(bank_valuation.get("scenarios"), "Bank RIM scenarios")
-            st.caption("Bank scenarios are based on expected ROE, cost of equity, and stable book-value growth.")
-        elif scenario_result and scenario_result.get("available"):
-            results = scenario_result.get("results") or {}
-            rows = []
-            for name, item in results.items():
-                rows.append({
-                    "Scenario": name,
-                    "Status": "Available" if item.get("available") else "Not available",
-                    "Intrinsic value / share": item.get("intrinsic_value_per_share"),
-                    "Upside / downside (%)": item.get("upside_downside_pct"),
-                    "Reason": item.get("reason"),
-                })
-            _show_frame(pd.DataFrame(rows), "Scenario comparison")
-            st.caption("Skenario merupakan hasil asumsi model, bukan probabilitas atau target harga.")
+        if is_bank(data):
+            scenario_result = None
+            st.session_state.pop("equity_scenario_result", None)
+            if bank_valuation and bank_valuation.get("available"):
+                _show_frame(bank_valuation.get("scenarios"), "Bank RIM scenarios")
+                st.caption("Bank scenarios are based on expected ROE, cost of equity, and stable book-value growth.")
+            else:
+                st.info("Bank RIM scenarios menunggu data book value, ROE, cost of equity dan pertumbuhan yang tervalidasi.")
         else:
-            st.info("Jalankan ulang analisis saham atau periksa kelengkapan financial inputs untuk Scenario Analysis.")
+            from scenario_ui import render_scenario_analysis
+            scenario_result = render_scenario_analysis(data, fx_rate=fx_rate, years=years)
+            st.session_state["equity_scenario_result"] = scenario_result
+            if scenario_result and scenario_result.get("available"):
+                results = scenario_result.get("results") or {}
+                rows = []
+                for name, item in results.items():
+                    rows.append({
+                        "Scenario": name,
+                        "Status": "Available" if item.get("available") else "Not available",
+                        "Intrinsic value / share": item.get("intrinsic_value_per_share"),
+                        "Upside / downside (%)": item.get("upside_downside_pct"),
+                        "Reason": item.get("reason"),
+                    })
+                _show_frame(pd.DataFrame(rows), "Scenario comparison")
+                st.caption("Skenario merupakan hasil asumsi model, bukan probabilitas atau target harga.")
+            else:
+                st.warning((scenario_result or {}).get("reason", "Scenario Analysis belum tersedia."))
 
     # 11. Sensitivity Analysis
     with tabs[10]:
