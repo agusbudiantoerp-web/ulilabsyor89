@@ -993,7 +993,7 @@ def render_equity_research():
                     )
 
             with tab5:
-                render_historical_analysis(symbol, market)
+                st.info("Historical Analysis terintegrasi tersedia pada modul 5 di atas.")
         
 
         from equity_research_hub import render_equity_research_hub
