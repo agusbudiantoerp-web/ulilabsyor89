@@ -21,7 +21,7 @@ The app intentionally does **not** fall back to simulated prices when the live A
 
 ```toml
 ZAPI_KEY = "your-real-zapi-key"
-ZAPI_BUDGET = "500"
+ZAPI_BUDGET = "250"
 ```
 
 5. Deploy. The API key must stay in Streamlit Secrets or an environment variable; never commit it.
