@@ -163,6 +163,9 @@ def make_excel_report(
                 {"Metric": "FX rate applied", "Value": multistage_dcf.get("fx_rate_applied")},
                 {"Metric": "FX reference date", "Value": multistage_dcf.get("fx_source_date")},
                 {"Metric": "EBITDA source", "Value": multistage_dcf.get("ebitda_source")},
+                {"Metric": "EBITDA basis", "Value": multistage_dcf.get("ebitda_basis")},
+                {"Metric": "Reported EBITDA", "Value": multistage_dcf.get("ebitda_reported")},
+                {"Metric": "Normalized EBITDA", "Value": multistage_dcf.get("ebitda_normalized")},
                 {"Metric": "EBITDA used", "Value": multistage_dcf.get("ebitda_used")},
             ]
             ms_rows.extend(
@@ -608,7 +611,8 @@ def make_pdf_report(
         ms_rows = [["Metric", "Value"]]
         for key in ("enterprise_value", "equity_value", "net_debt", "pv_fcff",
                     "pv_terminal", "intrinsic_value_per_share", "financial_currency",
-                    "quote_currency", "fx_rate_applied", "fx_source_date", "ebitda_source"):
+                    "quote_currency", "fx_rate_applied", "fx_source_date", "ebitda_source",
+                    "ebitda_basis", "ebitda_reported", "ebitda_normalized", "ebitda_used"):
             ms_rows.append([key.replace("_", " ").title(), str(multistage_dcf.get(key))])
         ms_table = Table(ms_rows, colWidths=[210, 250], repeatRows=1)
         ms_table.setStyle(TableStyle([
