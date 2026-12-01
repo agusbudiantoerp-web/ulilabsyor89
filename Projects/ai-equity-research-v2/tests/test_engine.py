@@ -1,11 +1,41 @@
 import unittest
 from io import BytesIO
 import pandas as pd
-from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution
+from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution, _safe_info, _safe_fast_info
 from reports import make_excel_report, make_pdf_report
 from security import parse_allowed_chat_ids, is_authorized_chat
 
 class EngineTests(unittest.TestCase):
+    def test_safe_info_returns_metadata(self):
+        class FakeTicker:
+            def get_info(self):
+                return {"currency": "IDR", "sharesOutstanding": 1000}
+        self.assertEqual(_safe_info(FakeTicker(), attempts=1)["currency"], "IDR")
+
+    def test_safe_fast_info_reads_required_fields(self):
+        class FakeTicker:
+            fast_info = {
+                "currency": "IDR",
+                "shares": 1000,
+                "market_cap": 2500000,
+                "last_price": 2500,
+            }
+        result = _safe_fast_info(FakeTicker(), attempts=1)
+        self.assertEqual(result["shares"], 1000)
+        self.assertEqual(result["market_cap"], 2500000)
+
+    def test_safe_metadata_failure_degrades_to_empty_dict(self):
+        class FakeTicker:
+            def get_info(self):
+                raise RuntimeError("temporary Yahoo metadata failure")
+            @property
+            def info(self):
+                raise RuntimeError("temporary Yahoo metadata failure")
+            @property
+            def fast_info(self):
+                raise RuntimeError("temporary Yahoo metadata failure")
+        self.assertEqual(_safe_info(FakeTicker(), attempts=1), {})
+        self.assertEqual(_safe_fast_info(FakeTicker(), attempts=1), {})
     def test_idx_ticker_suffix(self): self.assertEqual(normalize_ticker("antm"), "ANTM.JK")
     def test_explicit_suffix_kept(self): self.assertEqual(normalize_ticker("ANTM.JK"), "ANTM.JK")
     def test_non_idx_exchange_rejected_in_v1(self):
