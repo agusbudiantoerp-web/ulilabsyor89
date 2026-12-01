@@ -1,0 +1,75 @@
+name: Integrated Investment Terminal CI
+
+on:
+  push:
+    branches:
+      - feature/integrated-investment-terminal
+    paths:
+      - "integrated-investment-terminal/**"
+      - "idx_terminal_streamlit/**"
+      - "pevc-terminal/**"
+      - "time-series/**"
+      - "Projects/ai-equity-research-v2/**"
+      - ".github/workflows/integrated-investment-terminal.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "integrated-investment-terminal/**"
+      - "idx_terminal_streamlit/**"
+      - "pevc-terminal/**"
+      - "time-series/**"
+      - "Projects/ai-equity-research-v2/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: integrated-investment-terminal/requirements.txt
+
+      - name: Install integrated application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r integrated-investment-terminal/requirements.txt
+
+      - name: Compile integration and source applications
+        run: |
+          python -m compileall -q integrated-investment-terminal
+          python -m compileall -q idx_terminal_streamlit
+          python -m compileall -q pevc-terminal
+          python -m compileall -q time-series
+          python -m compileall -q Projects/ai-equity-research-v2
+
+      - name: Verify deployment entrypoint and engine sources
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          required = [
+              "integrated-investment-terminal/app.py",
+              "integrated-investment-terminal/requirements.txt",
+              "integrated-investment-terminal/runtime.txt",
+              "integrated-investment-terminal/.streamlit/config.toml",
+              "integrated-investment-terminal/idx_terminal/app.py",
+              "pevc-terminal/app.py",
+              "time-series/TSFA_MASTER_APP.py",
+              "Projects/ai-equity-research-v2/app.py",
+              "Projects/ai-equity-research-v2/OIDC_SETUP.md",
+          ]
+          missing = [p for p in required if not Path(p).is_file()]
+          if missing:
+              raise SystemExit("Missing deployment files: " + ", ".join(missing))
+          print(f"Deployment structure OK ({len(required)} required files).")
+          PY
