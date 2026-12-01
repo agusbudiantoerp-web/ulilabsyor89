@@ -869,7 +869,7 @@ def calculate_dcf(
     if method == "FCFF" and (debt is None or cash is None):
         return {
             "available": False,
-            "reason": "FCFF memerlukan total debt dan cash untuk rekonsiliasi Enterprise Value ke Equity Value."
+            "reason": "FCFF requires total debt and cash untuk rekonsiliasi Enterprise Value ke Equity Value."
         }
 
     if shares is None or shares <= 0:
