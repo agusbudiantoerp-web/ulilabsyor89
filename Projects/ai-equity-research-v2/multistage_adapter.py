@@ -33,6 +33,7 @@ def calculate_multistage_dcf(
     ratios = data.get("ratios") or {}
     warnings = []
     blocking_warnings = []
+    ebitda_review_required = False
     informational_warnings = list(data.get("data_quality_warnings") or [])
     critical_data_warning_fragments = (
         "Mata uang harga saham tidak tersedia",
@@ -106,7 +107,7 @@ def calculate_multistage_dcf(
                     gap_message + " Normalized EBITDA dipilih; lakukan review manual "
                     "dan setujui override secara eksplisit sebelum menghitung valuasi."
                 )
-                blocking_warnings.append(gap_message)
+                ebitda_review_required = True
             else:
                 warnings.append(
                     gap_message + " Model memakai Reported EBITDA tanpa penyesuaian; "
@@ -206,6 +207,7 @@ def calculate_multistage_dcf(
         return {
             "available": False,
             "reason": "Requires Manual Review: " + " ".join(blocking_warnings),
+            "review_status": "REVIEW REQUIRED",
             "warnings": warnings,
             "critical_data_quality_warnings": critical_data_warnings,
             "data_quality_warnings": informational_warnings
@@ -305,6 +307,12 @@ def calculate_multistage_dcf(
         }
 
     if isinstance(result, dict):
+        result["review_status"] = (
+            "REVIEW REQUIRED"
+            if ebitda_review_required or critical_data_warnings or warnings
+            else "READY FOR ANALYST REVIEW"
+        )
+        result["ebitda_review_required"] = bool(ebitda_review_required)
         result["ebitda_source"] = ebitda_source
         result["ebitda_basis"] = ebitda_basis
         result["ebitda_reported"] = reported_ebitda
