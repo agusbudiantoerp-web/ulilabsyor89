@@ -379,6 +379,7 @@ def make_pdf_report(
     scenario_result: dict | None = None,
     bank_valuation: dict | None = None,
     research_thesis: dict | None = None,
+    research_context: dict | None = None,
 ) -> bytes:
     out = BytesIO()
 
