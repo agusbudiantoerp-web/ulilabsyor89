@@ -982,8 +982,7 @@ def render_equity_research():
                                 st.warning(warning)
             
                     st.divider()
-                    scenario_result = render_scenario_analysis(data, fx_rate=fx_rate, years=years)
-                    st.session_state["equity_scenario_result"] = scenario_result
+                    st.info("Scenario Analysis tersedia pada modul 10 Integrated Equity Research di atas.")
             
 
                 else:
