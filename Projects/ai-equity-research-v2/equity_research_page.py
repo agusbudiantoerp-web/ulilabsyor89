@@ -1005,6 +1005,7 @@ def render_equity_research():
             years=years,
             fx_rate=fx_rate,
         )
+        scenario_result = st.session_state.get("equity_scenario_result")
 
         col1, col2 = st.columns(2)
     
