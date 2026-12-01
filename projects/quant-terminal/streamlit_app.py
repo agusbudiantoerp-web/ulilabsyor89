@@ -80,7 +80,7 @@ with st.sidebar:
     remaining = zapi.remaining()
     st.metric("Request bulan ini", f"{usage.get('count', 0)} / {budget}")
     st.progress(min(1.0, usage.get("count", 0) / max(1, budget)))
-    st.caption(f"Sisa anggaran lokal: {remaining}. Angka lokal; cek dashboard Zapi untuk pemakaian resmi.")
+    st.caption(f"Sisa anggaran lokal: {remaining} request. Zapi menghitung biaya dalam Zap per endpoint; cek dashboard penyedia untuk angka resmi.")
 
 st.markdown(
     "**Kualitas data:** panel ini hanya menampilkan sumber Zapi/Pluang. Jika API gagal atau key tidak ada, "
