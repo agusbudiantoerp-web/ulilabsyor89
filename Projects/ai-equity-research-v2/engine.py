@@ -970,9 +970,11 @@ def calculate_dcf(
             "terminal_growth": terminal_growth
         },
         "warning": (
-            ("FCFF: PV arus kas operasi bebas didiskontokan dengan WACC; Equity Value = EV - net debt. "
+            ("FCFF proxy: PV arus kas bebas operasi didiskontokan dengan WACC; Equity Value = EV - net debt. "
              if method == "FCFF" else
-             "FCFE: PV arus kas untuk pemegang saham didiskontokan dengan cost of equity; tidak ada pengurangan net debt kedua kali. ")
+             "FCFE: PV arus kas untuk pemegang saham didiskontokan dengan cost of equity; tidak ada pengurangan net debt kedua kali. "
+             if method == "FCFE" else
+             "FCFE proxy: OCF less CAPEX didiskontokan dengan cost of equity, tetapi net borrowing tidak tersedia; bukan FCFE lengkap. ")
             + "Periksa klasifikasi arus kas, sumber laporan, jumlah saham, periode, asumsi, dan kurs. Bukan rekomendasi investasi."
         )
     }
