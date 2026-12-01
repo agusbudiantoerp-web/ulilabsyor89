@@ -473,7 +473,7 @@ def make_pdf_report(
             ["Cash-flow source", str(dcf.get("cash_flow_source") or "Not specified")],
             ["Discount rate", f"{dcf.get('discount_rate', 0):.2%}"],
             ["Enterprise value", f"{dcf['enterprise_value']:,.2f} {dcf['currency']}" if dcf.get("enterprise_value") is not None else "N/A — equity cash-flow model"],
-            ["PV of equity cash flows", f"{dcf['present_value_of_equity_cash_flows']:,.2f} {dcf['currency']}" if dcf.get("present_value_of_equity_cash_flows") is not None else "N/A"],
+            ["PV of equity cash flows / proxy", f"{dcf['present_value_of_equity_cash_flows']:,.2f} {dcf['currency']}" if dcf.get("present_value_of_equity_cash_flows") is not None else "N/A"],
             ["PV forecast", f"{dcf['pv_forecast']:,.2f} {dcf['currency']}"],
             ["PV terminal value", f"{dcf['pv_terminal_value']:,.2f} {dcf['currency']}"],
             ["Total debt", f"{dcf['total_debt']:,.2f} {dcf['currency']}" if dcf.get("total_debt") is not None else "N/A"],
