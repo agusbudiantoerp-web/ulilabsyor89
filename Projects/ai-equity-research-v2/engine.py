@@ -490,8 +490,8 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
     # CFO already reflects cash interest paid under common reporting conventions;
     # add back after-tax interest to obtain an FCFF approximation.
     fcff = (
-        fcfe + abs(interest_expense) * (1 - effective_tax_rate)
-        if fcfe is not None
+        fcfe_proxy + abs(interest_expense) * (1 - effective_tax_rate)
+        if fcfe_proxy is not None
         and interest_expense is not None
         and effective_tax_rate is not None
         else None
