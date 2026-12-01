@@ -62,6 +62,30 @@ def _show_frame(frame, label):
         st.info(f"{label} belum tersedia dari sumber data saat ini.")
 
 
+def _statement_series(statement, aliases):
+    if not isinstance(statement, pd.DataFrame) or statement.empty:
+        return None
+    normalized = {str(index).strip().lower(): index for index in statement.index}
+    selected = None
+    for alias in aliases:
+        key = str(alias).strip().lower()
+        if key in normalized:
+            selected = normalized[key]
+            break
+        selected = next(
+            (index for index in statement.index if key in str(index).strip().lower()),
+            None,
+        )
+        if selected is not None:
+            break
+    if selected is None:
+        return None
+    row = statement.loc[selected]
+    if isinstance(row, pd.DataFrame):
+        row = row.iloc[0]
+    return pd.to_numeric(row, errors="coerce")
+
+
 def render_equity_research_hub(
     data: dict,
     dcf: dict | None = None,
@@ -161,10 +185,49 @@ def render_equity_research_hub(
             {"Metric": "Debt / Equity", "Value": _ratio(ratios, "Debt to equity"), "Interpretation": "Source-defined leverage ratio; confirm its unit."},
         ]
         _show_frame(pd.DataFrame(quality), "Financial quality metrics")
+        statements = data.get("statements") or {}
+        net_income_series = _statement_series(
+            statements.get("income_statement"),
+            ["Net Income", "Net Income Common Stockholders", "Net Income From Continuing Operations"],
+        )
+        cfo_series = _statement_series(
+            statements.get("cash_flow"),
+            ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"],
+        )
+        capex_series = _statement_series(
+            statements.get("cash_flow"),
+            ["Capital Expenditure", "Capital Expenditures", "Capital Expenditure Reported"],
+        )
+        assets_series = _statement_series(
+            statements.get("balance_sheet"),
+            ["Total Assets"],
+        )
+        if net_income_series is not None and cfo_series is not None:
+            trend = pd.DataFrame({
+                "Net income": net_income_series,
+                "Operating cash flow": cfo_series,
+            })
+            if capex_series is not None:
+                trend["FCFE proxy"] = cfo_series - capex_series.abs()
+                trend["FCFE proxy / Net income"] = trend["FCFE proxy"] / trend["Net income"].replace(0, pd.NA)
+            trend["CFO / Net income"] = trend["Operating cash flow"] / trend["Net income"].replace(0, pd.NA)
+            if assets_series is not None:
+                trend["Average assets"] = (assets_series + assets_series.shift(1)) / 2
+                trend["Accruals / Average assets"] = (
+                    trend["Net income"] - trend["Operating cash flow"]
+                ) / trend["Average assets"].replace(0, pd.NA)
+            trend.index.name = "Reporting period"
+            trend = trend.sort_index()
+            st.markdown("#### Historical cash conversion and accrual trend")
+            st.dataframe(trend, use_container_width=True)
+            chart_columns = [column for column in ("CFO / Net income", "FCFE proxy / Net income", "Accruals / Average assets") if column in trend.columns]
+            if chart_columns:
+                st.line_chart(trend[chart_columns], height=220)
+        else:
+            st.info("Historical earnings-quality trend belum dapat dihitung karena statement period rows tidak lengkap.")
         st.warning(
-            "Financial Quality saat ini merupakan diagnostic screen dari data "
-            "yang tersedia; belum menggantikan audit laporan, rekonsiliasi "
-            "restatement, atau analisis earnings quality multi-tahun."
+            "Financial Quality merupakan diagnostic screen. Rasio historis dihitung dari baris laporan provider yang tersedia; "
+            "verifikasi klasifikasi dan restatement terhadap laporan resmi emiten."
         )
 
     # 4. Technical Intelligence
