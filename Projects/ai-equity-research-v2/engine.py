@@ -817,7 +817,7 @@ def calculate_dcf(
             "equity_value": equity_value,
         }
     intrinsic_value = equity_value / shares
-    terminal_value_share_pct = terminal_pv / enterprise_value * 100 if enterprise_value > 0 else None
+    terminal_value_share_pct = terminal_pv / present_value * 100 if present_value > 0 else None
     model_warnings.append(
         "FCFF uses WACC and EV-to-equity net-debt bridge; FCFE uses cost of equity and is already an equity cash flow. Verify reported statement definitions and periods."
     )
@@ -898,117 +898,64 @@ def dcf_sensitivity(
     wacc_rates=None,
     years: int = 5,
     terminal_growth: float = 0.025,
-    fx_rate: float | None = None
+    fx_rate: float | None = None,
+    cash_flow_method: str = "auto",
+    cost_of_equity: float | None = None,
 ) -> dict:
-    """Return sensitivity matrices for enterprise value and intrinsic value per share."""
-
-    ratios = data.get("ratios", {})
-    base = _number(ratios.get("Free cash flow"))
-    debt = _number(ratios.get("Total debt"))
-    cash = _number(ratios.get("Cash and equivalents"))
-    shares = _number(ratios.get("Shares outstanding"))
-
+    """Build a DCF sensitivity matrix using the same FCFF/FCFE bridge as the base case."""
     if is_financial_institution(data):
         return {"available": False, "reason": "Sensitivity DCF tidak digunakan untuk bank/asuransi."}
-
-    if base is None or base <= 0:
-        return {"available": False, "reason": "Sensitivity DCF memerlukan FCF positif."}
-
-    if debt is None or cash is None or shares is None or shares <= 0:
-        return {
-            "available": False,
-            "reason": "Debt, cash, atau shares outstanding tidak tersedia."
-        }
-
     if not isinstance(years, int) or isinstance(years, bool) or not 1 <= years <= 20:
         return {"available": False, "reason": "Periode proyeksi harus 1 sampai 20 tahun."}
 
     growth_rates = list(growth_rates if growth_rates is not None else [0.00, 0.05, 0.10])
     wacc_rates = list(wacc_rates if wacc_rates is not None else [0.10, 0.12, 0.14])
-
     if not growth_rates or not wacc_rates:
-        return {"available": False, "reason": "Skenario growth dan WACC tidak boleh kosong."}
+        return {"available": False, "reason": "Skenario growth dan discount rate tidak boleh kosong."}
 
-    terminal_growth = _number(terminal_growth)
-    if terminal_growth is None or not -1 < terminal_growth < 1:
-        return {"available": False, "reason": "Terminal growth harus di antara -100% dan 100%."}
-
-    financial_currency = data.get("financial_currency") or data.get("currency", "Unknown")
-    quote_currency = data.get("currency", "Unknown")
-    display_currency = financial_currency
-    conversion_applied = False
-
-    if financial_currency != quote_currency and fx_rate is not None:
-        fx_rate = _number(fx_rate)
-        if fx_rate is None or fx_rate <= 0:
-            return {"available": False, "reason": "Kurs konversi harus positif."}
-        display_currency = quote_currency
-        conversion_applied = True
-
-    share_rows = []
-    ev_rows = []
-
+    share_rows, ev_rows = [], []
+    resolved_method = None
+    display_currency = data.get("financial_currency") or data.get("currency", "Unknown")
     for growth_rate in growth_rates:
         g = _number(growth_rate)
-
         if g is None or not -1 < g <= 1:
             return {"available": False, "reason": "Growth scenario harus lebih besar dari -100% dan maksimal 100%."}
-
         share_row = {"FCF growth": g}
         ev_row = {"FCF growth": g}
-
         for discount_rate in wacc_rates:
             w = _number(discount_rate)
-
-            if w is None or not terminal_growth < w <= 1:
-                return {
-                    "available": False,
-                    "reason": "Setiap WACC harus lebih tinggi daripada terminal growth."
-                }
-
-            pv = sum(
-                base * ((1 + g) ** year) / ((1 + w) ** year)
-                for year in range(1, years + 1)
+            if w is None or not 0 < w <= 1 or w <= terminal_growth:
+                return {"available": False, "reason": "Setiap discount rate harus positif dan lebih tinggi daripada terminal growth."}
+            result = calculate_dcf(
+                data,
+                years=years,
+                growth=g,
+                wacc=w,
+                terminal_growth=terminal_growth,
+                fx_rate=fx_rate,
+                cash_flow_method=cash_flow_method,
+                cost_of_equity=w if str(cash_flow_method).upper() in {"AUTO", "FCFE"} else cost_of_equity,
             )
-
-            terminal_fcf = base * ((1 + g) ** years)
-            terminal_value = (
-                terminal_fcf * (1 + terminal_growth)
-                / (w - terminal_growth)
-            )
-            pv_terminal = terminal_value / ((1 + w) ** years)
-
-            ev = pv + pv_terminal
-            equity = ev - debt + cash
-            per_share = equity / shares
-
-            if conversion_applied:
-                per_share *= fx_rate
-            if not all(math.isfinite(value) for value in (
-                pv, terminal_fcf, terminal_value, pv_terminal, ev, equity, per_share
-            )):
-                return {
-                    "available": False,
-                    "reason": "Sensitivity menghasilkan numerical overflow; periksa growth, WACC, dan kurs.",
-                }
-
-            column = f"WACC {w:.1%}"
-            ev_row[column] = ev
-            share_row[column] = per_share
-
-        ev_rows.append(ev_row)
+            if not result.get("available"):
+                return {"available": False, "reason": result.get("reason", "DCF sensitivity cell unavailable.")}
+            resolved_method = result.get("cash_flow_method")
+            display_currency = result.get("display_currency", display_currency)
+            column = f"Discount rate {w:.1%}"
+            share_row[column] = result.get("intrinsic_value_per_share")
+            ev_row[column] = result.get("enterprise_value")
         share_rows.append(share_row)
+        ev_rows.append(ev_row)
 
     return {
         "available": True,
         "matrix": pd.DataFrame(share_rows),
         "enterprise_value_matrix": pd.DataFrame(ev_rows),
         "currency": display_currency,
-        "financial_currency": financial_currency,
+        "cash_flow_method": resolved_method,
         "warning": (
-            f"Nilai dalam {display_currency} per saham. "
-            "Setiap sel menggunakan asumsi growth dan WACC pada baris/kolom."
-        )
+            f"Nilai dalam {display_currency} per saham. Metode: {resolved_method}. "
+            "Untuk FCFF, baris/kolom adalah WACC; untuk FCFE, discount rate diperlakukan sebagai cost of equity."
+        ),
     }
 
 
