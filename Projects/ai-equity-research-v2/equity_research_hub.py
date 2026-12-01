@@ -256,10 +256,68 @@ def render_equity_research_hub(
 
     # 5. Historical Analysis
     with tabs[4]:
-        render_historical_analysis(
-            str(data.get("ticker") or "").replace(".JK", ""),
-            str(data.get("market") or "IDX"),
+        st.subheader("Historical Financial Analysis · shared research snapshot")
+        st.caption(
+            "Menggunakan laporan historis dari snapshot analisis yang sama untuk IDX dan US. "
+            "Jumlah tahun mengikuti ketersediaan laporan provider; data yang tidak tersedia tidak diinterpolasi."
         )
+        statements = data.get("statements") or {}
+        historical_specs = [
+            ("Revenue", "income_statement", ["Total Revenue", "Operating Revenue"]),
+            ("EBITDA", "income_statement", ["EBITDA"]),
+            ("EBIT", "income_statement", ["EBIT", "Operating Income"]),
+            ("Net income", "income_statement", ["Net Income Common Stockholders", "Net Income", "Net Income From Continuing Operation Net Minority Interest"]),
+            ("Operating cash flow", "cash_flow", ["Operating Cash Flow", "Cash Flow From Continuing Operating Activities"]),
+            ("Capital expenditure", "cash_flow", ["Capital Expenditure", "Capital Expenditures"]),
+            ("Free cash flow", "cash_flow", ["Free Cash Flow"]),
+            ("Total assets", "balance_sheet", ["Total Assets"]),
+            ("Total equity", "balance_sheet", ["Common Stock Equity", "Stockholders Equity", "Total Stockholder Equity", "Total Equity Gross Minority Interest"]),
+            ("Total debt", "balance_sheet", ["Total Debt", "Long Term Debt And Capital Lease Obligation"]),
+            ("Cash and equivalents", "balance_sheet", ["Cash And Cash Equivalents", "Cash Cash Equivalents And Short Term Investments"]),
+        ]
+        period_values = {}
+        metric_series = {}
+        for metric_name, statement_key, aliases in historical_specs:
+            series = _statement_series(statements.get(statement_key), aliases)
+            if series is None:
+                continue
+            metric_series[metric_name] = series
+            for period, value in series.items():
+                try:
+                    period_label = pd.Timestamp(period).date().isoformat()
+                    numeric_value = pd.to_numeric(value, errors="coerce")
+                    period_values.setdefault(period_label, {})[metric_name] = (
+                        float(numeric_value) if pd.notna(numeric_value) else None
+                    )
+                except (TypeError, ValueError, OverflowError):
+                    continue
+        if not period_values:
+            st.info("Laporan historis belum tersedia pada snapshot ini. Periksa kembali koneksi provider atau periode laporan.")
+        else:
+            historical_frame = pd.DataFrame([
+                {"Reporting period": period, **values}
+                for period, values in period_values.items()
+            ])
+            historical_frame["_sort"] = pd.to_datetime(historical_frame["Reporting period"], errors="coerce")
+            historical_frame = historical_frame.sort_values("_sort").drop(columns="_sort")
+            historical_frame = historical_frame.tail(10).reset_index(drop=True)
+            st.metric("Available reporting periods", len(historical_frame))
+            st.dataframe(historical_frame, use_container_width=True, hide_index=True)
+            chart_metrics = [
+                metric for metric in ("Revenue", "EBITDA", "EBIT", "Net income", "Operating cash flow", "Free cash flow")
+                if metric in historical_frame.columns and pd.to_numeric(historical_frame[metric], errors="coerce").notna().any()
+            ]
+            if chart_metrics:
+                chart = historical_frame.set_index("Reporting period")[chart_metrics].apply(pd.to_numeric, errors="coerce")
+                st.markdown("#### Historical operating and cash-flow trend")
+                st.line_chart(chart, height=300)
+            st.caption(
+                f"Financial currency: {data.get('financial_currency') or data.get('currency') or 'Unknown'} · "
+                f"Source: {data.get('data_source') or 'Provider not specified'} · "
+                "Nilai menggunakan satuan asli laporan keuangan."
+            )
+        for warning in data.get("data_quality_warnings") or []:
+            st.warning(warning)
 
     # 6. Comparable Valuation
     with tabs[5]:
