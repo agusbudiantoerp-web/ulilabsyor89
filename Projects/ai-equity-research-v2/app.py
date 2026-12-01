@@ -13,7 +13,7 @@ from auth import audit_login_once, get_claim, logout, oidc_is_configured, oidc_p
 from equity_research_page import render_equity_research
 from security_controls import require_permission
 from security_audit_page import render_security_audit
-from unified_dashboard_pages import (
+from technical_intelligence import render_technical_intelligence\nfrom unified_dashboard_pages import (
     render_daily_signal,
     render_portfolio_risk,
     render_backtesting,
@@ -84,7 +84,7 @@ except Exception:
 PAGES = {
     "1. Equity Research": (render_equity_research, "run_analysis"),
     "2. Daily Stock Signal": (render_daily_signal, "run_analysis"),
-    "3. Portfolio & Risk Management": (render_portfolio_risk, "manage_portfolio"),
+    "3. Portfolio & Risk Management": (render_portfolio_risk, "manage_portfolio"),\n    "3a. Advanced Technical Intelligence": (render_technical_intelligence, "run_analysis"),
     "3b. Cash Flow & Return Ledger": (render_portfolio_cashflow, "manage_portfolio"),
     "3c. Valuation Intelligence": (render_valuation_intelligence, "run_analysis"),
     "3d. Cross-Market & Monte Carlo": (render_cross_market_simulation, "manage_portfolio"),
