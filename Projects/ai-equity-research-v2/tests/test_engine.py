@@ -95,6 +95,27 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(result["available"])
         self.assertEqual(result["cash_flow_method"], "FCFE")
 
+    def test_fcff_requires_debt_cash_bridge(self):
+        result = calculate_dcf(
+            {"ratios": {"FCFF": 100, "Shares outstanding": 10}},
+            cash_flow_method="FCFF",
+        )
+        self.assertFalse(result["available"])
+        self.assertIn("debt and cash", result["reason"].lower())
+
+    def test_fcfe_proxy_reports_export(self):
+        data = sample_data()
+        data["ratios"].update({
+            "Total debt": 20, "Cash and equivalents": 30,
+            "Shares outstanding": 10,
+        })
+        dcf = calculate_dcf(data, cost_of_equity=0.11, terminal_growth=0.02)
+        self.assertTrue(dcf["available"])
+        self.assertEqual(dcf["cash_flow_method"], "FCFE_PROXY")
+        self.assertTrue(make_pdf_report(data, dcf).startswith(b"%PDF"))
+        workbook = pd.ExcelFile(BytesIO(make_excel_report(data, dcf)))
+        self.assertIn("DCF Valuation", workbook.sheet_names)
+
     def test_dcf_rejects_negative_fcf(self):
         result=calculate_dcf({"ratios":{"Free cash flow":-100}})
         self.assertFalse(result["available"])
