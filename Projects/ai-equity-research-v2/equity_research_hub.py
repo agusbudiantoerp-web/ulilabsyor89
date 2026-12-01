@@ -439,8 +439,14 @@ def render_equity_research_hub(
     with tabs[7]:
         st.subheader("Three-stage DCF")
         if multistage_dcf and multistage_dcf.get("available"):
+            status = multistage_dcf.get("review_status", "REVIEW REQUIRED")
+            if status == "REVIEW REQUIRED":
+                st.warning("MODEL PREVIEW AVAILABLE · REVIEW REQUIRED. Nilai dapat diperiksa, tetapi jangan diperlakukan sebagai valuasi terverifikasi sebelum rekonsiliasi EBITDA dan data sumber disetujui analis.")
+            else:
+                st.info("Model berhasil dihitung. Tetap lakukan pemeriksaan asumsi dan sumber sebelum keputusan investasi.")
             st.metric("Intrinsic value / share", _fmt(multistage_dcf.get("intrinsic_value_per_share")))
             st.write({
+                "Review status": status,
                 "EBITDA basis": multistage_dcf.get("ebitda_basis"),
                 "EBITDA source": multistage_dcf.get("ebitda_source"),
                 "EBITDA reported": multistage_dcf.get("ebitda_reported"),
