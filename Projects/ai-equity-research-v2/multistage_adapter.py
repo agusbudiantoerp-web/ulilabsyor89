@@ -183,17 +183,14 @@ def calculate_multistage_dcf(
         if 0 <= calculated_tax_rate <= 1:
             tax_rate = calculated_tax_rate
 
-    # Model-review warnings (e.g. Normalized EBITDA discrepancy) remain visible
-    # but do not suppress an indicative valuation. Critical reporting-period or
-    # source-integrity warnings still block unless explicitly overridden.
-    if critical_data_warnings and not allow_data_quality_override:
+    blocking_warnings = list(warnings) + list(critical_data_warnings)
+    if blocking_warnings and not allow_data_quality_override:
         return {
             "available": False,
-            "reason": "Requires Manual Review: " + " ".join(critical_data_warnings),
+            "reason": "Requires Manual Review: " + " ".join(blocking_warnings),
             "warnings": warnings,
             "critical_data_quality_warnings": critical_data_warnings,
-            "data_quality_warnings": informational_warnings,
-            "review_status": "REVIEW REQUIRED",
+            "data_quality_warnings": informational_warnings
         }
 
     model_assumptions = dict(assumptions)
@@ -297,15 +294,10 @@ def calculate_multistage_dcf(
         result["warnings"] = warnings
         result["critical_data_quality_warnings"] = critical_data_warnings
         result["data_quality_warnings"] = informational_warnings
-        result["review_status"] = (
-            "REVIEW REQUIRED"
-            if warnings or critical_data_warnings or informational_warnings
-            else "CALCULATION READY"
-        )
         result["fx_source_date"] = fx_source_date if financial_currency != quote_currency else None
         result["fx_rate_applied"] = applied_fx_rate
         result["data_quality_override"] = bool(
-            warnings and allow_data_quality_override
+            blocking_warnings and allow_data_quality_override
         )
 
     return result
