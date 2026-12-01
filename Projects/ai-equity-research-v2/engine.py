@@ -764,7 +764,11 @@ def calculate_dcf(
     method = requested_method
     model_warnings = []
     if method == "AUTO":
-        method = "FCFF" if fcff is not None and fcff > 0 else "FCFE" if fcfe is not None and fcfe > 0 else "FCFE_PROXY"
+        method = (
+            "FCFF" if fcff is not None and fcff > 0 and debt is not None and cash is not None
+            else "FCFE" if fcfe is not None and fcfe > 0
+            else "FCFE_PROXY"
+        )
     if method == "FCFF":
         if wacc <= terminal_growth:
             return {"available": False, "reason": "WACC harus lebih tinggi daripada terminal growth."}
