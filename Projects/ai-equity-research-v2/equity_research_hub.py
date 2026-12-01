@@ -382,14 +382,28 @@ def render_equity_research_hub(
         elif scenario_result and scenario_result.get("sensitivity"):
             sensitivity = scenario_result["sensitivity"]
             st.write("Scenario WACC versus terminal growth")
-            _show_frame(pd.DataFrame(sensitivity.get("scenarios") or []), "Scenario sensitivity")
-            if scenario_result.get("operating_sensitivity"):
+            scenario_matrix = []
+            growth_values = sensitivity.get("terminal_growth_values") or []
+            for row in sensitivity.get("sensitivity") or []:
+                display_row = {"WACC": row.get("wacc")}
+                for index, growth_value in enumerate(growth_values):
+                    cell = (row.get("values") or [])[index] if index < len(row.get("values") or []) else {}
+                    display_row[f"Terminal growth {growth_value:.1%}"] = cell.get("value_per_share") if cell.get("available") else "N/M"
+                scenario_matrix.append(display_row)
+            _show_frame(pd.DataFrame(scenario_matrix), "Scenario sensitivity")
+            operating = scenario_result.get("operating_sensitivity") or {}
+            if operating:
                 st.write("Revenue growth versus EBITDA margin")
-                st.json(scenario_result["operating_sensitivity"].get("note", ""))
-                matrix_rows = []
-                for row in scenario_result["operating_sensitivity"].get("sensitivity", []):
-                    matrix_rows.append({"EBITDA margin": row.get("ebitda_margin"), "Values": [cell.get("value_per_share") if cell.get("available") else None for cell in row.get("values", [])]})
-                _show_frame(pd.DataFrame(matrix_rows), "Operating sensitivity")
+                st.caption(operating.get("note", ""))
+                operating_rows = []
+                revenue_growth_values = operating.get("revenue_growth_values") or []
+                for row in operating.get("sensitivity") or []:
+                    display_row = {"EBITDA margin": row.get("ebitda_margin")}
+                    for index, growth_value in enumerate(revenue_growth_values):
+                        cell = (row.get("values") or [])[index] if index < len(row.get("values") or []) else {}
+                        display_row[f"Revenue growth {growth_value:.1%}"] = cell.get("value_per_share") if cell.get("available") else "N/M"
+                    operating_rows.append(display_row)
+                _show_frame(pd.DataFrame(operating_rows), "Operating sensitivity")
         elif dcf and dcf.get("available"):
             sensitivity = dcf_sensitivity(
                 data,
