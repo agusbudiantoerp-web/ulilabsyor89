@@ -102,7 +102,7 @@ def render_scenario_analysis(data: dict, fx_rate: float, years: int = 5):
             return default
 
     revenue_value = _scenario_number(revenue)
-    reported_ebitda = _scenario_number(ratios.get("Normalized EBITDA"), _scenario_number(ratios.get("EBITDA")))
+    reported_ebitda = _scenario_number(ratios.get("EBITDA"), _scenario_number(ratios.get("Normalized EBITDA")))
     da_value = _scenario_number(ratios.get("Depreciation and amortization"))
     capex_value = _scenario_number(ratios.get("Capital expenditure"))
     ar_value = _scenario_number(ratios.get("Accounts receivable"))
