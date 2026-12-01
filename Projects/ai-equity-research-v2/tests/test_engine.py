@@ -48,6 +48,49 @@ class EngineTests(unittest.TestCase):
     def test_dcf_calculates_positive_fcf(self):
         result=calculate_dcf({"ratios":{"Free cash flow":100,"Total debt":20,"Cash and equivalents":30,"Shares outstanding":10}})
         self.assertTrue(result["available"]); self.assertGreater(result["enterprise_value"],0); self.assertIsInstance(result["forecast"],pd.DataFrame)
+    def test_dcf_fcff_uses_wacc_and_subtracts_net_debt(self):
+        data = {"financial_currency": "IDR", "currency": "IDR", "ratios": {
+            "FCFF": 120.0, "Total debt": 50.0, "Cash and equivalents": 20.0,
+            "Shares outstanding": 10.0,
+        }}
+        result = calculate_dcf(data, cash_flow_method="FCFF", wacc=0.12, terminal_growth=0.02)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["cash_flow_method"], "FCFF")
+        self.assertAlmostEqual(result["net_debt"], 30.0)
+        self.assertAlmostEqual(result["equity_value"], result["enterprise_value"] - 30.0)
+
+    def test_dcf_fcfe_does_not_subtract_net_debt_twice(self):
+        data = {"financial_currency": "IDR", "currency": "IDR", "ratios": {
+            "FCFE": 100.0, "Total debt": 50.0, "Cash and equivalents": 20.0,
+            "Shares outstanding": 10.0,
+        }}
+        result = calculate_dcf(data, cash_flow_method="FCFE", cost_of_equity=0.11, terminal_growth=0.02)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["cash_flow_method"], "FCFE")
+        self.assertIsNone(result["enterprise_value"])
+        self.assertIsNone(result["net_debt"])
+        self.assertEqual(result["discount_rate"], 0.11)
+        self.assertAlmostEqual(result["equity_value"], result["pv_forecast"] + result["pv_terminal_value"])
+
+    def test_dcf_auto_labels_yahoo_free_cash_flow_as_fcfe_proxy(self):
+        data = {"financial_currency": "IDR", "currency": "IDR", "ratios": {
+            "Free cash flow": 100.0, "Total debt": 50.0, "Cash and equivalents": 20.0,
+            "Shares outstanding": 10.0,
+        }}
+        result = calculate_dcf(data, cost_of_equity=0.11, terminal_growth=0.02)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["cash_flow_method"], "FCFE_PROXY")
+        self.assertIsNone(result["enterprise_value"])
+        self.assertTrue(any("proxy FCFE" in warning for warning in result["model_warnings"]))
+
+    def test_dcf_auto_falls_back_to_positive_fcfe_when_fcff_is_not_positive(self):
+        data = {"financial_currency": "IDR", "currency": "IDR", "ratios": {
+            "FCFF": -10.0, "FCFE": 80.0, "Shares outstanding": 10.0,
+        }}
+        result = calculate_dcf(data, cost_of_equity=0.11, terminal_growth=0.02)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["cash_flow_method"], "FCFE")
+
     def test_dcf_rejects_negative_fcf(self):
         result=calculate_dcf({"ratios":{"Free cash flow":-100}})
         self.assertFalse(result["available"])
