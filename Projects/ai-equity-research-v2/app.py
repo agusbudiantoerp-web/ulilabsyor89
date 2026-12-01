@@ -11,6 +11,7 @@ from thesis_review_page import render_thesis_reviews
 
 from auth import audit_login_once, get_claim, logout, oidc_is_configured, oidc_provider_name, resolve_streamlit_identity
 from equity_research_page import render_equity_research
+from technical_intelligence import render_technical_intelligence
 from equity_multi_analysis_page import render_equity_multi_analysis
 from bank_valuation_page import render_bank_valuation
 from financial_statement_page import render_financial_statement_analyzer
@@ -90,6 +91,7 @@ PAGES = {
     "1b. Equity Micro & Multi-Analysis": (render_equity_multi_analysis, "run_analysis"),
     "2. Daily Stock Signal": (render_daily_signal, "run_analysis"),
     "3. Portfolio & Risk Management": (render_portfolio_risk, "manage_portfolio"),
+    "3a. Advanced Technical Intelligence": (render_technical_intelligence, "run_analysis"),
     "3b. Cash Flow & Return Ledger": (render_portfolio_cashflow, "manage_portfolio"),
     "3c. Valuation Intelligence": (render_valuation_intelligence, "run_analysis"),
     "3ca. Bank Valuation Intelligence": (render_bank_valuation, "run_analysis"),
