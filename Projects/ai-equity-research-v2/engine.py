@@ -220,6 +220,46 @@ def _resolve_shares_outstanding(info: dict, fast_info: dict, latest_price: float
     return None, "unavailable"
 
 
+def _resolve_net_borrowing(cashflow: pd.DataFrame):
+    """Resolve net debt issuance from cash-flow rows; never infer it from balance-sheet deltas."""
+    direct_candidates = [
+        "Net Debt Issuance",
+        "Net Issuance Of Debt",
+        "Net Issuance Payments Of Debt",
+        "Net Long Term Debt Issuance",
+    ]
+    direct = _statement_value(cashflow, direct_candidates)
+    if direct is not None:
+        return direct, "Cash flow statement net debt issuance"
+
+    issuance_candidates = [
+        "Long Term Debt Issuance",
+        "Short Term Debt Issuance",
+        "Issuance Of Debt",
+        "Proceeds From Debt",
+    ]
+    repayment_candidates = [
+        "Long Term Debt Payments",
+        "Short Term Debt Payments",
+        "Repayment Of Debt",
+        "Repayments Of Debt",
+    ]
+    issuance_values = [
+        value for name in issuance_candidates
+        if (value := _statement_value(cashflow, [name])) is not None
+    ]
+    repayment_values = [
+        value for name in repayment_candidates
+        if (value := _statement_value(cashflow, [name])) is not None
+    ]
+    if issuance_values and repayment_values:
+        return (
+            sum(issuance_values) - sum(abs(value) for value in repayment_values),
+            "Cash flow statement: debt issuance less debt repayments",
+        )
+    return None, "unavailable; debt issuance and repayment rows are incomplete"
+
+
 def _safe_statement(ticker, name):
     try:
         value = getattr(ticker, name)
@@ -435,9 +475,15 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         if candidate_tax_rate is not None and 0 <= candidate_tax_rate <= 1:
             effective_tax_rate = candidate_tax_rate
 
-    fcfe = (
+    fcfe_proxy = (
         operating_cash_flow - abs(capex)
         if operating_cash_flow is not None and capex is not None
+        else None
+    )
+    net_borrowing, net_borrowing_source = _resolve_net_borrowing(cashflow)
+    fcfe = (
+        fcfe_proxy + net_borrowing
+        if fcfe_proxy is not None and net_borrowing is not None
         else None
     )
     # FCFF is only constructed when interest and tax inputs are both observable.
@@ -450,8 +496,8 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         and effective_tax_rate is not None
         else None
     )
-    if free_cash_flow is None and fcfe is not None:
-        free_cash_flow = fcfe
+    if free_cash_flow is None and fcfe_proxy is not None:
+        free_cash_flow = fcfe_proxy
 
     # Quote currency and financial-statement currency are not always identical.
     quote_currency, financial_currency, quote_currency_source, financial_currency_source = (
@@ -681,10 +727,17 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
             else "Operating cash flow less absolute CAPEX"
             if fcfe is not None else "unavailable"
         ),
-        "FCFE": None,
-        "FCFE proxy": fcfe,
+        "FCFE": fcfe,
+        "FCFE proxy": fcfe_proxy,
+        "Net borrowing": net_borrowing,
+        "Net borrowing source": net_borrowing_source,
         "FCFF": fcff,
-        "FCFE source": "unavailable; net borrowing data is not available for a complete FCFE calculation",
+        "FCFE source": (
+            "Operating cash flow less CAPEX plus net borrowing; "
+            + net_borrowing_source
+            if fcfe is not None
+            else "unavailable; cash-flow statement net borrowing rows are incomplete"
+        ),
         "FCFE proxy source": "Operating cash flow less absolute CAPEX; excludes net borrowing",
         "FCFF source": "FCFF proxy: OCF less absolute CAPEX plus after-tax interest add-back" if fcff is not None else "unavailable; interest expense or tax rate missing",
         "Interest expense": interest_expense,
