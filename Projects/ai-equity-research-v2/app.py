@@ -1,4 +1,3 @@
-# Deployment refresh: keep Python imports on separate physical lines.
 import streamlit as st
 
 from ui_theme import apply_workspace_theme
