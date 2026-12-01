@@ -68,12 +68,18 @@ def calculate_multistage_dcf(
     reported_ebitda = number(ratios.get("EBITDA"))
     normalized_ebitda = number(ratios.get("Normalized EBITDA"))
 
-    if normalized_ebitda is not None and normalized_ebitda > 0:
+    ebitda_basis = str(assumptions.get("ebitda_basis") or "normalized").strip().lower()
+    if ebitda_basis not in {"normalized", "reported"}:
+        return {"available": False, "reason": "EBITDA basis harus normalized atau reported."}
+    if ebitda_basis == "reported":
+        ebitda = reported_ebitda
+        ebitda_source = "Reported EBITDA (Yahoo Finance; verify issuer filing)"
+    elif normalized_ebitda is not None and normalized_ebitda > 0:
         ebitda = normalized_ebitda
-        ebitda_source = "Normalized EBITDA (Yahoo Finance)"
+        ebitda_source = "Normalized EBITDA (Yahoo Finance; analyst review required)"
     else:
         ebitda = reported_ebitda
-        ebitda_source = "EBITDA (Yahoo Finance)"
+        ebitda_source = "Reported EBITDA fallback (normalized EBITDA unavailable)"
     # Normalized EBITDA yang berbeda material memerlukan review manual.
     normalized_ebitda_review_threshold = 0.10
 
@@ -288,6 +294,9 @@ def calculate_multistage_dcf(
 
     if isinstance(result, dict):
         result["ebitda_source"] = ebitda_source
+        result["ebitda_basis"] = ebitda_basis
+        result["ebitda_reported"] = reported_ebitda
+        result["ebitda_normalized"] = normalized_ebitda
         result["ebitda_used"] = ebitda
         result["sensitivity_financials"] = dict(financials)
         result["sensitivity_assumptions"] = dict(model_assumptions)
