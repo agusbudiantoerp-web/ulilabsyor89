@@ -107,6 +107,9 @@ def render_equity_research_hub(
             "Cash-flow period": data.get("latest_cashflow_period"),
             "Data source": data.get("data_source"),
             "Shares source": data.get("shares_outstanding_source"),
+            "Shares validation": ratios.get("Shares validation status"),
+            "Fundamental freshness": data.get("fundamental_freshness_status"),
+            "Price-to-fundamentals gap (days)": data.get("fundamental_gap_days"),
         })
         for warning in data.get("data_quality_warnings") or []:
             st.warning(warning)
