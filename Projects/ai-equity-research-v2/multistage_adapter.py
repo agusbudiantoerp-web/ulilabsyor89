@@ -32,6 +32,7 @@ def calculate_multistage_dcf(
 
     ratios = data.get("ratios") or {}
     warnings = []
+    blocking_warnings = []
     informational_warnings = list(data.get("data_quality_warnings") or [])
     critical_data_warning_fragments = (
         "Mata uang harga saham tidak tersedia",
@@ -95,13 +96,22 @@ def calculate_multistage_dcf(
         )
 
         if normalized_ebitda_gap > normalized_ebitda_review_threshold:
-            warnings.append(
+            gap_message = (
                 f"Normalized EBITDA berbeda {normalized_ebitda_gap:.2%} "
-                f"dari EBITDA biasa (ambang review "
-                f"{normalized_ebitda_review_threshold:.0%}). "
-                "Model tetap menggunakan Normalized EBITDA; "
-                "lakukan review manual."
+                f"dari EBITDA reported (ambang review "
+                f"{normalized_ebitda_review_threshold:.0%})."
             )
+            if ebitda_basis == "normalized":
+                warnings.append(
+                    gap_message + " Normalized EBITDA dipilih; lakukan review manual "
+                    "dan setujui override secara eksplisit sebelum menghitung valuasi."
+                )
+                blocking_warnings.append(gap_message)
+            else:
+                warnings.append(
+                    gap_message + " Model memakai Reported EBITDA tanpa penyesuaian; "
+                    "angka normalized tetap ditampilkan untuk rekonsiliasi analis."
+                )
 
     if (
         normalized_ebitda is not None
@@ -165,10 +175,12 @@ def calculate_multistage_dcf(
 
         if discrepancy > 0.03:
             comparison_label = "EBIT" if ebit is not None else "Operating Income"
-            warnings.append(
+            discrepancy_warning = (
                 f"EBITDA - D&A berbeda material dari {comparison_label} "
                 f"({discrepancy:.2%} dari Revenue). Periksa sumber laporan."
             )
+            warnings.append(discrepancy_warning)
+            blocking_warnings.append(discrepancy_warning)
 
     # Prioritaskan Tax Rate For Calcs dari Yahoo jika valid.
     tax_rate = None
@@ -189,7 +201,7 @@ def calculate_multistage_dcf(
         if 0 <= calculated_tax_rate <= 1:
             tax_rate = calculated_tax_rate
 
-    blocking_warnings = list(warnings) + list(critical_data_warnings)
+    blocking_warnings.extend(critical_data_warnings)
     if blocking_warnings and not allow_data_quality_override:
         return {
             "available": False,
