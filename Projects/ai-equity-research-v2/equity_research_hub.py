@@ -347,7 +347,10 @@ def render_equity_research_hub(
     # 10. Scenario Analysis
     with tabs[9]:
         st.subheader("Bear / Base / Bull")
-        if scenario_result and scenario_result.get("available"):
+        if is_bank(data) and bank_valuation and bank_valuation.get("available"):
+            _show_frame(bank_valuation.get("scenarios"), "Bank RIM scenarios")
+            st.caption("Bank scenarios are based on expected ROE, cost of equity, and stable book-value growth.")
+        elif scenario_result and scenario_result.get("available"):
             results = scenario_result.get("results") or {}
             rows = []
             for name, item in results.items():
@@ -361,12 +364,14 @@ def render_equity_research_hub(
             _show_frame(pd.DataFrame(rows), "Scenario comparison")
             st.caption("Skenario merupakan hasil asumsi model, bukan probabilitas atau target harga.")
         else:
-            st.info("Buka panel Valuation lama di bawah untuk menjalankan Scenario Analysis, atau jalankan ulang analisis saham.")
+            st.info("Jalankan ulang analisis saham atau periksa kelengkapan financial inputs untuk Scenario Analysis.")
 
     # 11. Sensitivity Analysis
     with tabs[10]:
         st.subheader("Sensitivity analysis")
-        if scenario_result and scenario_result.get("sensitivity"):
+        if is_bank(data) and bank_valuation and bank_valuation.get("available"):
+            _show_frame(bank_valuation.get("sensitivity"), "Bank RIM sensitivity · ROE versus cost of equity")
+        elif scenario_result and scenario_result.get("sensitivity"):
             sensitivity = scenario_result["sensitivity"]
             st.write("Scenario WACC versus terminal growth")
             _show_frame(pd.DataFrame(sensitivity.get("scenarios") or []), "Scenario sensitivity")
