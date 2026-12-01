@@ -138,27 +138,53 @@ def _latest_period(frame: pd.DataFrame):
     return str(columns[0]) if columns else None
 
 
-def _safe_info(ticker):
-    try:
-        return ticker.get_info() or {}
-    except Exception:
+def _safe_info(ticker, attempts: int = 3):
+    """Fetch Yahoo quote metadata with bounded retries; history may work while quoteSummary fails."""
+    for attempt in range(max(1, attempts)):
         try:
-            return ticker.info or {}
+            value = ticker.get_info() or {}
+            if value:
+                return value
         except Exception:
-            return {}
+            pass
+
+        try:
+            value = ticker.info or {}
+            if value:
+                return value
+        except Exception:
+            pass
+
+        if attempt + 1 < max(1, attempts):
+            import time
+            time.sleep(0.35 * (attempt + 1))
+
+    return {}
 
 
-def _safe_fast_info(ticker):
-    """Read yfinance fast_info without allowing metadata failures to stop research."""
-    try:
-        value = ticker.fast_info
-        if value is None:
-            return {}
-        return {key: value.get(key) for key in (
-            "currency", "shares", "market_cap", "last_price"
-        )}
-    except Exception:
-        return {}
+def _safe_fast_info(ticker, attempts: int = 3):
+    """Read yfinance fast_info with bounded retries and isolated field access."""
+    keys = ("currency", "shares", "market_cap", "last_price")
+    for attempt in range(max(1, attempts)):
+        try:
+            value = ticker.fast_info
+            if value is not None:
+                result = {}
+                for key in keys:
+                    try:
+                        result[key] = value.get(key)
+                    except Exception:
+                        result[key] = None
+                if any(item is not None for item in result.values()):
+                    return result
+        except Exception:
+            pass
+
+        if attempt + 1 < max(1, attempts):
+            import time
+            time.sleep(0.35 * (attempt + 1))
+
+    return {}
 
 
 def _resolve_currencies(info: dict, fast_info: dict, market: str):
