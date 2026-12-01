@@ -456,6 +456,24 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         _number(info.get("marketCap"))
         or _number(fast_info.get("market_cap"))
     )
+    market_cap_implied_shares = (
+        market_cap / market_reference_price
+        if market_cap is not None and market_cap > 0 and market_reference_price > 0
+        else None
+    )
+    shares_consistency_variance_pct = (
+        abs(shares_outstanding - market_cap_implied_shares)
+        / market_cap_implied_shares * 100
+        if shares_outstanding is not None and market_cap_implied_shares not in (None, 0)
+        else None
+    )
+    shares_validation_status = (
+        "REVIEW REQUIRED · implied share-count variance exceeds 5%"
+        if shares_consistency_variance_pct is not None and shares_consistency_variance_pct > 5
+        else "CONSISTENT WITH MARKET CAP"
+        if shares_consistency_variance_pct is not None
+        else "NOT CHECKED"
+    )
 
     raw_pe = _number(info.get("trailingPE"))
     raw_pb = _number(info.get("priceToBook"))
@@ -483,6 +501,11 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
     elif shares_outstanding is None:
         warnings.append(
             "Shares outstanding tidak tersedia dari metadata Yahoo Finance maupun fast_info."
+        )
+    if shares_consistency_variance_pct is not None and shares_consistency_variance_pct > 5:
+        warnings.append(
+            f"Jumlah saham berbeda {shares_consistency_variance_pct:.2f}% dari estimasi market cap / harga; "
+            "periksa corporate actions, class shares, dan tanggal referensi."
         )
 
     if quote_currency != financial_currency:
@@ -555,6 +578,25 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
             "verifikasi definisinya terhadap laporan resmi emiten."
         )
 
+    latest_price_date = str(history["Date"].iloc[-1])
+    latest_financial_period = _latest_period(financials)
+    latest_balance_period = _latest_period(balance)
+    latest_cashflow_period = _latest_period(cashflow)
+    fundamental_gap_days = None
+    fundamental_freshness_status = "UNKNOWN"
+    try:
+        price_timestamp = pd.Timestamp(latest_price_date)
+        financial_timestamp = pd.Timestamp(latest_financial_period)
+        if not pd.isna(price_timestamp) and not pd.isna(financial_timestamp):
+            fundamental_gap_days = abs((price_timestamp.date() - financial_timestamp.date()).days)
+            fundamental_freshness_status = "CURRENT" if fundamental_gap_days <= 180 else "STALE"
+            if fundamental_freshness_status == "STALE":
+                warnings.append(
+                    f"Fundamental statements are STALE: latest price and income statement period differ by {fundamental_gap_days} days. Refresh the latest issuer filing before relying on valuation."
+                )
+    except (TypeError, ValueError, OverflowError):
+        fundamental_gap_days = None
+
     trend = (
         "Bullish (SMA20 > SMA50)"
         if sma20 > sma50 else "Bearish (SMA20 < SMA50)"
@@ -590,6 +632,13 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         "Market capitalization": market_cap,
         "Shares outstanding": shares_outstanding,
         "Shares outstanding source": shares_source,
+        "Market cap implied shares": market_cap_implied_shares,
+        "Shares / market cap consistency variance (%)": shares_consistency_variance_pct,
+        "Shares validation status": shares_validation_status,
+        "Reconstructed market capitalization": (
+            shares_outstanding * market_reference_price
+            if shares_outstanding is not None else None
+        ),
         "Total stockholders equity": total_stockholders_equity,
         "Prior stockholders equity": prior_stockholders_equity,
         "Average stockholders equity": average_stockholders_equity,
@@ -638,10 +687,12 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         "financial_currency_source": financial_currency_source,
         "shares_outstanding_source": shares_source,
         "as_of": datetime.now(timezone.utc).isoformat(),
-        "latest_price_date": str(history["Date"].iloc[-1]),
-        "latest_financial_period": _latest_period(financials),
-        "latest_balance_period": _latest_period(balance),
-        "latest_cashflow_period": _latest_period(cashflow),
+        "latest_price_date": latest_price_date,
+        "latest_financial_period": latest_financial_period,
+        "latest_balance_period": latest_balance_period,
+        "latest_cashflow_period": latest_cashflow_period,
+        "fundamental_gap_days": fundamental_gap_days,
+        "fundamental_freshness_status": fundamental_freshness_status,
         "price": latest,
         "previous_close": previous,
         "change_pct": change_pct,
@@ -820,6 +871,11 @@ def calculate_dcf(
     model_warnings.append(
         "FCFF uses WACC and EV-to-equity net-debt bridge; FCFE uses cost of equity and is already an equity cash flow. Verify reported statement definitions and periods."
     )
+    shares_source = str(ratios.get("Shares outstanding source") or "")
+    if shares_source.startswith("Implied estimate"):
+        model_warnings.append("Shares outstanding is an implied market-cap / price estimate, not an issuer-reported share count; intrinsic value per share is indicative pending filing verification.")
+    if ratios.get("Shares validation status", "").startswith("REVIEW REQUIRED"):
+        model_warnings.append("Shares outstanding does not reconcile to market capitalization and current price within 5%; review before relying on per-share valuation.")
     if method == "FCFF":
         model_warnings.append("FCFF is an estimate built from OCF less CAPEX plus after-tax interest; validate interest classification, cash taxes, and reporting basis against issuer filings.")
     if terminal_value_share_pct is not None and terminal_value_share_pct > 75:
