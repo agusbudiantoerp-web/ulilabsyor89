@@ -45,9 +45,13 @@ class EngineTests(unittest.TestCase):
     def test_dcf_unavailable_without_fcf(self): self.assertFalse(calculate_dcf({"ratios":{"Free cash flow":None}})["available"])
     def test_dcf_rejects_invalid_discount_spread(self): self.assertFalse(calculate_dcf({"ratios":{"Free cash flow":100}},wacc=.02,terminal_growth=.03)["available"])
     def test_dcf_rejects_invalid_years(self): self.assertFalse(calculate_dcf({"ratios":{"Free cash flow":100}},years=0)["available"])
-    def test_dcf_calculates_positive_fcf(self):
+    def test_dcf_calculates_positive_fcf_as_equity_cash_flow_proxy(self):
         result=calculate_dcf({"ratios":{"Free cash flow":100,"Total debt":20,"Cash and equivalents":30,"Shares outstanding":10}})
-        self.assertTrue(result["available"]); self.assertGreater(result["enterprise_value"],0); self.assertIsInstance(result["forecast"],pd.DataFrame)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["cash_flow_method"], "FCFE_PROXY")
+        self.assertIsNone(result["enterprise_value"])
+        self.assertGreater(result["equity_value"], 0)
+        self.assertIsInstance(result["forecast"], pd.DataFrame)
     def test_dcf_fcff_uses_wacc_and_subtracts_net_debt(self):
         data = {"financial_currency": "IDR", "currency": "IDR", "ratios": {
             "FCFF": 120.0, "Total debt": 50.0, "Cash and equivalents": 20.0,
@@ -81,7 +85,7 @@ class EngineTests(unittest.TestCase):
         self.assertTrue(result["available"])
         self.assertEqual(result["cash_flow_method"], "FCFE_PROXY")
         self.assertIsNone(result["enterprise_value"])
-        self.assertTrue(any("proxy FCFE" in warning for warning in result["model_warnings"]))
+        self.assertTrue(any("FCFE proxy" in warning for warning in result["model_warnings"]))
 
     def test_dcf_auto_falls_back_to_positive_fcfe_when_fcff_is_not_positive(self):
         data = {"financial_currency": "IDR", "currency": "IDR", "ratios": {
