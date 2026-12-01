@@ -207,11 +207,23 @@ def render_equity_research_hub(
                 try:
                     peer_data = analyze_equity(peer, "5y", market=str(data.get("market") or "IDX"))
                     peer_ratios = peer_data.get("ratios") or {}
+                    market_cap = _ratio(peer_ratios, "Market capitalization")
+                    debt_value = _ratio(peer_ratios, "Total debt")
+                    cash_value = _ratio(peer_ratios, "Cash and equivalents")
+                    ebitda_value = _ratio(peer_ratios, "Normalized EBITDA", "EBITDA")
+                    revenue_value = _ratio(peer_ratios, "Revenue")
+                    enterprise_value = (
+                        market_cap + debt_value - cash_value
+                        if market_cap is not None and debt_value is not None and cash_value is not None
+                        else None
+                    )
                     peer_rows.append({
                         "Ticker": peer_data.get("ticker"),
                         "Company": peer_data.get("company"),
                         "P/E": peer_ratios.get("Trailing P/E"),
                         "P/B": peer_ratios.get("Price to book"),
+                        "EV/EBITDA": enterprise_value / ebitda_value if enterprise_value is not None and ebitda_value not in (None, 0) else None,
+                        "EV/Sales": enterprise_value / revenue_value if enterprise_value is not None and revenue_value not in (None, 0) else None,
                         "ROE (%)": peer_ratios.get("ROE (%)"),
                         "Market cap": peer_ratios.get("Market capitalization"),
                         "Currency": peer_data.get("currency"),
@@ -220,6 +232,21 @@ def render_equity_research_hub(
                 except Exception as exc:
                     peer_rows.append({"Ticker": peer, "Status": f"Fetch failed: {type(exc).__name__}"})
             st.session_state[f"peer_results_{ticker}"] = peer_rows
+        def _peer_multiples(peer_ratios):
+            market_cap = _ratio(peer_ratios, "Market capitalization")
+            debt_value = _ratio(peer_ratios, "Total debt")
+            cash_value = _ratio(peer_ratios, "Cash and equivalents")
+            ebitda_value = _ratio(peer_ratios, "Normalized EBITDA", "EBITDA")
+            revenue_value = _ratio(peer_ratios, "Revenue")
+            enterprise_value = (
+                market_cap + debt_value - cash_value
+                if market_cap is not None and debt_value is not None and cash_value is not None
+                else None
+            )
+            return {
+                "EV/EBITDA": enterprise_value / ebitda_value if enterprise_value is not None and ebitda_value not in (None, 0) else None,
+                "EV/Sales": enterprise_value / revenue_value if enterprise_value is not None and revenue_value not in (None, 0) else None,
+            }
         current_row = {
             "Ticker": ticker,
             "Company": data.get("company"),
@@ -227,6 +254,7 @@ def render_equity_research_hub(
             "P/B": ratios.get("Price to book"),
             "ROE (%)": ratios.get("ROE (%)"),
             "Market cap": ratios.get("Market capitalization"),
+            **_peer_multiples(ratios),
             "Currency": data.get("currency"),
             "Source": data.get("data_source"),
         }
@@ -241,6 +269,8 @@ def render_equity_research_hub(
                 "Company": f"{len(peer_rows)} peer observations",
                 "P/E": float(peer_pe.median()) if not peer_pe.empty else None,
                 "P/B": float(peer_pb.median()) if not peer_pb.empty else None,
+                "EV/EBITDA": float(pd.to_numeric(pd.Series([row.get("EV/EBITDA") for row in peer_rows]), errors="coerce").dropna().median()) if not pd.to_numeric(pd.Series([row.get("EV/EBITDA") for row in peer_rows]), errors="coerce").dropna().empty else None,
+                "EV/Sales": float(pd.to_numeric(pd.Series([row.get("EV/Sales") for row in peer_rows]), errors="coerce").dropna().median()) if not pd.to_numeric(pd.Series([row.get("EV/Sales") for row in peer_rows]), errors="coerce").dropna().empty else None,
                 "Currency": "Multiple",
                 "Source": "Median of supplied peers; analyst must validate comparability",
             }
