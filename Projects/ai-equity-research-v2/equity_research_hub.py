@@ -130,14 +130,14 @@ def render_equity_research_hub(
         st.subheader("Earnings quality and cash conversion")
         net_income = _ratio(ratios, "Net income attributable to parent", "Net income")
         cfo = _ratio(ratios, "Operating cash flow")
-        fcfe = _ratio(ratios, "FCFE", "Free cash flow")
+        fcfe = _ratio(ratios, "FCFE proxy", "FCFE")
         debt = _ratio(ratios, "Total debt")
         cash = _ratio(ratios, "Cash and equivalents")
         ebitda = _ratio(ratios, "Normalized EBITDA", "EBITDA")
         equity = _ratio(ratios, "Total stockholders equity")
         quality = [
             {"Metric": "Operating cash flow / Net income", "Value": cfo / net_income if cfo is not None and net_income not in (None, 0) else None, "Interpretation": "Cash conversion; compare across multiple periods."},
-            {"Metric": "FCFE / Net income", "Value": fcfe / net_income if fcfe is not None and net_income not in (None, 0) else None, "Interpretation": "Cash available to equity holders; check financing effects."},
+            {"Metric": "FCFE proxy / Net income", "Value": fcfe / net_income if fcfe is not None and net_income not in (None, 0) else None, "Interpretation": "OCF less CAPEX proxy; excludes net borrowing and is not complete FCFE."},
             {"Metric": "Net debt / EBITDA", "Value": (debt - cash) / ebitda if debt is not None and cash is not None and ebitda not in (None, 0) else None, "Interpretation": "Leverage indicator; not meaningful for all sectors."},
             {"Metric": "Calculated ROE", "Value": _ratio(ratios, "Calculated ROE (%)"), "Interpretation": "Reported net income divided by average equity, in percent."},
             {"Metric": "Debt / Equity", "Value": _ratio(ratios, "Debt to equity"), "Interpretation": "Source-defined leverage ratio; confirm its unit."},
@@ -359,21 +359,77 @@ def render_equity_research_hub(
     with tabs[12]:
         st.subheader("Investment thesis workspace")
         st.caption("Catatan analis bersifat manual. Sistem tidak mengarang katalis atau peristiwa korporasi.")
-        thesis = st.text_area("Investment thesis", key=f"thesis_body_{ticker}", height=120)
+        thesis_title = st.text_input("Thesis title", value=f"{ticker} Investment Thesis", key=f"thesis_title_{ticker}")
+        thesis = st.text_area("Investment thesis / base case", key=f"thesis_body_{ticker}", height=120)
+        bull_case = st.text_area("Bull case", key=f"thesis_bull_{ticker}")
+        bear_case = st.text_area("Bear case", key=f"thesis_bear_{ticker}")
         catalysts = st.text_area("Key catalysts · include date and source", key=f"thesis_catalysts_{ticker}")
         risks = st.text_area("Key risks · include date and source", key=f"thesis_risks_{ticker}")
+        invalidation = st.text_area("Thesis invalidation criteria", key=f"thesis_invalidation_{ticker}")
         horizon = st.selectbox("Investment horizon", ["Short term", "12 months", "3 years", "5 years"], key=f"thesis_horizon_{ticker}")
         stance = st.selectbox("Analyst stance", ["Not rated", "Positive", "Neutral", "Negative"], key=f"thesis_stance_{ticker}")
-        if st.button("Save thesis draft to this session", key=f"save_thesis_{ticker}"):
-            st.session_state[f"saved_thesis_{ticker}"] = {
-                "ticker": ticker, "thesis": thesis, "catalysts": catalysts,
-                "risks": risks, "horizon": horizon, "stance": stance,
-                "updated_at": pd.Timestamp.utcnow().isoformat(),
-            }
-            st.success("Draft tersimpan pada sesi Streamlit ini. Ini belum merupakan approval atau persistensi database.")
+        status = st.selectbox("Thesis status", ["DRAFT", "ACTIVE", "WATCH", "CLOSED"], key=f"thesis_status_{ticker}")
+        review_date = st.text_input("Review date (YYYY-MM-DD)", key=f"thesis_review_date_{ticker}")
+        if st.button("Save versioned thesis", key=f"save_thesis_{ticker}"):
+            try:
+                from thesis_store import create_thesis, update_thesis
+                from security_controls import require_permission, record_audit_event
+                owner = str(st.session_state.get("_auth_subject_id") or "").strip()
+                actor = owner
+                require_permission(st.session_state.get("_auth_role"), "manage_thesis")
+                if not owner:
+                    raise PermissionError("Authenticated owner identity is unavailable.")
+                content = {
+                    "base_case": thesis,
+                    "bull_case": bull_case,
+                    "bear_case": bear_case,
+                    "catalysts": [line.strip() for line in catalysts.splitlines() if line.strip()],
+                    "risks": [line.strip() for line in risks.splitlines() if line.strip()],
+                    "invalidation": invalidation,
+                    "investment_horizon": horizon,
+                    "analyst_stance": stance,
+                    "source_data": {
+                        "provider": data.get("data_source"),
+                        "price_date": data.get("latest_price_date"),
+                        "financial_period": data.get("latest_financial_period"),
+                        "currency": data.get("currency"),
+                    },
+                }
+                saved_id_key = f"equity_hub_thesis_id_{ticker}"
+                saved_id = st.session_state.get(saved_id_key)
+                if saved_id:
+                    version = update_thesis(
+                        owner, saved_id, title=thesis_title, content=content,
+                        status=status, review_date=review_date, actor_id=actor,
+                    )
+                    action, audit_id = "THESIS_VERSION_UPDATE", saved_id
+                    st.success(f"Versi tesis {version} tersimpan di thesis store.")
+                else:
+                    saved_id = create_thesis(
+                        owner, ticker, str(data.get("market") or "IDX"),
+                        thesis_title, content, status=status,
+                        review_date=review_date, actor_id=actor,
+                    )
+                    st.session_state[saved_id_key] = saved_id
+                    action, audit_id = "THESIS_CREATE", saved_id
+                    st.success("Investment thesis tersimpan di owner-scoped thesis store.")
+                try:
+                    record_audit_event(
+                        owner, st.session_state.get("_auth_role"), action,
+                        "research_thesis", audit_id,
+                        details={"ticker": ticker, "status": status},
+                    )
+                except Exception:
+                    st.warning("Tesis tersimpan, tetapi audit event tidak berhasil dicatat.")
+                st.session_state[f"saved_thesis_{ticker}"] = {
+                    "id": saved_id, "title": thesis_title, **content,
+                    "status": status, "review_date": review_date,
+                }
+            except Exception as exc:
+                st.error(f"Tesis tidak dapat disimpan ({type(exc).__name__}): {exc}")
         saved = st.session_state.get(f"saved_thesis_{ticker}")
         if saved:
-            st.caption(f"Draft terakhir diperbarui: {saved.get('updated_at')}")
+            st.caption(f"Thesis ID: {saved.get('id')} · Status: {saved.get('status')} · Review: {saved.get('review_date') or 'Not scheduled'}")
 
     # 14. Research Report
     with tabs[13]:
