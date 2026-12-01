@@ -90,7 +90,7 @@ def render_equity_research():
         terminal_pct = st.number_input("Terminal growth (%)", -10.0, 20.0, 2.5, 0.5)
     
         st.subheader("Multi-Stage DCF assumptions")
-        ebitda_basis = st.selectbox("EBITDA basis for Multi-Stage DCF", ["normalized", "reported"], index=0, format_func=lambda value: "Normalized EBITDA" if value == "normalized" else "Reported EBITDA", help="Selisih material tetap memerlukan review manual.")
+        ebitda_basis = st.selectbox("EBITDA basis for Multi-Stage DCF", ["normalized", "reported"], index=1, format_func=lambda value: "Normalized EBITDA · requires review when materially different" if value == "normalized" else "Reported EBITDA · conservative default", help="Reported EBITDA dipilih secara default agar perbedaan angka Normalized EBITDA tidak memblokir model tanpa alasan. Pilih Normalized EBITDA hanya setelah meninjau rekonsiliasi dan lakukan override eksplisit bila selisih material.")
         high_growth_pct = st.number_input(
             "High growth (%)", -50.0, 100.0, 15.0, 1.0
         )
