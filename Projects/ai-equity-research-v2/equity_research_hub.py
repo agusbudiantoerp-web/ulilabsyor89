@@ -435,13 +435,16 @@ def render_equity_research_hub(
     with tabs[13]:
         st.subheader("Research report export")
         st.caption("Ekspor menggunakan snapshot data, hasil valuasi, scenario, dan bank model yang tersedia saat ini.")
+        saved_thesis = st.session_state.get(f"saved_thesis_{ticker}")
         excel_bytes = make_excel_report(
             data, dcf, multistage_dcf=multistage_dcf,
             scenario_result=scenario_result, bank_valuation=bank_valuation,
+            research_thesis=saved_thesis,
         )
         pdf_bytes = make_pdf_report(
             data, dcf, multistage_dcf=multistage_dcf,
             scenario_result=scenario_result, bank_valuation=bank_valuation,
+            research_thesis=saved_thesis,
         )
         col1, col2 = st.columns(2)
         col1.download_button(
