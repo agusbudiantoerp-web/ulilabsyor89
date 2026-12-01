@@ -120,9 +120,22 @@ def render_equity_research_hub(
             if not isinstance(value, (dict, list, tuple))
         ]
         _show_frame(pd.DataFrame(fundamental_rows), "Fundamental metrics")
+        statements = data.get("statements") or {}
+        for statement_key, statement_label in (
+            ("income_statement", "Income Statement"),
+            ("balance_sheet", "Balance Sheet"),
+            ("cash_flow", "Cash Flow Statement"),
+        ):
+            with st.expander(statement_label):
+                frame = statements.get(statement_key)
+                if isinstance(frame, pd.DataFrame) and not frame.empty:
+                    st.dataframe(frame, use_container_width=True)
+                else:
+                    st.info(f"{statement_label} belum tersedia.")
         st.caption(
             "Rasio dan nilai fundamental mengikuti mata uang serta periode "
-            "laporan yang ditampilkan pada Company Overview."
+            "laporan yang ditampilkan pada Company Overview. Raw statements "
+            "are shown in provider-native units and reporting periods."
         )
 
     # 3. Financial Quality
@@ -135,11 +148,13 @@ def render_equity_research_hub(
         cash = _ratio(ratios, "Cash and equivalents")
         ebitda = _ratio(ratios, "Normalized EBITDA", "EBITDA")
         equity = _ratio(ratios, "Total stockholders equity")
+        average_assets = _ratio(ratios, "Average total assets")
         quality = [
             {"Metric": "Operating cash flow / Net income", "Value": cfo / net_income if cfo is not None and net_income not in (None, 0) else None, "Interpretation": "Cash conversion; compare across multiple periods."},
             {"Metric": "FCFE proxy / Net income", "Value": fcfe / net_income if fcfe is not None and net_income not in (None, 0) else None, "Interpretation": "OCF less CAPEX proxy; excludes net borrowing and is not complete FCFE."},
             {"Metric": "Net debt / EBITDA", "Value": (debt - cash) / ebitda if debt is not None and cash is not None and ebitda not in (None, 0) else None, "Interpretation": "Leverage indicator; not meaningful for all sectors."},
-            {"Metric": "Calculated ROE", "Value": _ratio(ratios, "Calculated ROE (%)"), "Interpretation": "Reported net income divided by average equity, in percent."},
+            {"Metric": "Calculated ROE (%)", "Value": _ratio(ratios, "Calculated ROE (%)"), "Interpretation": "Reported net income divided by average equity."},
+            {"Metric": "Accruals / Average assets", "Value": (net_income - cfo) / average_assets if net_income is not None and cfo is not None and average_assets not in (None, 0) else None, "Interpretation": "Higher positive accrual intensity can indicate weaker cash earnings; interpret with sector and accounting context."},
             {"Metric": "Debt / Equity", "Value": _ratio(ratios, "Debt to equity"), "Interpretation": "Source-defined leverage ratio; confirm its unit."},
         ]
         _show_frame(pd.DataFrame(quality), "Financial quality metrics")
@@ -215,8 +230,22 @@ def render_equity_research_hub(
             "Currency": data.get("currency"),
             "Source": data.get("data_source"),
         }
-        rows = [current_row] + (st.session_state.get(f"peer_results_{ticker}") or [])
-        _show_frame(pd.DataFrame(rows), "Comparable valuation")
+        peer_rows = st.session_state.get(f"peer_results_{ticker}") or []
+        rows = [current_row] + peer_rows
+        peer_frame = pd.DataFrame(rows)
+        if peer_rows:
+            peer_pe = pd.to_numeric(pd.Series([row.get("P/E") for row in peer_rows]), errors="coerce").dropna()
+            peer_pb = pd.to_numeric(pd.Series([row.get("P/B") for row in peer_rows]), errors="coerce").dropna()
+            peer_summary = {
+                "Ticker": "Peer median",
+                "Company": f"{len(peer_rows)} peer observations",
+                "P/E": float(peer_pe.median()) if not peer_pe.empty else None,
+                "P/B": float(peer_pb.median()) if not peer_pb.empty else None,
+                "Currency": "Multiple",
+                "Source": "Median of supplied peers; analyst must validate comparability",
+            }
+            peer_frame = pd.concat([peer_frame, pd.DataFrame([peer_summary])], ignore_index=True)
+        _show_frame(peer_frame, "Comparable valuation")
         st.warning("Peer multiples hanya dapat dibandingkan setelah ticker, periode, accounting basis, dan mata uang diverifikasi oleh analis.")
 
     # 7. DCF Valuation
