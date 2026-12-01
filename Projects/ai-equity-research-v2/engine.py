@@ -366,6 +366,20 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         and prior_stockholders_equity > 0
         else None
     )
+    total_assets = _statement_value(balance, ["Total Assets"])
+    asset_columns = _ordered_columns(balance)
+    prior_total_assets = (
+        _statement_value_at_column(balance, ["Total Assets"], asset_columns[1])
+        if len(asset_columns) > 1 else None
+    )
+    average_total_assets = (
+        (total_assets + prior_total_assets) / 2
+        if total_assets is not None and prior_total_assets is not None
+        and total_assets > 0 and prior_total_assets > 0 else None
+    )
+    total_liabilities = _statement_value(
+        balance, ["Total Liabilities Net Minority Interest", "Total Liabilities"]
+    )
     accounts_receivable = _statement_value(
         balance,
         ["Accounts Receivable", "Receivables"]
@@ -640,6 +654,10 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
             if shares_outstanding is not None else None
         ),
         "Total stockholders equity": total_stockholders_equity,
+        "Total assets": total_assets,
+        "Prior total assets": prior_total_assets,
+        "Average total assets": average_total_assets,
+        "Total liabilities": total_liabilities,
         "Prior stockholders equity": prior_stockholders_equity,
         "Average stockholders equity": average_stockholders_equity,
         "Calculated ROE (%)": (
@@ -705,6 +723,11 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         "trend": trend,
         "rsi_signal": rsi_signal,
         "ratios": ratios,
+        "statements": {
+            "income_statement": financials.copy(),
+            "balance_sheet": balance.copy(),
+            "cash_flow": cashflow.copy(),
+        },
         "history": history[
             ["Date", "Open", "High", "Low", "Close", "Volume"]
         ],
