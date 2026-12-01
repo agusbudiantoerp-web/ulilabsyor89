@@ -671,7 +671,7 @@ def render_equity_research():
                     if dcf.get("cash_flow_method") == "FCFF":
                         st.metric("Enterprise Value", f"{dcf['enterprise_value']:,.2f} {dcf['currency']}")
                     else:
-                        st.metric("PV of Equity Cash Flows", f"{dcf['equity_value']:,.2f} {dcf['currency']}")
+                        st.metric("PV of Equity Cash Flows / Proxy", f"{dcf['equity_value']:,.2f} {dcf['currency']}")
                     st.caption(f"Cash-flow method: {dcf.get('cash_flow_method')} · Source: {dcf.get('cash_flow_source') or 'Not specified'} · Discount rate: {dcf.get('discount_rate', 0):.2%}")
                     st.metric(
                         "Equity Value",
