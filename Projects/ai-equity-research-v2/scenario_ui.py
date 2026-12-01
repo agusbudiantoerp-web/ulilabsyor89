@@ -46,11 +46,21 @@ def render_scenario_analysis(data: dict, fx_rate: float, years: int = 5):
     financial_currency = data.get("financial_currency") or data.get("currency")
     quote_currency = data.get("quote_currency") or data.get("currency")
 
-    effective_fx = (
-        float(fx_rate)
-        if financial_currency != quote_currency
-        else 1.0
-    )
+    if financial_currency != quote_currency:
+        try:
+            effective_fx = float(fx_rate)
+        except (TypeError, ValueError):
+            reason = (
+                f"FX rate wajib diisi untuk konversi {financial_currency} ke {quote_currency}."
+            )
+            st.warning("Scenario Analysis tidak tersedia. " + reason)
+            return {"available": False, "reason": reason, "ticker": data.get("ticker")}
+        if not pd.notna(effective_fx) or effective_fx <= 0:
+            reason = "FX rate harus berupa angka positif."
+            st.warning("Scenario Analysis tidak tersedia. " + reason)
+            return {"available": False, "reason": reason, "ticker": data.get("ticker")}
+    else:
+        effective_fx = 1.0
 
     net_debt = float(total_debt) - float(cash)
 
