@@ -83,11 +83,14 @@ def render_equity_research():
     
         st.subheader("DCF assumptions")
         years = st.slider("Forecast years", 3, 10, 5)
-        growth_pct = st.number_input("Annual FCF growth (%)", -50.0, 100.0, 5.0, 1.0)
+        growth_pct = st.number_input("Annual cash-flow growth (%)", -50.0, 100.0, 5.0, 1.0)
+        cash_flow_method = st.selectbox("DCF cash-flow method", ["auto", "FCFF", "FCFE"], index=0, format_func=lambda value: {"auto": "AUTO · pilih berdasarkan data", "FCFF": "FCFF · WACC dan EV bridge", "FCFE": "FCFE · Cost of Equity tanpa net debt kedua kali"}[value])
         wacc_pct = st.number_input("WACC (%)", 1.0, 100.0, 12.0, 0.5)
+        cost_of_equity_pct = st.number_input("Cost of Equity (%)", 1.0, 100.0, 12.0, 0.5, help="Digunakan untuk FCFE; jangan samakan otomatis dengan WACC tanpa justifikasi.")
         terminal_pct = st.number_input("Terminal growth (%)", -10.0, 20.0, 2.5, 0.5)
     
         st.subheader("Multi-Stage DCF assumptions")
+        ebitda_basis = st.selectbox("EBITDA basis for Multi-Stage DCF", ["normalized", "reported"], index=0, format_func=lambda value: "Normalized EBITDA" if value == "normalized" else "Reported EBITDA", help="Selisih material tetap memerlukan review manual.")
         high_growth_pct = st.number_input(
             "High growth (%)", -50.0, 100.0, 15.0, 1.0
         )
@@ -347,7 +350,9 @@ def render_equity_research():
                     wacc=wacc_pct / 100,
                     terminal_growth=terminal_pct / 100,
                     fx_rate=fx_rate,
-                    fx_source_date=fx_source_date
+                    fx_source_date=fx_source_date,
+                    cash_flow_method=cash_flow_method,
+                    cost_of_equity=cost_of_equity_pct / 100,
                 )
     
                 multistage_assumptions = {
@@ -358,7 +363,8 @@ def render_equity_research():
                     "transition_growth_years": int(transition_growth_years),
                     "wacc": wacc_pct / 100,
                     "terminal_growth": terminal_pct / 100,
-                    "terminal_capex_pct_revenue": terminal_capex_pct / 100
+                    "terminal_capex_pct_revenue": terminal_capex_pct / 100,
+                    "ebitda_basis": ebitda_basis
                 }
     
                 if use_manual_tax_rate:
@@ -661,10 +667,11 @@ def render_equity_research():
             if dcf and dcf.get("available"):
                 st.subheader("DCF valuation")
     
-                st.metric(
-                    "Enterprise Value",
-                    f"{dcf['enterprise_value']:,.2f} {dcf['currency']}"
-                )
+                if dcf.get("cash_flow_method") == "FCFF":
+                    st.metric("Enterprise Value", f"{dcf['enterprise_value']:,.2f} {dcf['currency']}")
+                else:
+                    st.metric("PV of Equity Cash Flows", f"{dcf['equity_value']:,.2f} {dcf['currency']}")
+                st.caption(f"Cash-flow method: {dcf.get('cash_flow_method')} · Source: {dcf.get('cash_flow_source') or 'Not specified'} · Discount rate: {dcf.get('discount_rate', 0):.2%}")
                 st.metric(
                     "Equity Value",
                     f"{dcf['equity_value']:,.2f} {dcf['currency']}"
@@ -705,7 +712,9 @@ def render_equity_research():
                     wacc_rates=[x / 100 for x in sensitivity_wacc],
                     years=years,
                     terminal_growth=terminal_pct / 100,
-                    fx_rate=fx_rate
+                    fx_rate=fx_rate,
+                    cash_flow_method=dcf.get("cash_flow_method", cash_flow_method),
+                    cost_of_equity=cost_of_equity_pct / 100,
                 )
     
                 if sensitivity.get("available"):
@@ -717,12 +726,9 @@ def render_equity_research():
                         hide_index=True
                     )
     
-                    with st.expander("Show enterprise value sensitivity"):
-                        st.dataframe(
-                            sensitivity["enterprise_value_matrix"],
-                            use_container_width=True,
-                            hide_index=True
-                        )
+                    if dcf.get("cash_flow_method") == "FCFF":
+                        with st.expander("Show enterprise value sensitivity"):
+                            st.dataframe(sensitivity["enterprise_value_matrix"], use_container_width=True, hide_index=True)
                 else:
                     st.info(sensitivity.get("reason", "Sensitivity not available."))
     
