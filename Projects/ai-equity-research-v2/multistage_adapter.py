@@ -308,7 +308,9 @@ def calculate_multistage_dcf(
 
     if isinstance(result, dict):
         result["review_status"] = (
-            "REVIEW REQUIRED"
+            "NOT AVAILABLE"
+            if not result.get("available")
+            else "REVIEW REQUIRED"
             if ebitda_review_required or critical_data_warnings or warnings
             else "READY FOR ANALYST REVIEW"
         )
