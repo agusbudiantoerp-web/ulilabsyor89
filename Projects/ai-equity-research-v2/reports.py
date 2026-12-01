@@ -41,6 +41,7 @@ def make_excel_report(
     multistage_dcf: dict | None = None,
     scenario_result: dict | None = None,
     bank_valuation: dict | None = None,
+    research_thesis: dict | None = None,
 ) -> bytes:
     out = BytesIO()
 
@@ -314,6 +315,13 @@ def make_excel_report(
             pd.DataFrame(
                 [{"Field": key, "Value": value} for key, value in source.items()]
             ).to_excel(writer, sheet_name="Sources & Dates", index=False)
+
+        if research_thesis:
+            thesis_rows = [
+                {"Field": key, "Value": value if not isinstance(value, (list, dict)) else str(value)}
+                for key, value in research_thesis.items()
+            ]
+            pd.DataFrame(thesis_rows).to_excel(writer, sheet_name="Investment Thesis", index=False)
 
         for ws in writer.book.worksheets:
             for row in ws.iter_rows():
@@ -711,6 +719,22 @@ def make_pdf_report(
             styles["BodyText"]
         )
     ]
+
+    if research_thesis:
+        story += [
+            Paragraph("Investment Thesis", styles["Heading2"]),
+            Spacer(1, 4),
+        ]
+        for key, value in research_thesis.items():
+            if isinstance(value, (list, tuple)):
+                rendered = "; ".join(str(item) for item in value)
+            else:
+                rendered = str(value or "Not supplied")
+            story.append(Paragraph(
+                escape(str(key).replace("_", " ").title()) + ": " + escape(rendered),
+                styles["BodyText"],
+            ))
+        story.append(Spacer(1, 8))
 
     doc.build(story)
     return out.getvalue()
