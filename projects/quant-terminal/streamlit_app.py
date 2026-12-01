@@ -29,7 +29,7 @@ DATA_DIR = Path(os.environ.get("QT_DATA_DIR", APP_DIR / "data"))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("QT_DATA_DIR", str(DATA_DIR))
 os.environ.setdefault("ZAPI_USAGE_FILE", str(DATA_DIR / "zapi_usage.json"))
-os.environ.setdefault("ZAPI_BUDGET", "500")
+os.environ.setdefault("ZAPI_BUDGET", "250")
 
 # Import after environment setup so the client uses the configured quota file.
 import zapi
