@@ -1,13 +1,49 @@
 # Integrated Investment Intelligence Terminal
 
-A new integration layer that launches four existing investment workspaces without rewriting their original source applications.
+A dedicated Streamlit integration layer for four investment workspaces. The original source applications remain in their existing folders and are not rewritten by this launcher.
 
 ## Integrated workspaces
 
-1. IDX Terminal / Acquilla Capital — source modules supplied for this integration.
-2. PE/VC Investment Engine — existing `pevc-terminal/` application and `pevc_engine/` package.
-3. TSFA Dual Market — existing `time-series/TSFA_MASTER_APP.py`, V1.1–V1.5 source files and engines.
-4. AI Equity Research V2 — existing `Projects/ai-equity-research-v2/` application.
+1. **IDX Terminal / Acquilla Capital** — 19 market, screening, fundamental, portfolio and watchlist pages.
+2. **PE/VC Investment Engine** — DCF, comparables, LBO, VC cap table/waterfall, Monte Carlo, diligence and investment memo.
+3. **TSFA Dual Market** — unified selector for TSFA V1.1 through V1.5.
+4. **AI Equity Research V2** — role-controlled equity research, signals, portfolio/risk, technical intelligence, cash-flow ledger, valuation (including bank RIM), cross-market simulation, corporate actions, thesis, backtesting, performance and audit.
+
+## Streamlit Community Cloud deployment
+
+Create or configure a **dedicated new Streamlit app** with:
+
+- Repository: `agusbudiantoerp-web/ulilabsyor89`
+- Branch: `feature/integrated-investment-terminal`
+- Main file path: `integrated-investment-terminal/app.py`
+- Python runtime: `3.11` (pinned in `runtime.txt`)
+
+Do not repoint an existing production or research app. This integration is isolated on its own branch and folder.
+
+The app's dependencies are declared in `requirements.txt`. Streamlit theme and server defaults are in `.streamlit/config.toml`.
+
+## Required private configuration
+
+After the first deployment, configure the new app's **Settings → Secrets** in Streamlit Cloud. Secrets are deliberately not stored in GitHub.
+
+AI Equity Research V2 uses Streamlit OIDC and fails closed when authentication is not configured. Configure the Google OIDC provider and the approved `[auth_roles]` mapping using the instructions in [OIDC_SETUP.md](../Projects/ai-equity-research-v2/OIDC_SETUP.md).
+
+The callback URI for this app is:
+
+`https://integrated-investment-intelligence.streamlit.app/oauth2callback`
+
+Add this exact URI to the Google OAuth client's **Authorized redirect URIs**. Retain callback URIs used by other apps. Never put the client secret, cookie secret, database URL or Telegram token in GitHub.
+
+The new app needs its own Streamlit Secrets configuration; existing app Secrets are not automatically copied.
+
+## Operational notes
+
+- IDX and TSFA market feeds depend on external data providers and network availability.
+- PE/VC's bundled workbook is illustrative. Upload verified company financials before interpreting results.
+- AI Equity Research V2 requires valid OIDC role mapping and any required database settings.
+- Local Ollama and Telegram automation require the user's own always-on computer; they do not run automatically on Streamlit Cloud.
+- Validate data provenance, timestamps, model assumptions and output status before investment decisions.
+- This is an integration launcher. It does not imply that all engines share a single database or unified investment data model yet.
 
 ## Run locally
 
@@ -17,19 +53,3 @@ From this directory:
 pip install -r requirements.txt
 streamlit run app.py
 ```
-
-## Streamlit Community Cloud
-
-Create a **new** Streamlit app from this repository with:
-- Branch: `feature/integrated-investment-terminal`
-- Main file path: `integrated-investment-terminal/app.py`
-
-Do not repoint any existing Streamlit app. Existing deployments and source folders are intentionally kept separate.
-
-## Important setup notes
-
-- Copy only the required Streamlit Secrets into the new app's own Settings. Never commit secrets.
-- AI Equity Research V2 may require its existing OIDC and database settings to be configured for this new deployment.
-- PE/VC accepts a user-provided financial workbook. Validate its inputs and source documents.
-- TSFA and IDX market feeds depend on their configured external data sources and available package versions.
-- No investment output is a recommendation; independently validate data, assumptions, and model limitations.
