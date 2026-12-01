@@ -108,7 +108,11 @@ def make_excel_report(
                 {"Metric": "Display currency", "Value": dcf["display_currency"]},
                 {"Metric": "FX conversion applied", "Value": dcf["fx_conversion_applied"]},
                 {"Metric": "FX rate", "Value": dcf["fx_rate"]},
-                {"Metric": "FX reference date", "Value": dcf["fx_source_date"]}
+                {"Metric": "FX reference date", "Value": dcf["fx_source_date"]},
+                {"Metric": "Cash-flow method", "Value": dcf.get("cash_flow_method")},
+                {"Metric": "Cash-flow source", "Value": dcf.get("cash_flow_source")},
+                {"Metric": "Discount rate", "Value": dcf.get("discount_rate")},
+                {"Metric": "PV of equity cash flows", "Value": dcf.get("present_value_of_equity_cash_flows")}
             ]
 
             dcf_rows += [
@@ -445,18 +449,19 @@ def make_pdf_report(
     if dcf and dcf.get("available"):
         dcf_rows = [
             ["DCF metric", "Value"],
-            ["Enterprise value", f"{dcf['enterprise_value']:,.2f} {dcf['currency']}"],
+            ["Cash-flow method", str(dcf.get("cash_flow_method", "N/A"))],
+            ["Cash-flow source", str(dcf.get("cash_flow_source") or "Not specified")],
+            ["Discount rate", f"{dcf.get('discount_rate', 0):.2%}"],
+            ["Enterprise value", f"{dcf['enterprise_value']:,.2f} {dcf['currency']}" if dcf.get("enterprise_value") is not None else "N/A — equity cash-flow model"],
+            ["PV of equity cash flows", f"{dcf['present_value_of_equity_cash_flows']:,.2f} {dcf['currency']}" if dcf.get("present_value_of_equity_cash_flows") is not None else "N/A"],
             ["PV forecast", f"{dcf['pv_forecast']:,.2f} {dcf['currency']}"],
             ["PV terminal value", f"{dcf['pv_terminal_value']:,.2f} {dcf['currency']}"],
-            ["Total debt", f"{dcf['total_debt']:,.2f} {dcf['currency']}"],
-            ["Cash and equivalents", f"{dcf['cash']:,.2f} {dcf['currency']}"],
-            ["Net debt", f"{dcf['net_debt']:,.2f} {dcf['currency']}"],
+            ["Total debt", f"{dcf['total_debt']:,.2f} {dcf['currency']}" if dcf.get("total_debt") is not None else "N/A"],
+            ["Cash and equivalents", f"{dcf['cash']:,.2f} {dcf['currency']}" if dcf.get("cash") is not None else "N/A"],
+            ["Net debt", f"{dcf['net_debt']:,.2f} {dcf['currency']}" if dcf.get("net_debt") is not None else "N/A — not applied in FCFE"],
             ["Equity value", f"{dcf['equity_value']:,.2f} {dcf['currency']}"],
             ["Shares outstanding", f"{dcf['shares_outstanding']:,.0f}"],
-            [
-                "Intrinsic value per share",
-                f"{dcf['intrinsic_value_per_share']:,.2f} {dcf['display_currency']}"
-            ]
+            ["Intrinsic value per share", f"{dcf['intrinsic_value_per_share']:,.2f} {dcf['display_currency']}"]
         ]
 
         dcf_table = Table(dcf_rows, colWidths=[210, 250], repeatRows=1)
