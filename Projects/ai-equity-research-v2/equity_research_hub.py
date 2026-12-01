@@ -209,13 +209,13 @@ def render_equity_research_hub(
             })
             if capex_series is not None:
                 trend["FCFE proxy"] = cfo_series - capex_series.abs()
-                trend["FCFE proxy / Net income"] = trend["FCFE proxy"] / trend["Net income"].replace(0, pd.NA)
+                trend["FCFE proxy / Net income"] = trend["FCFE proxy"] / trend["Net income"].replace(0, float("nan"))
             trend["CFO / Net income"] = trend["Operating cash flow"] / trend["Net income"].replace(0, pd.NA)
             if assets_series is not None:
                 trend["Average assets"] = (assets_series + assets_series.shift(1)) / 2
                 trend["Accruals / Average assets"] = (
                     trend["Net income"] - trend["Operating cash flow"]
-                ) / trend["Average assets"].replace(0, pd.NA)
+                ) / trend["Average assets"].replace(0, float("nan"))
             trend.index.name = "Reporting period"
             trend = trend.sort_index()
             st.markdown("#### Historical cash conversion and accrual trend")
