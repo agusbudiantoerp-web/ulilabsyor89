@@ -585,15 +585,39 @@ def render_equity_research_hub(
         st.subheader("Research report export")
         st.caption("Ekspor menggunakan snapshot data, hasil valuasi, scenario, dan bank model yang tersedia saat ini.")
         saved_thesis = st.session_state.get(f"saved_thesis_{ticker}")
+        research_context = {}
+        if isinstance(peer_frame, pd.DataFrame) and not peer_frame.empty:
+            research_context["Comparable Valuation"] = peer_frame
+        if isinstance(history, pd.DataFrame) and not history.empty:
+            technical_frame = history.copy()
+            if "Date" in technical_frame.columns:
+                technical_frame = technical_frame.set_index(pd.to_datetime(technical_frame["Date"], errors="coerce"))
+                technical_frame = technical_frame.drop(columns=["Date"], errors="ignore")
+            technical_latest = add_indicators(technical_frame).iloc[-1]
+            research_context["Technical Indicators"] = {
+                key: technical_latest.get(key)
+                for key in ("RSI14", "SMA20", "SMA50", "SMA200", "EMA9", "EMA21", "EMA55", "MACD", "MACD_SIGNAL", "ATR14")
+                if key in technical_latest.index
+            }
+            close_series = pd.to_numeric(history["Close"], errors="coerce").dropna()
+            if len(close_series) > 1:
+                return_series = close_series.pct_change().dropna()
+                drawdown_series = close_series / close_series.cummax() - 1
+                research_context["Risk Assessment"] = {
+                    "Annualized volatility (%)": data.get("annualized_volatility_pct"),
+                    "Maximum drawdown (%)": float(drawdown_series.min() * 100),
+                    "Historical VaR 95 (%)": float(return_series.quantile(0.05) * 100),
+                    "Expected shortfall 95 (%)": float(return_series[return_series <= return_series.quantile(0.05)].mean() * 100),
+                }
         excel_bytes = make_excel_report(
             data, dcf, multistage_dcf=multistage_dcf,
             scenario_result=scenario_result, bank_valuation=bank_valuation,
-            research_thesis=saved_thesis,
+            research_thesis=saved_thesis, research_context=research_context,
         )
         pdf_bytes = make_pdf_report(
             data, dcf, multistage_dcf=multistage_dcf,
             scenario_result=scenario_result, bank_valuation=bank_valuation,
-            research_thesis=saved_thesis,
+            research_thesis=saved_thesis, research_context=research_context,
         )
         col1, col2 = st.columns(2)
         col1.download_button(
