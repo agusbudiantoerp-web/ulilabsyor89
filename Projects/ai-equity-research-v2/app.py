@@ -85,7 +85,8 @@ except Exception:
 PAGES = {
     "1. Equity Research": (render_equity_research, "run_analysis"),
     "2. Daily Stock Signal": (render_daily_signal, "run_analysis"),
-    "3. Portfolio & Risk Management": (render_portfolio_risk, "manage_portfolio"),\n    "3a. Advanced Technical Intelligence": (render_technical_intelligence, "run_analysis"),
+    "3. Portfolio & Risk Management": (render_portfolio_risk, "manage_portfolio"),
+    "3a. Advanced Technical Intelligence": (render_technical_intelligence, "run_analysis"),
     "3b. Cash Flow & Return Ledger": (render_portfolio_cashflow, "manage_portfolio"),
     "3c. Valuation Intelligence": (render_valuation_intelligence, "run_analysis"),
     "3d. Cross-Market & Monte Carlo": (render_cross_market_simulation, "manage_portfolio"),
