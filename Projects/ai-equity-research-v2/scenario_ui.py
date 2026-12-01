@@ -84,38 +84,58 @@ def render_scenario_analysis(data: dict, fx_rate: float, years: int = 5):
 
     st.dataframe(input_table, use_container_width=True, hide_index=True)
 
-    scenarios = {
+    scenario_defaults = {
         "Bear": {
-            "revenue_growth": 0.02,
-            "ebitda_margin": 0.08,
-            "da_pct_revenue": 0.0305,
-            "capex_pct_revenue": 0.10,
-            "nwc_pct_revenue": 0.00,
-            "tax_rate": 0.22,
-            "wacc": 0.15,
-            "terminal_growth": 0.02,
+            "revenue_growth": 0.02, "ebitda_margin": 0.08,
+            "da_pct_revenue": 0.0305, "capex_pct_revenue": 0.10,
+            "nwc_pct_revenue": 0.00, "tax_rate": 0.22,
+            "wacc": 0.15, "terminal_growth": 0.02,
         },
         "Base": {
-            "revenue_growth": 0.06,
-            "ebitda_margin": 0.12,
-            "da_pct_revenue": 0.0305,
-            "capex_pct_revenue": 0.094,
-            "nwc_pct_revenue": 0.00,
-            "tax_rate": 0.22,
-            "wacc": 0.12,
-            "terminal_growth": 0.025,
+            "revenue_growth": 0.06, "ebitda_margin": 0.12,
+            "da_pct_revenue": 0.0305, "capex_pct_revenue": 0.094,
+            "nwc_pct_revenue": 0.00, "tax_rate": 0.22,
+            "wacc": 0.12, "terminal_growth": 0.025,
         },
         "Bull": {
-            "revenue_growth": 0.10,
-            "ebitda_margin": 0.15,
-            "da_pct_revenue": 0.0305,
-            "capex_pct_revenue": 0.07,
-            "nwc_pct_revenue": 0.00,
-            "tax_rate": 0.22,
-            "wacc": 0.10,
-            "terminal_growth": 0.03,
+            "revenue_growth": 0.10, "ebitda_margin": 0.15,
+            "da_pct_revenue": 0.0305, "capex_pct_revenue": 0.07,
+            "nwc_pct_revenue": 0.00, "tax_rate": 0.22,
+            "wacc": 0.10, "terminal_growth": 0.03,
         },
     }
+    display_names = {
+        "revenue_growth": "Revenue growth (%)",
+        "ebitda_margin": "EBITDA margin (%)",
+        "da_pct_revenue": "D&A / Revenue (%)",
+        "capex_pct_revenue": "CAPEX / Revenue (%)",
+        "nwc_pct_revenue": "NWC / Revenue (%)",
+        "tax_rate": "Tax rate (%)",
+        "wacc": "WACC (%)",
+        "terminal_growth": "Terminal growth (%)",
+    }
+    editable = pd.DataFrame.from_dict(scenario_defaults, orient="index")
+    editable.index.name = "Scenario"
+    editable = editable.rename(columns=display_names) * 100
+    st.markdown("#### Editable Bear / Base / Bull assumptions")
+    st.caption("Semua nilai pada tabel dalam persen. Perubahan dihitung ulang pada seluruh forecast dan sensitivity.")
+    with st.expander("Edit operating and discount-rate assumptions", expanded=True):
+        edited = st.data_editor(
+            editable,
+            key=f"scenario_assumptions_{data.get('ticker', 'unknown')}",
+            use_container_width=True,
+            num_rows="fixed",
+        )
+    scenarios = {}
+    for scenario_name, row in edited.iterrows():
+        values = {}
+        for field, label in display_names.items():
+            value = pd.to_numeric(row.get(label), errors="coerce")
+            if pd.isna(value):
+                st.error(f"Asumsi {scenario_name} · {label} harus berupa angka.")
+                return {"available": False, "reason": f"Invalid scenario input: {scenario_name} / {label}"}
+            values[field] = float(value) / 100
+        scenarios[str(scenario_name)] = values
 
     results = run_scenarios(financials, scenarios, years=years)
     rows = []
