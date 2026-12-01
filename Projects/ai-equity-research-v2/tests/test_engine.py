@@ -1,11 +1,40 @@
 import unittest
 from io import BytesIO
 import pandas as pd
-from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution, _safe_info, _safe_fast_info
+from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution, _safe_info, _safe_fast_info, _resolve_net_borrowing
 from reports import make_excel_report, make_pdf_report
 from security import parse_allowed_chat_ids, is_authorized_chat
 
 class EngineTests(unittest.TestCase):
+    def test_net_borrowing_uses_issuance_less_repayments(self):
+        frame = pd.DataFrame(
+            [[100.0], [-30.0], [20.0]],
+            index=["Long Term Debt Issuance", "Long Term Debt Payments", "Short Term Debt Issuance"],
+            columns=[pd.Timestamp("2025-12-31")],
+        )
+        value, source = _resolve_net_borrowing(frame)
+        self.assertEqual(value, 90.0)
+        self.assertIn("debt issuance less debt repayments", source)
+
+    def test_net_borrowing_prefers_direct_net_debt_row(self):
+        frame = pd.DataFrame(
+            [[45.0], [100.0], [-30.0]],
+            index=["Net Debt Issuance", "Long Term Debt Issuance", "Long Term Debt Payments"],
+            columns=[pd.Timestamp("2025-12-31")],
+        )
+        value, source = _resolve_net_borrowing(frame)
+        self.assertEqual(value, 45.0)
+        self.assertIn("net debt issuance", source.lower())
+
+    def test_net_borrowing_is_not_inferred_from_incomplete_rows(self):
+        frame = pd.DataFrame(
+            [[100.0]],
+            index=["Long Term Debt Issuance"],
+            columns=[pd.Timestamp("2025-12-31")],
+        )
+        value, source = _resolve_net_borrowing(frame)
+        self.assertIsNone(value)
+        self.assertEqual(source, "unavailable; debt issuance and repayment rows are incomplete")
     def test_safe_info_returns_metadata(self):
         class FakeTicker:
             def get_info(self):
