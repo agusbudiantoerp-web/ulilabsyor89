@@ -482,7 +482,9 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         else None
     )
     shares_validation_status = (
-        "REVIEW REQUIRED · implied share-count variance exceeds 5%"
+        "ESTIMATED FROM MARKET CAP · NOT INDEPENDENTLY VERIFIED"
+        if shares_source.startswith("Implied estimate")
+        else "REVIEW REQUIRED · implied share-count variance exceeds 5%"
         if shares_consistency_variance_pct is not None and shares_consistency_variance_pct > 5
         else "CONSISTENT WITH MARKET CAP"
         if shares_consistency_variance_pct is not None
