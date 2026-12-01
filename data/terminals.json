@@ -1,5 +1,10 @@
 [
   {
+    "nama": "Integrated Investment Intelligence Terminal",
+    "deskripsi": "Multi-engine investment workspace yang menghubungkan IDX Terminal, PE/VC Investment Engine, TSFA Dual Market, dan AI Equity Research V2 dalam satu portal. Aplikasi utama berjalan melalui Streamlit; autentikasi dan akses modul mengikuti konfigurasi masing-masing engine.",
+    "url": "https://integrated-investment-intelligence.streamlit.app/"
+  },
+  {
     "nama": "Quant Terminal",
     "deskripsi": "Terminal riset kuantitatif: backtest, walk-forward, portofolio, Monte Carlo, dan stress test saham IDX. Python berjalan penuh di browser Anda (tanpa server). Data harian dari file CSV (bukan kuotasi pasar real-time).",
     "url": "https://agusbudiantoerp-web.github.io/AgusBudianto/projects/quant-terminal/index.html"
