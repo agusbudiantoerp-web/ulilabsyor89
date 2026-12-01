@@ -76,6 +76,14 @@ def make_excel_report(
         snapshot.to_excel(writer, sheet_name="Summary", index=False)
         ratios.to_excel(writer, sheet_name="Fundamentals", index=False)
         data["history"].to_excel(writer, sheet_name="Price History", index=False)
+        for statement_key, sheet_name in (
+            ("income_statement", "Income Statement"),
+            ("balance_sheet", "Balance Sheet"),
+            ("cash_flow", "Cash Flow Statement"),
+        ):
+            statement_frame = (data.get("statements") or {}).get(statement_key)
+            if isinstance(statement_frame, pd.DataFrame) and not statement_frame.empty:
+                statement_frame.to_excel(writer, sheet_name=sheet_name, index=True)
 
         warnings = data.get("data_quality_warnings", [])
         pd.DataFrame({
