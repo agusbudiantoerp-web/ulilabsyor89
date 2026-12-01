@@ -442,6 +442,58 @@ def render_equity_research_hub(
     with tabs[12]:
         st.subheader("Investment thesis workspace")
         st.caption("Catatan analis bersifat manual. Sistem tidak mengarang katalis atau peristiwa korporasi.")
+        owner_for_picker = str(st.session_state.get("_auth_subject_id") or "").strip()
+        thesis_id_key = f"equity_hub_thesis_id_{ticker}"
+        try:
+            from thesis_store import list_theses, get_thesis
+            from security_controls import require_permission
+            require_permission(st.session_state.get("_auth_role"), "manage_thesis")
+            available_theses = [
+                item for item in list_theses(owner_for_picker)
+                if str(item.get("ticker", "")).upper() == ticker.upper()
+            ] if owner_for_picker else []
+            if available_theses:
+                thesis_options = {
+                    f"{item.get('title')} · v{item.get('current_version')} · {item.get('status')}": item.get("id")
+                    for item in available_theses
+                }
+                current_id = st.session_state.get(thesis_id_key)
+                labels = list(thesis_options)
+                default_index = next(
+                    (i for i, label in enumerate(labels) if thesis_options[label] == current_id),
+                    0,
+                )
+                selected_thesis_label = st.selectbox(
+                    "Load an existing saved thesis",
+                    labels,
+                    index=default_index,
+                    key=f"existing_thesis_picker_{ticker}",
+                )
+                if st.button("Load selected thesis version", key=f"load_thesis_{ticker}"):
+                    selected_id = thesis_options[selected_thesis_label]
+                    loaded = get_thesis(owner_for_picker, selected_id)
+                    payload = loaded.get("content") or {}
+                    st.session_state[thesis_id_key] = selected_id
+                    st.session_state[f"thesis_title_{ticker}"] = loaded.get("title") or f"{ticker} Investment Thesis"
+                    st.session_state[f"thesis_body_{ticker}"] = payload.get("base_case", "")
+                    st.session_state[f"thesis_bull_{ticker}"] = payload.get("bull_case", "")
+                    st.session_state[f"thesis_bear_{ticker}"] = payload.get("bear_case", "")
+                    st.session_state[f"thesis_catalysts_{ticker}"] = "\n".join(payload.get("catalysts") or [])
+                    st.session_state[f"thesis_risks_{ticker}"] = "\n".join(payload.get("risks") or [])
+                    st.session_state[f"thesis_invalidation_{ticker}"] = payload.get("invalidation", "")
+                    st.session_state[f"thesis_horizon_{ticker}"] = payload.get("investment_horizon", "12 months")
+                    st.session_state[f"thesis_stance_{ticker}"] = payload.get("analyst_stance", "Not rated")
+                    st.session_state[f"thesis_status_{ticker}"] = loaded.get("status", "DRAFT")
+                    st.session_state[f"thesis_review_date_{ticker}"] = loaded.get("review_date", "")
+                    st.session_state[f"saved_thesis_{ticker}"] = {
+                        "id": selected_id, "title": loaded.get("title"), **payload,
+                        "status": loaded.get("status"), "review_date": loaded.get("review_date"),
+                    }
+                    st.rerun()
+            else:
+                st.caption("No saved thesis exists for this ticker yet.")
+        except Exception as thesis_load_error:
+            st.caption(f"Saved thesis list is unavailable for this role or storage configuration ({type(thesis_load_error).__name__}).")
         thesis_title = st.text_input("Thesis title", value=f"{ticker} Investment Thesis", key=f"thesis_title_{ticker}")
         thesis = st.text_area("Investment thesis / base case", key=f"thesis_body_{ticker}", height=120)
         bull_case = st.text_area("Bull case", key=f"thesis_bull_{ticker}")
