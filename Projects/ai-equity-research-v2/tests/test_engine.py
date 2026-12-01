@@ -112,9 +112,17 @@ class EngineTests(unittest.TestCase):
         dcf = calculate_dcf(data, cost_of_equity=0.11, terminal_growth=0.02)
         self.assertTrue(dcf["available"])
         self.assertEqual(dcf["cash_flow_method"], "FCFE_PROXY")
-        self.assertTrue(make_pdf_report(data, dcf).startswith(b"%PDF"))
-        workbook = pd.ExcelFile(BytesIO(make_excel_report(data, dcf)))
+        research_context = {
+            "Technical Indicators": {"RSI14": 54.0},
+            "Comparable Valuation": pd.DataFrame([{"Ticker": "ANTM.JK", "P/E": 12.0}]),
+        }
+        thesis = {"title": "ANTM Investment Thesis", "base_case": "Test only"}
+        self.assertTrue(make_pdf_report(data, dcf, research_thesis=thesis, research_context=research_context).startswith(b"%PDF"))
+        workbook = pd.ExcelFile(BytesIO(make_excel_report(data, dcf, research_thesis=thesis, research_context=research_context)))
         self.assertIn("DCF Valuation", workbook.sheet_names)
+        self.assertIn("Technical Indicators", workbook.sheet_names)
+        self.assertIn("Comparable Valuation", workbook.sheet_names)
+        self.assertIn("Investment Thesis", workbook.sheet_names)
 
     def test_dcf_rejects_negative_fcf(self):
         result=calculate_dcf({"ratios":{"Free cash flow":-100}})
