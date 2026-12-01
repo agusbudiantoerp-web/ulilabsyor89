@@ -170,7 +170,8 @@ def render_equity_research_hub(
         st.subheader("Earnings quality and cash conversion")
         net_income = _ratio(ratios, "Net income attributable to parent", "Net income")
         cfo = _ratio(ratios, "Operating cash flow")
-        fcfe = _ratio(ratios, "FCFE proxy", "FCFE")
+        fcfe = _ratio(ratios, "FCFE")
+        fcfe_proxy = _ratio(ratios, "FCFE proxy")
         debt = _ratio(ratios, "Total debt")
         cash = _ratio(ratios, "Cash and equivalents")
         ebitda = _ratio(ratios, "Normalized EBITDA", "EBITDA")
@@ -178,7 +179,8 @@ def render_equity_research_hub(
         average_assets = _ratio(ratios, "Average total assets")
         quality = [
             {"Metric": "Operating cash flow / Net income", "Value": cfo / net_income if cfo is not None and net_income not in (None, 0) else None, "Interpretation": "Cash conversion; compare across multiple periods."},
-            {"Metric": "FCFE proxy / Net income", "Value": fcfe / net_income if fcfe is not None and net_income not in (None, 0) else None, "Interpretation": "OCF less CAPEX proxy; excludes net borrowing and is not complete FCFE."},
+            {"Metric": "FCFE / Net income", "Value": fcfe / net_income if fcfe is not None and net_income not in (None, 0) else None, "Interpretation": "Cash flow to equity after disclosed net borrowing; only calculated when debt issuance and repayments are available."},
+            {"Metric": "FCFE proxy / Net income", "Value": fcfe_proxy / net_income if fcfe_proxy is not None and net_income not in (None, 0) else None, "Interpretation": "OCF less CAPEX proxy; excludes net borrowing and is not complete FCFE."},
             {"Metric": "Net debt / EBITDA", "Value": (debt - cash) / ebitda if debt is not None and cash is not None and ebitda not in (None, 0) else None, "Interpretation": "Leverage indicator; not meaningful for all sectors."},
             {"Metric": "Calculated ROE (%)", "Value": _ratio(ratios, "Calculated ROE (%)"), "Interpretation": "Reported net income divided by average equity."},
             {"Metric": "Accruals / Average assets", "Value": (net_income - cfo) / average_assets if net_income is not None and cfo is not None and average_assets not in (None, 0) else None, "Interpretation": "Higher positive accrual intensity can indicate weaker cash earnings; interpret with sector and accounting context."},
