@@ -295,7 +295,7 @@ def render_equity_research_hub(
         if dcf and dcf.get("available"):
             c1, c2, c3 = st.columns(3)
             c1.metric("Cash-flow method", str(dcf.get("cash_flow_method")))
-            c2.metric("Equity value", _fmt(dcf.get("equity_value")))
+            c2.metric("Equity value / proxy", _fmt(dcf.get("equity_value")))
             c3.metric("Intrinsic value / share", f"{_fmt(dcf.get('intrinsic_value_per_share'))} {dcf.get('display_currency')}")
             if dcf.get("cash_flow_method") == "FCFF":
                 st.metric("Enterprise value", _fmt(dcf.get("enterprise_value")))
