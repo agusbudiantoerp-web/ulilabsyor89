@@ -215,9 +215,13 @@ def render_equity_research_hub(
                     cash_value = _ratio(peer_ratios, "Cash and equivalents")
                     ebitda_value = _ratio(peer_ratios, "Normalized EBITDA", "EBITDA")
                     revenue_value = _ratio(peer_ratios, "Revenue")
+                    same_currency = (
+                        str(peer_data.get("quote_currency") or peer_data.get("currency") or "").upper()
+                        == str(peer_data.get("financial_currency") or peer_data.get("currency") or "").upper()
+                    )
                     enterprise_value = (
                         market_cap + debt_value - cash_value
-                        if market_cap is not None and debt_value is not None and cash_value is not None
+                        if same_currency and market_cap is not None and debt_value is not None and cash_value is not None
                         else None
                     )
                     peer_rows.append({
@@ -241,9 +245,13 @@ def render_equity_research_hub(
             cash_value = _ratio(peer_ratios, "Cash and equivalents")
             ebitda_value = _ratio(peer_ratios, "Normalized EBITDA", "EBITDA")
             revenue_value = _ratio(peer_ratios, "Revenue")
+            same_currency = (
+                str(data.get("quote_currency") or data.get("currency") or "").upper()
+                == str(data.get("financial_currency") or data.get("currency") or "").upper()
+            )
             enterprise_value = (
                 market_cap + debt_value - cash_value
-                if market_cap is not None and debt_value is not None and cash_value is not None
+                if same_currency and market_cap is not None and debt_value is not None and cash_value is not None
                 else None
             )
             return {
