@@ -44,7 +44,7 @@ streamlit run projects/quant-terminal/streamlit_app.py
 - Pluang quote snapshot is near-real-time with upstream caching; it is not an exchange websocket.
 - Order book and running trades are polled, not pushed from the exchange.
 - The app's received-at time is local receive time, not the exchange event timestamp.
-- Zapi's plan has monthly request/credit limits. A live refresh consumes provider quota when cache expires. Keep refresh at 60 seconds or slower unless you have confirmed sufficient quota.
+- Zapi charges Zap per endpoint (the public Pluang docs list 2 Zap for these endpoints) and plans have monthly limits. A quote refresh uses one multi-quote endpoint; enabling order flow adds orderbook and running-trades endpoints. Keep the default 5-minute interval and leave order flow off unless your quota supports it. Verify actual usage in the Zapi dashboard.
 - Broker summary is not requested automatically to reduce quota consumption.
 - Streamlit Community Cloud local files are ephemeral; export historical CSVs before relying on them as long-term storage.
 - A missing API key, quota exhaustion, 401/429, or provider outage produces an explicit error and never silently switches to simulation.
