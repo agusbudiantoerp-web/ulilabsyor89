@@ -155,3 +155,8 @@ The snapshot comparison requires the user to provide the broker cash balance, cu
 - Yahoo Finance financials can have reporting-currency, fiscal-period and unit differences.
 - Corporate actions, taxes, spreads, market impact, suspensions, survivorship bias and actual execution are not fully modeled.
 - No module places trades or connects to a broker.
+
+
+## Equity Research workspace
+
+The Equity Research menu now exposes the agreed 14-module integrated workspace. See [EQUITY_RESEARCH_MODULES.md](EQUITY_RESEARCH_MODULES.md) for module scope, FCFF/FCFE classification, share-count validation, data freshness and reporting methodology.
