@@ -1,9 +1,10 @@
 """Order flow: order book + tape (time & sales) + broker summary untuk SATU saham IDX.
 
 Sumber data:
-  1) FILE  : orderflow/live/<SIMBOL>.json  (+ opsional <SIMBOL>_broker.csv) yang ditulis oleh skrip Anda sendiri dari
-             sumber data berlisensi/resmi (lihat orderflow/README.txt). Dibaca ulang tiap permintaan.
-  2) SIMULASI (cadangan, bila file tidak ada): data acak untuk mendemonstrasikan alat. BUKAN data pasar.
+  1) ZAPI  : finance:pluang/orderbook + finance:pluang/running-trades (polling ber-cache; API key diperlukan).
+  2) FILE  : orderflow/live/<SIMBOL>.json (+ opsional <SIMBOL>_broker.csv) dari feed yang Anda miliki
+             (lihat orderflow/README.txt). Dibaca ulang tiap permintaan.
+  3) SIMULASI: data acak hanya saat sumber lokal dipilih dan file feed tidak tersedia. BUKAN data pasar.
 
 PENTING: order book bersifat anonim. Yang dihitung di sini adalah PROKSI berbasis ukuran order dan arah transaksi,
 bukan identitas pelaku ("ritel"/"bandar"). Ukuran besar != pasti institusi; order besar di buku bisa dibatalkan (spoofing)."""

@@ -4,7 +4,7 @@ Jalankan:  python server.py   ->  buka http://localhost:8000
 Data: jika folder data/ berisi CSV (kolom Date,Close) maka dipakai; jika tidak -> data SIMULASI.
 Nama file: AAPL.csv (grup Global, USD) atau BBCA.JK.csv (grup IDX, Rupiah). Lihat fetch_data.py."""
 import csv, glob, json, math, os, random, threading, webbrowser
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from universe import LQ45, AR_BANDS, SECTORS, STRESS_WINDOWS
@@ -914,6 +914,38 @@ def orderflow_api(q):
         return {"error": f"Order flow gagal: {e}"}
 
 
+def zapi_market(q):
+    """Snapshot harga live eksplisit; tidak mengganti CSV historis backtest."""
+    raw = q.get("codes", [",".join(LQ45[:20])])[0]
+    codes = [x.strip().upper() for x in str(raw).replace(";", ",").split(",")]
+    codes = list(dict.fromkeys(x for x in codes if x in GROUPS.get("IDX", []) and x != "IHSG"))[:20]
+    if not codes:
+        return {"error": "Pilih minimal satu kode saham IDX yang valid."}
+    try:
+        snapshot = zapi.market_summary(codes)
+        items = snapshot.get("items", []) if isinstance(snapshot, dict) else []
+        rows = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            def num(v):
+                try:
+                    return float(str(v).replace(",", "")) if v not in (None, "") else None
+                except (TypeError, ValueError):
+                    return None
+            last, prev = num(item.get("lastPrice")), num(item.get("previousClose"))
+            rows.append(dict(code=str(item.get("code", "")).upper(), last=last, bid=num(item.get("bid")),
+                             ask=num(item.get("ask")), open=num(item.get("open")), high=num(item.get("high")),
+                             low=num(item.get("low")), previous_close=prev,
+                             change_pct=((last / prev) - 1) * 100 if last is not None and prev else None,
+                             volume=num(item.get("volume"))))
+        return {"ok": True, "source": "ZAPI · Pluang", "received_at": datetime.now(zapi.WIB).isoformat(),
+                "requested": codes, "rows": rows, "used": zapi.usage().get("count", 0), "budget": zapi.budget(),
+                "message": "" if rows else "API tidak mengembalikan item quote untuk kode yang diminta."}
+    except zapi.ZapiError as e:
+        return {"error": str(e)}
+
+
 def zapi_status():
     u = zapi.usage()
     k = zapi.api_key()
@@ -921,8 +953,12 @@ def zapi_status():
     S["errors"], S["skipped"] = list(S["errors"])[-6:], len(S["skipped"])
     n_b, _ = zapi.plan("backfill", LQ45, DATA_DIR)
     n_d, _ = zapi.plan("daily", LQ45, DATA_DIR)
+    files = glob.glob(os.path.join(DATA_DIR, "*.JK.csv"))
+    latest = [zapi._csv_last_date(fp)[:10] for fp in files if zapi._csv_last_date(fp)]
     return dict(key=bool(k), hint=("…" + k[-4:]) if k and len(k) > 8 else "", base=zapi.base(), used=u.get("count", 0), budget=zapi.budget(),
-                month=u.get("month"), sync=S, src=SRC, cost_backfill=n_b, cost_daily=n_d, dropped=list(DROPPED), n_files=len(glob.glob(os.path.join(DATA_DIR, "*.JK.csv"))))
+                month=u.get("month"), sync=S, src=SRC, cost_backfill=n_b, cost_daily=n_d, dropped=list(DROPPED),
+                n_files=len(files), history_latest=min(latest) if latest else None,
+                history_latest_symbol_date=max(latest) if latest else None)
 
 
 def zapi_sync_start(body):
@@ -974,6 +1010,10 @@ class H(BaseHTTPRequestHandler):
                "/api/pwf": pwf, "/api/montecarlo": montecarlo, "/api/stress": stress, "/api/mwf": mwf, "/api/compare": compare, "/api/orderflow": orderflow_api}
         if u.path == "/api/zapi/status":
             self._send(json.dumps(zapi_status()).encode()); return
+        if u.path == "/api/zapi/market":
+            if not self._token_ok():
+                self.send_error(403, "token tidak valid"); return
+            self._send(json.dumps(zapi_market(parse_qs(u.query))).encode()); return
         if u.path in API:
             qd = parse_qs(u.query)
             if u.path == "/api/orderflow" and qd.get("src", [""])[0] == "zapi" and not self._token_ok():

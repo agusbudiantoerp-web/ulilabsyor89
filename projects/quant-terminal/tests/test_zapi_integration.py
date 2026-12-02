@@ -1,0 +1,88 @@
+"""Regression tests for Quant Terminal's Zapi integration (stdlib unittest)."""
+import os
+import sys
+import tempfile
+import unittest
+from datetime import date
+from unittest.mock import patch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import server
+import zapi
+
+
+class ZapiFreshnessTests(unittest.TestCase):
+    def _csv(self, path, rows=120, last_date="2026-12-02"):
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("Date,Close,Volume\n")
+            for i in range(rows):
+                f.write(f"{last_date},100,1000\n")
+
+    def test_recent_complete_history_is_fresh(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            self._csv(fp)
+            with patch.object(zapi, "wib_today", return_value=date(2026, 12, 2)):
+                self.assertTrue(zapi._fresh(fp))
+
+    def test_old_trading_date_is_not_fresh_even_if_file_was_touched(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            self._csv(fp, last_date="2026-11-20")
+            with patch.object(zapi, "wib_today", return_value=date(2026, 12, 2)):
+                self.assertFalse(zapi._fresh(fp))
+
+    def test_short_history_is_not_fresh(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            self._csv(fp, rows=20)
+            with patch.object(zapi, "wib_today", return_value=date(2026, 12, 2)):
+                self.assertFalse(zapi._fresh(fp))
+
+
+class LiveMarketSnapshotTests(unittest.TestCase):
+    def test_market_summary_sends_one_multi_symbol_request(self):
+        expected = {"items": [{"code": "BBCA", "lastPrice": 9000}]}
+        with patch.object(zapi, "call", return_value=expected) as mocked:
+            result = zapi.market_summary(["bbca", "BBRI", "BBCA"])
+        self.assertEqual(result, expected)
+        mocked.assert_called_once_with(
+            "finance:pluang/summary",
+            {"codes": "BBCA,BBRI"},
+            ttl=30,
+            timeout=30,
+        )
+
+    def test_server_snapshot_parses_provider_values_and_timestamp(self):
+        provider = {"items": [{
+            "code": "BBCA", "lastPrice": 9100, "previousClose": 9000,
+            "bid": 9090, "ask": 9110, "open": 9000, "high": 9150,
+            "low": 8990, "volume": 123456,
+        }]}
+        with patch.object(zapi, "market_summary", return_value=provider), \
+             patch.object(zapi, "usage", return_value={"count": 12}), \
+             patch.object(zapi, "budget", return_value=500):
+            result = server.zapi_market({"codes": ["BBCA"]})
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["source"], "ZAPI · Pluang")
+        self.assertEqual(result["rows"][0]["last"], 9100)
+        self.assertAlmostEqual(result["rows"][0]["change_pct"], 100 / 90, places=5)
+        self.assertTrue(result["received_at"].endswith("+07:00"))
+
+    def test_server_rejects_unknown_symbols_before_provider_call(self):
+        with patch.object(zapi, "market_summary") as mocked:
+            result = server.zapi_market({"codes": ["NOTASTOCK"]})
+        self.assertIn("error", result)
+        mocked.assert_not_called()
+
+    def test_provider_error_is_returned_not_replaced_with_simulation(self):
+        with patch.object(zapi, "market_summary", side_effect=zapi.ZapiError("key ditolak")):
+            result = server.zapi_market({"codes": ["BBCA"]})
+        self.assertEqual(result, {"error": "key ditolak"})
+
+
+if __name__ == "__main__":
+    unittest.main()
