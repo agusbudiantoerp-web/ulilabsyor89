@@ -1,0 +1,36 @@
+import unittest
+
+from pevc_persistence import PEVCRepository, _fingerprint, _json
+
+
+class PEVCRepositoryContractTests(unittest.TestCase):
+    def test_principal_is_hashed_for_owner_scope(self):
+        repo = PEVCRepository("https://issuer.example|subject-123", connect=lambda: None)
+        self.assertEqual(len(repo.owner_id), 64)
+        self.assertNotIn("subject-123", repo.owner_id)
+        self.assertEqual(repo.owner_id, _fingerprint("https://issuer.example|subject-123"))
+
+    def test_empty_principal_rejected(self):
+        with self.assertRaises(ValueError):
+            PEVCRepository("  ")
+
+    def test_unknown_kind_rejected_before_database_access(self):
+        repo = PEVCRepository("https://issuer.example|subject-123", connect=lambda: self.fail("DB must not be called"))
+        with self.assertRaises(ValueError):
+            repo.save("arbitrary_table", "record-1", {}, entity_id="target-1")
+
+    def test_invalid_identifiers_rejected(self):
+        repo = PEVCRepository("https://issuer.example|subject-123", connect=lambda: self.fail("DB must not be called"))
+        with self.assertRaises(ValueError):
+            repo.save_source_document("../escape", "target-1", {})
+
+    def test_non_finite_payload_rejected(self):
+        with self.assertRaises(ValueError):
+            _json({"irr": float("nan")})
+
+    def test_payload_fingerprint_is_deterministic(self):
+        self.assertEqual(_json({"b": 2, "a": 1}), _json({"a": 1, "b": 2}))
+
+
+if __name__ == "__main__":
+    unittest.main()
