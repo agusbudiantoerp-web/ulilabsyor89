@@ -4,6 +4,7 @@ from tenant_context import (
     build_integrated_identity,
     build_integrated_identity_from_resolved_identity,
     configure_neon_storage_environment,
+    configure_neon_database_environment,
 )
 
 
@@ -90,6 +91,19 @@ class IntegratedTenantContextTests(unittest.TestCase):
         )
         self.assertFalse(configured)
         self.assertNotIn("TSFA_OBJECT_STORAGE_BUCKET", target)
+
+    def test_database_bridge_accepts_only_restricted_runtime_role(self):
+        target = {}
+        self.assertTrue(configure_neon_database_environment(
+            {"database": {"url": "postgresql://ai_equity_preview_runtime:dummy@db.example.com/neondb"}},
+            target,
+        ))
+        self.assertIn("ai_equity_preview_runtime", target["DATABASE_URL"])
+        self.assertFalse(configure_neon_database_environment(
+            {"database": {"url": "postgresql://neondb_owner:dummy@db.example.com/neondb"}},
+            target,
+        ))
+        self.assertNotIn("DATABASE_URL", target)
 
     def test_rejects_non_https_issuer(self):
         with self.assertRaises(ValueError):
