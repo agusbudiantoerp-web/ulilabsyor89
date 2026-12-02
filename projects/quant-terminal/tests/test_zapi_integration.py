@@ -131,6 +131,29 @@ class WalkForwardScoreTests(unittest.TestCase):
         self.assertEqual(server._sharpe_score(1.25), 1.25)
 
 
+class OptimizationNullSharpeTests(unittest.TestCase):
+    def test_universe_handles_all_flat_assets_without_sharpe(self):
+        dates = [date(2025, 1, 1) + __import__("datetime").timedelta(days=i) for i in range(301)]
+        prices = {"A": [100.0] * 301, "B": [200.0] * 301}
+        with patch.object(server, "DATES", dates), patch.object(server, "PRICES", prices), \\
+             patch.object(server, "GROUPS", {"Global": ["A", "B"]}), patch.object(server, "VOL", {}):
+            result = server.universe({"asset": ["A"], "strat": ["sma"], "fast": ["20"], "slow": ["60"], "rules": ["0"]})
+        self.assertNotIn("error", result)
+        self.assertIsNone(result["med"])
+        self.assertTrue(all(row["sharpe"] is None for row in result["rows"]))
+
+    def test_walkforward_handles_all_flat_training_folds(self):
+        dates = [date(2026, 1, 1) + __import__("datetime").timedelta(days=i) for i in range(100)]
+        prices = {"A": [100.0] * 100}
+        with patch.object(server, "DATES", dates), patch.object(server, "PRICES", prices), \\
+             patch.object(server, "GROUPS", {"Global": ["A"]}), patch.object(server, "VOL", {}):
+            result = server.walkforward({"asset": ["A"], "strat": ["sma"], "train": ["60"], "test": ["10"], "rules": ["0"]})
+        self.assertNotIn("error", result)
+        self.assertIsNone(result["mean_is"])
+        self.assertIsNone(result["eff"])
+        self.assertIsNone(result["full"]["sh"])
+
+
 class BacktestTimingTests(unittest.TestCase):
     def test_backtest_uses_previous_bar_signal_not_same_bar_signal(self):
         prices = [100.0, 100.0, 110.0, 110.0]
