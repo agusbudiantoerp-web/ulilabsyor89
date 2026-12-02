@@ -31,7 +31,9 @@ def test_bank_issuer_is_blocked_from_generic_fcff_dcf_and_sensitivity():
 
 
 def test_standard_dcf_rejects_non_positive_equity_value():
-    result = calculate_dcf(_data(debt=100_000, cash=0))
+    data = _data(debt=100_000, cash=0)
+    data["ratios"]["FCFF"] = 100.0
+    result = calculate_dcf(data, cash_flow_method="FCFF")
     assert result["available"] is False
     assert "Equity value tidak positif" in result["reason"]
     assert result["equity_value"] <= 0
