@@ -268,7 +268,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day >= date(2026, 10, 19):
+    if day >= date(2026, 10, 20):
         if prev_close <= 10:
             boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
             return current_close >= boundary - .01 if upper else current_close <= boundary + .01
@@ -278,17 +278,17 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
             return current_close <= max(1.0, prev_close - 1.0) + .01
         arb_pct = .07
     else:
-        # Do not guess before the documented regime or for sub-Rp50 board-specific securities.
-        if day < date(2020, 3, 9) or prev_close < 50:
+        # Historical standard-board approximation; securities below Rp50 are excluded without board metadata.
+        if day < date(2020, 3, 13) or prev_close < 50:
             return False
-        if date(2023, 6, 5) <= day < date(2023, 9, 4):
-            arb_pct = .15
-        elif date(2023, 9, 4) <= day < date(2025, 4, 8):
-            arb_pct = None
-        elif date(2025, 4, 8) <= day < date(2026, 10, 19):
-            arb_pct = .15
-        else:
+        if day < date(2023, 6, 5):
             arb_pct = .07
+        elif day < date(2023, 9, 4):
+            arb_pct = .15
+        elif day < date(2025, 4, 8):
+            arb_pct = None
+        else:
+            arb_pct = .15
     ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
     pct = ara_pct if upper or arb_pct is None else arb_pct
     change = current_close / prev_close - 1
