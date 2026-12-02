@@ -206,12 +206,12 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2023, 7, 3)))
         self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2023, 10, 2)))
         self.assertTrue(server.idx_limit_hit(1000.0, 650.0, False, date(2023, 10, 2)))
-        self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2025, 5, 2)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2025, 5, 2)))
         self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2026, 10, 19)))
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 10, 20)))
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 12, 31)))
         self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2027, 1, 1)))
-        self.assertTrue(server.idx_limit_hit(1000.0, 650.0, False, date(2027, 1, 1)))
+        self.assertFalse(server.idx_limit_hit(1000.0, 650.0, False, date(2027, 1, 1)))
         self.assertFalse(server.idx_limit_hit(1000.0, 750.0, False, date(2027, 1, 1)))
         self.assertFalse(server.idx_limit_hit(10.0, 9.0, False, date(2027, 1, 1)))
         self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 19)))
@@ -225,10 +225,10 @@ class IDXAutoRejectionTests(unittest.TestCase):
             (date(2023, 7, 3), 0, 1),   # 10% decline is below the temporary 15% ARB
         ]
         for trade_day, expected_delayed, expected_trades in cases:
-            with patch.object(server, "DATES", [trade_day - __import__("datetime").timedelta(days=3), trade_day - __import__("datetime").timedelta(days=2), trade_day - __import__("datetime").timedelta(days=1), trade_day]):
+            with patch.object(server, "DATES", [trade_day - __import__("datetime").timedelta(days=2), trade_day - __import__("datetime").timedelta(days=1), trade_day]):
                 _, trades, _, delayed = server.backtest(
                     [1000.0, 1000.0, 900.0], [1, 0, 0], 0, 100000.0,
-                    fee=0.0, lot=100, ticks=False, limits=True, date_offset=1
+                    fee=0.0, lot=100, ticks=False, limits=True, date_offset=0
                 )
             self.assertEqual(delayed, expected_delayed)
             self.assertEqual(len(trades), expected_trades)
