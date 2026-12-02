@@ -121,6 +121,20 @@ class TSFAObjectStorageContractTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             other_repo.exists(manifest)
 
+    def test_neon_s3_adapter_rejects_missing_or_mismatched_read_hash_metadata(self):
+        manifest = self.manifest()
+        key = tsfa_object_key(manifest)
+        client = FakeS3()
+        store = NeonS3TSFAObjectStore("tsfa-datasets", client=client)
+        content = b"date,close\\n2026-01-01,100\\n"
+        store.put_immutable(key, content, content_type="text/csv", sha256=manifest.content_sha256)
+        del client.objects[key]["Metadata"]["sha256"]
+        with self.assertRaises(IOError):
+            store.get(key)
+        client.objects[key]["Metadata"]["sha256"] = "0" * 64
+        with self.assertRaises(IOError):
+            store.get(key)
+
     def test_neon_s3_adapter_rejects_bad_key_and_content_hash(self):
         store = NeonS3TSFAObjectStore("uploads", client=FakeS3())
         with self.assertRaises(ValueError):
