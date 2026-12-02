@@ -8,12 +8,14 @@ Original version files are loaded in memory and are never modified.
 from __future__ import annotations
 
 import ast
+import logging
 import os
 import sys
-import traceback
 from pathlib import Path
 
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -107,10 +109,8 @@ def run_version(version, source_path):
         exec(compiled, namespace, namespace)
 
     except Exception as exc:
-        st.error(f"{version} gagal dijalankan.")
-        st.exception(exc)
-        with st.expander("Detail teknis"):
-            st.code(traceback.format_exc())
+        logger.error("TSFA version %s failed (%s).", version, type(exc).__name__)
+        st.error(f"{version} gagal dijalankan. Detail teknis tidak ditampilkan demi keamanan.")
 
 
 
@@ -151,7 +151,7 @@ def render_integrated_cloud_vault():
                     st.warning("Peringatan validasi: " + "; ".join(result["validation_warnings"]))
             except Exception as exc:
                 st.error("Penyimpanan dataset TSFA ke Neon gagal.")
-                st.exception(exc)
+                logger.error("TSFA cloud operation failed (%s).", type(exc).__name__)
 
         try:
             versions = service.list_versions(market, ticker) if ticker else []
