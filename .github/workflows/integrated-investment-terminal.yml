@@ -73,3 +73,24 @@ jobs:
               raise SystemExit("Missing deployment files: " + ", ".join(missing))
           print(f"Deployment structure OK ({len(required)} required files).")
           PY
+
+      - name: Streamlit launcher health smoke test
+        working-directory: integrated-investment-terminal
+        run: |
+          set -euo pipefail
+          streamlit run app.py --server.headless true --server.address 127.0.0.1 --server.port 8501 > /tmp/iit-streamlit.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8501/_stcore/health; then
+              echo
+              exit 0
+            fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              cat /tmp/iit-streamlit.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/iit-streamlit.log
+          exit 1
