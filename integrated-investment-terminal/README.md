@@ -45,7 +45,15 @@ The integration layer now defines validated, provenance-first interchange record
 - Valuation snapshots with immutable owner identifier, model version, status, assumptions hash and input fingerprint.
 - Portfolio positions with owner, instrument, quantity, cost basis, currency, as-of timestamp and source fingerprint.
 - Model-run envelopes with engine/version, owner, timestamps, status and input/assumption/output fingerprints.
-\nInitial pure adapters are now available under `adapters/`:\n- `bank_valuation.py` maps AI Equity Research bank RIM outputs. Intrinsic value/current price remain explicitly per-share; they are not mislabeled as total equity value. Only source quality status `VERIFIED` can produce a verified snapshot.\n- `pevc_valuation.py` maps PE/VC FCFF DCF enterprise/equity totals. It always remains `REVIEW_REQUIRED` because current workbook checks do not independently verify financial-statement sources.\n- `tsfa_portfolio.py` maps TSFA V1.3 Indonesia/IDR positions into owner-scoped portfolio contracts. It rejects unsupported markets/currencies rather than guessing a conversion.\n\nThese adapters are pure mapping functions: they do not write to Neon, SQLite, DataHub or any engine store. Their unit tests are included in the integration CI. The next release gate is to define source-level provenance and reconcile engine-specific persistence schemas before enabling writes or cross-engine portfolio views.\n
+\nInitial pure adapters are now available under `adapters/`:
+- `bank_valuation.py` maps AI Equity Research bank RIM outputs. Intrinsic value/current price remain explicitly per-share; they are not mislabeled as total equity value. Only source quality status `VERIFIED` can produce a verified snapshot.
+- `pevc_valuation.py` maps PE/VC FCFF DCF enterprise/equity totals. It always remains `REVIEW_REQUIRED` because current workbook checks do not independently verify financial-statement sources.
+- `tsfa_portfolio.py` maps TSFA V1.3 Indonesia/IDR positions into owner-scoped portfolio contracts. It rejects unsupported markets/currencies rather than guessing a conversion.
+
+These adapters are pure mapping functions: they do not write to Neon, SQLite, DataHub or any engine store. Their unit tests are included in the integration CI. The next release gate is to define source-level provenance and reconcile engine-specific persistence schemas before enabling writes or cross-engine portfolio views.
+
+See [Persistence Integration Readiness](PERSISTENCE_INTEGRATION_READINESS.md) for the inspected engine storage boundaries, tenant/provenance rules, and ordered release gates. TSFA local file storage and PE/VC's in-memory/workbook workflow are not yet cloud multi-user persistence.
+
 All source timestamps must include a timezone; source documents require HTTPS provenance and a 64-character SHA-256 fingerprint. Numerical values must be finite. These contracts are validation boundaries only: they do not yet migrate PE/VC or TSFA records into Neon, and no engine database is silently shared. Engine-specific adapters, schema migrations, tenant/RLS policies and reconciliation tests must be implemented and reviewed before cross-engine persistence is enabled.
 
 ## Operational notes
