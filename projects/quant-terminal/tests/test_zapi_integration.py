@@ -183,6 +183,12 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertFalse(server.idx_limit_hit(1000.0, 850.0, True))
         self.assertFalse(server.idx_limit_hit(1000.0, 950.0, False))
 
+    def test_backtest_and_portfolio_share_the_same_arb_rule(self):
+        prices = [1000.0, 930.0]
+        self.assertTrue(server.ar_hit(prices, 1, False))
+        self.assertFalse(server.ar_hit(prices, 1, True))
+
+
     def test_low_price_stocks_use_one_rupiah_limit(self):
         self.assertTrue(server.idx_limit_hit(10.0, 11.0, True))
         self.assertTrue(server.idx_limit_hit(10.0, 9.0, False))
