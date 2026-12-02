@@ -74,7 +74,7 @@ if not oidc_is_configured(st.secrets):
 
 if not st.user.is_logged_in:
     st.info("Silakan login menggunakan akun organisasi yang sudah diberi role.")
-    if st.button("Login dengan OIDC", type="primary"):
+    if st.button("Login dengan OIDC", type="primary", key="integrated_terminal_login"):
         st.login(oidc_provider_name(st.secrets))
     st.stop()
 
@@ -88,7 +88,7 @@ except PermissionError as exc:
     if principal:
         st.caption("Principal identifier (issuer|sub) untuk administrator:")
         st.code(principal)
-    if st.button("Logout"):
+    if st.button("Logout", key="integrated_terminal_access_denied_logout"):
         st.logout()
     st.stop()
 
