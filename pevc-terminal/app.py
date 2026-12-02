@@ -33,8 +33,9 @@ else:
     st.caption(f'Sumber aktif: workbook bawaan — {source_name}. Upload file lain untuk mengganti input.')
 try:
     fin,a,comp=load_inputs(path)
-except Exception as e:
-    st.error(f'Gagal membaca workbook: {e}')
+except Exception as exc:
+    logger.error("PE/VC workbook load failed (%s).", type(exc).__name__)
+    st.error('Gagal membaca workbook. Periksa format dan struktur file yang diunggah.')
     st.info('Periksa nama sheet Company_Financials dan pastikan file bukan workbook rusak atau dilindungi password.')
     st.stop()
 finally:
@@ -64,7 +65,9 @@ notes=st.sidebar.text_area('Analyst notes / investment thesis','Replace sample d
 assumptions={'tax_rate':tax,'wacc':wacc,'terminal_growth':growth,'net_debt':net_debt,'entry_multiple':entry,'debt_multiple':debt_mult,'exit_multiple':exit_mult,'holding_period':years,'interest_rate':interest_rate}
 quality=quality_checks(fin,assumptions)
 try: dv=dcf(fin,wacc,growth,tax,net_debt); dcf_error=None
-except Exception as e: dv=None; dcf_error=str(e)
+except Exception as exc:
+    dv=None; dcf_error=True
+    logger.error("PE/VC DCF calculation failed (%s).", type(exc).__name__)
 last=fin.iloc[-1]; revenue=float(last['Revenue']); ebitda=revenue*float(last['EBITDA_Margin'])
 compres=comps_valuation(comp,revenue,ebitda)
 lbores=lbo(float(fin.iloc[0]['Revenue'])*float(fin.iloc[0]['EBITDA_Margin']),entry,debt_mult,ebitda,exit_mult,int(years))
@@ -75,7 +78,9 @@ try:
         min_interest_cover=st.sidebar.number_input('Minimum interest coverage (x)',0.0,10.0,1.5,.25),
         amortization_pct=st.sidebar.number_input('Annual mandatory amortization (% opening debt)',0.0,.5,.05,.01))
     debt_error=None
-except Exception as e: debtres=None; debt_error=str(e)
+except Exception as exc:
+    debtres=None; debt_error=True
+    logger.error("PE/VC debt schedule calculation failed (%s).", type(exc).__name__)
 source_audit=audit_source(source_name,file_bytes,fin,assumptions,comp)
 fails=int((quality.Status=='FAIL').sum()) if len(quality) else 1
 status='REVIEW REQUIRED' if fails else 'INITIAL CHECKS PASS'
@@ -89,7 +94,7 @@ with tabs[0]:
     c[2].metric('LBO MOIC (multiple-only)',f"{lbores['moic']:.2f}x" if np.isfinite(lbores['moic']) else 'N/A')
     c[3].metric('LBO IRR (multiple-only)',f"{lbores['irr']:.1%}" if np.isfinite(lbores['irr']) else 'N/A')
     st.write('Model status:',status)
-    if dcf_error: st.error(dcf_error)
+    if dcf_error: st.error('Perhitungan DCF gagal. Periksa kelengkapan data finansial dan asumsi model.')
     if dv:
         st.dataframe(dv['financials'],use_container_width=True,hide_index=True)
         st.plotly_chart(px.line(dv['financials'],x='Year',y=['Revenue','EBITDA','FCFF'],markers=True,title='Revenue, EBITDA and FCFF forecast'),use_container_width=True)
@@ -110,10 +115,10 @@ with tabs[2]:
         c=st.columns(3); c[0].metric('Enterprise Value',f"{dv['enterprise_value']:,.2f}"); c[1].metric('Net Debt',f"{dv['net_debt']:,.2f}"); c[2].metric('Equity Value',f"{dv['equity_value']:,.2f}")
         sens=dcf_sensitivity(fin,wacc,growth,tax,net_debt); st.dataframe(sens.set_index('Terminal Growth').style.format('{:,.1f}'),use_container_width=True)
         st.plotly_chart(px.imshow(sens.set_index('Terminal Growth'),aspect='auto',color_continuous_scale='RdYlGn',origin='lower',title='DCF Equity Value Sensitivity'),use_container_width=True)
-    else: st.error(dcf_error)
+    else: st.error('Perhitungan DCF gagal. Periksa kelengkapan data finansial dan asumsi model.')
 with tabs[3]:
     st.subheader('LBO debt schedule, cash sweep and covenant checks')
-    if debt_error: st.error(debt_error)
+    if debt_error: st.error('Perhitungan debt schedule gagal. Periksa data finansial dan asumsi pembiayaan.')
     elif debtres:
         c=st.columns(3); c[0].metric('Entry EV',f"{debtres['entry_ev']:,.2f}"); c[1].metric('Initial Debt',f"{debtres['initial_debt']:,.2f}"); c[2].metric('Ending Debt',f"{debtres['ending_debt']:,.2f}")
         st.dataframe(debtres['schedule'],use_container_width=True,hide_index=True)
@@ -135,7 +140,9 @@ with tabs[4]:
         c=st.columns(4); c[0].metric('Total invested',f"{v['total_invested']:,.2f}"); c[1].metric('Founder ownership',f"{v['founder_ownership']:.2%}"); c[2].metric('Investor proceeds',f"{v['investor_proceeds']:,.2f}"); c[3].metric('Investor MOIC',f"{v['investor_moic']:.2f}x" if np.isfinite(v['investor_moic']) else 'N/A')
         st.dataframe(v['cap_table'],use_container_width=True,hide_index=True)
         st.write({'Liquidation preference':v['liquidation_preference'],'Common proceeds':v['common_proceeds']})
-    except Exception as e: st.error(f'Cap table error: {e}')
+    except Exception as exc:
+        logger.error("PE/VC cap table calculation failed (%s).", type(exc).__name__)
+        st.error('Perhitungan cap table gagal. Periksa struktur putaran investasi dan asumsi waterfall.')
     st.caption('Cap table menggunakan pendekatan priced-round sederhana. SAFE, convertible note, option pool, anti-dilution, seniority antar kelas dan legal waterfall kompleks belum dimodelkan.')
 with tabs[5]:
     st.subheader('Probabilistic return distribution')
