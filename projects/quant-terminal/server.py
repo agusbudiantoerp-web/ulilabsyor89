@@ -7,7 +7,7 @@ import csv, glob, json, math, os, random, threading, webbrowser
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
-from universe import LQ45, AR_BANDS, SECTORS, STRESS_WINDOWS
+from universe import LQ45, AR_BANDS, ARB_BANDS, SECTORS, STRESS_WINDOWS
 import hmac, secrets
 import orderflow, zapi
 
@@ -261,6 +261,20 @@ def t_dn(p):
     t = tick(p); return math.floor(p / t + 1e-9) * t
 
 
+def idx_limit_hit(prev_close, current_close, upper):
+    """Approximate daily-close ARA/ARB lock using the IDX rule snapshot effective 20 Oct 2026."""
+    if prev_close <= 10:
+        limit = 1.0
+        boundary = prev_close + limit if upper else max(1.0, prev_close - limit)
+        return current_close >= boundary - .01 if upper else current_close <= boundary + .01
+    if not upper and prev_close <= 14:
+        return current_close <= max(1.0, prev_close - 1.0) + .01
+    bands = AR_BANDS if upper else ARB_BANDS
+    pct = next(value for ceiling, value in bands if prev_close <= ceiling)
+    change = current_close / prev_close - 1
+    return change >= .99 * pct if upper else change <= -.99 * pct
+
+
 def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False):
     """Akuntansi berbasis lembar: lot>0 -> bulatkan ke kelipatan lot; ticks -> fill dibulatkan ke tick (merugikan)."""
     up, dn = (t_up, t_dn) if ticks else (lambda p: p, lambda p: p)
@@ -279,10 +293,7 @@ def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False):
     def hit(i, upd):  # close hari i terkunci ARA (upd=True) / ARB (upd=False)? -> order tidak bisa dieksekusi
         if not limits:
             return False
-        pc = c[i - 1]
-        lim = next(p for b, p in AR_BANDS if pc < b)
-        r = c[i] / pc - 1
-        return r >= .99 * lim if upd else r <= -.99 * lim
+        return idx_limit_hit(c[i - 1], c[i], upd)
 
     dl = 0  # jumlah hari order tertunda karena ARA/ARB
     for i in range(1, len(c)):
@@ -561,10 +572,7 @@ def walkforward(q):
 
 
 def ar_hit(c, i, upd):
-    pc = c[i - 1]
-    lim = next(p for b, p in AR_BANDS if pc < b)
-    r = c[i] / pc - 1
-    return r >= .99 * lim if upd else r <= -.99 * lim
+    return idx_limit_hit(c[i - 1], c[i], upd)
 
 
 def make_rank(kind, syms, px=None):
