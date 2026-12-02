@@ -246,6 +246,27 @@ with tabs[7]:
             except Exception as exc:
                 st.error('Penyimpanan PE/VC belum berhasil. Periksa konfigurasi private S3 dan apakah migrasi PE/VC sudah diterapkan pada Preview branch serta runtime role memiliki grant yang diperlukan.')
                 st.exception(exc)
+        if st.button('Retrieve latest archived workbook',key='pevc_retrieve_source_workbook'):
+            try:
+                repository=PEVCRepository(verified_context['principal'])
+                archived=repository.list_records('source_document',entity_id,limit=50)
+                latest=next((item for item in archived if isinstance(item.get('payload'),dict)
+                             and item['payload'].get('object_key')),None)
+                if latest:
+                    source_store=PEVCSourceObjectStore(verified_context['principal'])
+                    archived_bytes=source_store.get_source(latest['payload']['object_key'])
+                    st.download_button(
+                        'Download archived source workbook',
+                        archived_bytes,
+                        file_name=latest['payload'].get('filename','PEVC_Source_Workbook.xlsx'),
+                        mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        key='pevc_download_archived_source'
+                    )
+                else:
+                    st.info('Belum ada workbook yang terarsip untuk deal ini.')
+            except Exception as exc:
+                st.error('Pengambilan arsip workbook gagal; periksa migrasi, akses Neon, dan private object storage.')
+                st.exception(exc)
     else:
         st.info('Persistence belum aktif: dibutuhkan OIDC terverifikasi, Neon runtime DATABASE_URL, serta kredensial server-side private S3 (endpoint HTTPS, region, dan bucket). Jangan memasukkan owner ID atau credential secara manual.')
 with st.expander('Input data preview'):
