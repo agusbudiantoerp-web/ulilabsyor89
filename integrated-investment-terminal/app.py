@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import ast
+import logging
 import os
 import sys
 from pathlib import Path
 
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = Path(__file__).resolve().parent
@@ -181,8 +184,8 @@ def run_engine(label: str, idx_page: str | None = None):
         }
         exec(code, namespace, namespace)
     except Exception as exc:
-        st.error(f"{label} gagal dijalankan.")
-        st.exception(exc)
+        logger.error("Engine %s failed (%s).", label, type(exc).__name__)
+        st.error(f"{label} gagal dijalankan. Detail teknis tidak ditampilkan demi keamanan.")
     finally:
         os.chdir(previous_cwd)
         if previous_acq_page is None:
