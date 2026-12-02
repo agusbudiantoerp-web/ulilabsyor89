@@ -49,6 +49,22 @@ class BankValuationTests(unittest.TestCase):
         self.assertIsNone(result["core_candidates"]["equity"]["normalized_value"])
         self.assertEqual(result["core_candidates"]["equity"]["page"], 12)
 
+    def test_core_candidate_does_not_merge_adjacent_comparative_columns(self):
+        source_text = """[[PAGE:7]]
+        Total equity attributable to owners of the parent 250,000,000 230,000,000
+        """
+        result = extract_core_statement_candidates_from_pdf_text(
+            source_text,
+            source_url="https://www.bca.co.id/investor/report.pdf",
+            source_name="BCA comparative statements",
+            period="2026-09-30",
+        )
+        candidate = result["core_candidates"]["equity"]
+        self.assertEqual(candidate["raw_value"], "250,000,000")
+        self.assertIn("230,000,000", candidate["source_line"])
+        self.assertIsNone(candidate["normalized_value"])
+        self.assertEqual(candidate["confidence"], "REVIEW")
+
     def test_rim_returns_intrinsic_value_and_outputs(self):
         result = calculate_bank_valuation(
             sample_bank(), expected_roe=0.18, cost_of_equity=0.12,
