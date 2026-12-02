@@ -123,12 +123,13 @@ class PEVCRepository:
                 created = row is not None
                 if not created:
                     cur.execute(
-                        f"SELECT record_id, payload_sha256, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
+                        f"SELECT record_id, entity_id, status, payload_sha256, source_fingerprint, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
                         (self.owner_id, rid),
                     )
                     row = cur.fetchone()
-                    if not row or row[1] != digest:
-                        raise RuntimeError("ID record PE/VC sudah digunakan untuk payload berbeda.")
+                    if not row or (row[1] != entity or row[2] != status_value
+                                      or row[3] != digest or row[4] != source):
+                        raise RuntimeError("ID record PE/VC sudah digunakan untuk payload atau metadata berbeda.")
                 if created:
                     cur.execute(
                         """INSERT INTO pevc_audit_events
@@ -139,7 +140,7 @@ class PEVCRepository:
                     )
         return {"record_id": rid, "entity_id": entity, "kind": kind,
                 "status": status_value, "payload_sha256": digest,
-                "created_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2])}
+                "created_at": row[5].isoformat() if hasattr(row[5], "isoformat") else str(row[5])}
 
     def save_review_package(self, entity_id: str, records: Mapping[str, Mapping]) -> list[dict]:
         """Persist a complete PE/VC review package atomically with audit events."""
@@ -180,13 +181,14 @@ class PEVCRepository:
                     created = row is not None
                     if not created:
                         cur.execute(
-                            f"SELECT payload_sha256, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
+                            f"SELECT entity_id, status, payload_sha256, source_fingerprint, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
                             (self.owner_id, rid),
                         )
                         existing = cur.fetchone()
-                        if not existing or existing[0] != digest:
-                            raise RuntimeError("ID record PE/VC sudah digunakan untuk payload berbeda.")
-                        row = (rid, existing[0], existing[1])
+                        if not existing or (existing[0] != entity or existing[1] != status
+                                              or existing[2] != digest or existing[3] != source):
+                            raise RuntimeError("ID record PE/VC sudah digunakan untuk payload atau metadata berbeda.")
+                        row = (rid, existing[2], existing[4])
                     if created:
                         cur.execute(
                             """INSERT INTO pevc_audit_events
