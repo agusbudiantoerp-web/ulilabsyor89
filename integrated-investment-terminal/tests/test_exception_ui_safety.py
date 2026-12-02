@@ -1,0 +1,28 @@
+import unittest
+from pathlib import Path
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+
+class ExceptionUiSafetyTests(unittest.TestCase):
+    def test_integrated_launcher_does_not_render_raw_engine_exceptions(self):
+        source = (REPOSITORY_ROOT / "integrated-investment-terminal" / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("st.exception(", source)
+        self.assertIn("type(exc).__name__", source)
+
+    def test_pevc_persistence_does_not_render_raw_exceptions(self):
+        source = (REPOSITORY_ROOT / "pevc-terminal" / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("st.exception(", source)
+        self.assertIn("type(exc).__name__", source)
+
+    def test_tsfa_does_not_render_raw_tracebacks(self):
+        source = (REPOSITORY_ROOT / "time-series" / "TSFA_MASTER_APP.py").read_text(encoding="utf-8")
+        self.assertNotIn("st.exception(", source)
+        self.assertNotIn("traceback.format_exc", source)
+        self.assertNotIn("import traceback", source)
+        self.assertIn("type(exc).__name__", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
