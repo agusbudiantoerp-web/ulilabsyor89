@@ -557,6 +557,10 @@ def render_equity_research():
                         gap_days = quality.get("price_fundamental_gap_days")
                         if freshness == "STALE":
                             st.error(f"Fundamental data freshness: STALE · {gap_days} calendar days between market price and latest financial statements. Refresh financials before relying on this valuation.")
+                        elif freshness == "FUTURE":
+                            st.error(f"Fundamental period is {abs(gap_days)} days later than the market price date. Check the reporting dates and data snapshot.")
+                        elif freshness == "PERIOD MISMATCH":
+                            st.error("Balance-sheet and income-statement periods do not match. Reconcile the statements before relying on RIM.")
                         elif freshness == "CURRENT":
                             st.caption(f"Fundamental data freshness: CURRENT · {gap_days} calendar-day gap.")
                         else:
