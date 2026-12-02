@@ -175,6 +175,52 @@ def stock_summary(day):
 SYNC = dict(running=False, mode=None, total=0, done=0, current="", errors=[], skipped=[], written=0, started=0, finished=0, ok=False, message="")
 
 
+def _write_history(fp, rows):
+    """Merge provider history into an existing CSV by date and replace atomically.
+
+    Existing dates are retained when the provider omits them; provider values
+    take precedence for dates present in the new response.
+    """
+    merged = {}
+    if os.path.isfile(fp):
+        try:
+            with open(fp, newline="", encoding="utf-8-sig") as f:
+                reader = __import__("csv").DictReader(f)
+                if not reader.fieldnames or not {"Date", "Close"}.issubset(set(reader.fieldnames)):
+                    raise ZapiError(f"Format CSV lama tidak dikenali; berkas tidak diubah: {os.path.basename(fp)}")
+                for row in reader:
+                    day = str(row.get("Date", ""))[:10]
+                    close = row.get("Close")
+                    if not day or not close:
+                        continue
+                    try:
+                        date.fromisoformat(day)
+                        merged[day] = (float(close), float(row.get("Volume") or 0))
+                    except (TypeError, ValueError):
+                        continue
+        except (OSError, UnicodeError) as e:
+            raise ZapiError(f"Tidak dapat membaca CSV lama {os.path.basename(fp)}: {e}")
+    for day, close, volume in rows:
+        merged[str(day)[:10]] = (float(close), float(volume or 0))
+    if not merged:
+        raise ZapiError(f"Tidak ada baris riwayat valid untuk {os.path.basename(fp)}")
+    tmp = fp + ".tmp"
+    try:
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
+            f.write("Date,Close,Volume\\n")
+            for day in sorted(merged):
+                close, volume = merged[day]
+                f.write(f"{day},{close},{volume}\\n")
+        os.replace(tmp, fp)
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    return len(merged)
+
+
 def _csv_last_date(fp):
     try:
         with open(fp, encoding="utf-8") as f:
@@ -243,10 +289,11 @@ def _run(mode, symbols, data_dir, years, on_done):
                 if len(rows) < 100:
                     S["errors"].append(f"{s}: riwayat terlalu pendek ({len(rows)} bar)"); continue
                 fp = os.path.join(data_dir, f"{s}.JK.csv")
-                with open(fp + ".tmp", "w", encoding="utf-8") as f:
-                    f.write("Date,Close,Volume\n")
-                    f.writelines(f"{a},{b},{c}\n" for a, b, c in rows)
-                os.replace(fp + ".tmp", fp); S["written"] += 1
+                try:
+                    _write_history(fp, rows)
+                    S["written"] += 1
+                except ZapiError as e:
+                    S["errors"].append(f"{s}: {e}")
         else:
             files = [f[:-7] for f in os.listdir(data_dir) if f.endswith(".JK.csv")]
             for i, day in enumerate(todo):
