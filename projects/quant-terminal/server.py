@@ -262,50 +262,51 @@ def t_dn(p):
 
 
 def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
-    """Daily-close proxy for standard-board IDX auto-rejection.
+    """Daily-close proxy for IDX auto-rejection on Main/Development/New Economy boards.
 
-    Uses the rule effective on the current bar date and valid price ticks.
-    This is not an intraday queue/fill simulation. Accelerated and Watchlist
-    securities require board-specific rules and are not modeled separately.
+    This checks the close against the effective daily limit; it does not simulate
+    intraday JATS order queues, partial fills, or special-board rules.
     """
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day > date(2026, 12, 31) or prev_close <= 0 or current_close <= 0:
+    if prev_close <= 0 or current_close <= 0:
         return False
 
-    # Rp1-Rp10 use nominal Rp1 ARA/ARB. This band is present in the 2026
-    # IDX II-A transition tables; historical board metadata is not available.
-    if prev_close <= 10 and day >= date(2026, 10, 19):
+    # Standard-board minimum price was Rp50 until 27 Sep 2026.
+    if day < date(2026, 9, 28) and prev_close < 50:
+        return False
+
+    # Rp1-Rp10 nominal ARA/ARB became effective on 28 Sep 2026 and remains
+    # part of the base schedule after the temporary 2026 asymmetric period.
+    if day >= date(2026, 9, 28) and prev_close <= 10:
         boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
         return current_close >= boundary if upper else current_close <= boundary
 
-    # Special nominal Rp1 ARB for Rp11-Rp14, effective 20 Oct-31 Dec 2026.
-    if date(2026, 10, 20) <= day <= date(2026, 12, 31) and 10 < prev_close <= 14:
-        if upper:
-            return current_close >= t_dn(prev_close * 1.35)
+    # Temporary Rp11-Rp14 nominal Rp1 ARB, effective 20 Oct-31 Dec 2026.
+    if date(2026, 10, 20) <= day <= date(2026, 12, 31) and 10 < prev_close <= 14 and not upper:
         return current_close <= max(1.0, prev_close - 1.0)
 
-    # Before the current low-price provisions, standard-board price floors and
-    # board-specific exceptions cannot be inferred from the price series alone.
-    if prev_close < 50 and day < date(2026, 10, 19):
-        return False
-
     ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
-    if day < date(2023, 6, 5):
+    if day < date(2020, 3, 13):
+        return False  # historical pre-pandemic schedule is not modeled here
+    elif day < date(2023, 6, 5):
         arb_pct = .07
     elif day < date(2023, 9, 4):
         arb_pct = .15
+    elif day < date(2026, 9, 28):
+        arb_pct = ara_pct  # symmetric from 4 Sep 2023
     elif day < date(2026, 10, 19):
-        arb_pct = None  # symmetric ARA/ARB from 4 Sep 2023
+        arb_pct = .15  # 28 Sep-18 Oct 2026
+    elif day <= date(2026, 12, 31):
+        arb_pct = .07  # 19 Oct-31 Dec 2026 temporary asymmetric rule
     else:
-        arb_pct = .07  # temporary asymmetric limit, effective 19 Oct-31 Dec 2026
+        arb_pct = ara_pct  # symmetric price-band schedule from 1 Jan 2027
 
+    # Round outward to a valid tick: upper limit up, lower limit down.
     if upper:
-        return current_close >= t_dn(prev_close * (1 + ara_pct))
-    if arb_pct is None:
-        arb_pct = ara_pct
-    return current_close <= t_up(prev_close * (1 - arb_pct))
+        return current_close >= t_up(prev_close * (1 + ara_pct))
+    return current_close <= t_dn(prev_close * (1 - arb_pct))
 
 def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False, date_offset=0):
     """Akuntansi berbasis lembar: lot>0 -> bulatkan ke kelipatan lot; ticks -> fill dibulatkan ke tick (merugikan)."""
