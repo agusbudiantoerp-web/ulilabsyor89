@@ -11,6 +11,11 @@ class ExceptionUiSafetyTests(unittest.TestCase):
         self.assertNotIn("st.exception(", source)
         self.assertIn("type(exc).__name__", source)
 
+    def test_equity_research_access_denial_does_not_render_exception_text(self):
+        source = (REPOSITORY_ROOT / "Projects" / "ai-equity-research-v2" / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn('st.error("Akses ditolak: " + str(exc))', source)
+        self.assertIn("akun ini belum memiliki role yang diizinkan", source)
+
     def test_idx_pages_do_not_render_raw_exceptions(self):
         source = (REPOSITORY_ROOT / "integrated-investment-terminal" / "idx_terminal" / "app.py").read_text(encoding="utf-8")
         self.assertNotIn("st.exception(", source)
