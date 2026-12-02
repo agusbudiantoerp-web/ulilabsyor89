@@ -21,7 +21,11 @@ def _owner(principal: str) -> str:
     if "|" not in value:
         raise ValueError("Principal OIDC issuer|sub wajib tersedia.")
     issuer, subject = value.split("|", 1)
-    if not issuer.startswith("https://") or not subject:
+    if (
+        not issuer.startswith("https://")
+        or any(char.isspace() for char in issuer)
+        or not subject.strip()
+    ):
         raise ValueError("Principal OIDC tidak valid.")
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
