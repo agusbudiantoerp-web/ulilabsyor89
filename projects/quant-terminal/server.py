@@ -4,7 +4,7 @@ Jalankan:  python server.py   ->  buka http://localhost:8000
 Data: jika folder data/ berisi CSV (kolom Date,Close) maka dipakai; jika tidak -> data SIMULASI.
 Nama file: AAPL.csv (grup Global, USD) atau BBCA.JK.csv (grup IDX, Rupiah). Lihat fetch_data.py."""
 import csv, glob, json, math, os, random, threading, webbrowser
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from universe import LQ45, AR_BANDS, SECTORS, STRESS_WINDOWS
@@ -914,6 +914,49 @@ def orderflow_api(q):
         return {"error": f"Order flow gagal: {e}"}
 
 
+def live_quotes(q):
+    """Snapshot harga intraday dari Pluang/Zapi; tidak mengubah seri historis backtest."""
+    if not zapi.api_key():
+        return {"error": "API key Zapi belum diisi. Data live tidak tersedia."}
+    raw = str(q.get("codes", [""])[0] or "")
+    codes = list(dict.fromkeys("".join(ch for ch in item.upper() if ch.isalnum())[:6]
+                               for item in raw.replace(";", ",").split(",")))
+    codes = [c for c in codes if 2 <= len(c) <= 6][:20]
+    if not codes:
+        return {"error": "Tidak ada kode saham valid untuk snapshot live."}
+    try:
+        snap = zapi.pluang_summary(codes)
+        items = snap.get("items", []) if isinstance(snap, dict) else []
+        if not items and isinstance(snap, dict) and isinstance(snap.get("data"), list):
+            items = snap["data"]
+        rows = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code") or item.get("stockCode") or "").upper()
+            if code not in codes:
+                continue
+            def num(key):
+                try:
+                    v = item.get(key)
+                    return float(str(v).replace(",", "")) if v not in (None, "") else None
+                except (TypeError, ValueError):
+                    return None
+            last, prev = num("lastPrice"), num("previousClose")
+            rows.append(dict(code=code, last=last, bid=num("bid"), ask=num("ask"), open=num("open"),
+                             high=num("high"), low=num("low"), previous_close=prev,
+                             change_pct=((last / prev) - 1) * 100 if last is not None and prev else None,
+                             volume=num("volume")))
+        if not rows:
+            return {"error": "Zapi merespons, tetapi tidak ada item harga yang cocok. Periksa format respons/akses endpoint."}
+        return {"src": "ZAPI/PLUANG", "rows": rows, "received_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "quota": dict(used=zapi.usage().get("count", 0), budget=zapi.budget()), "cache_seconds": 30}
+    except zapi.ZapiError as e:
+        return {"error": str(e)}
+    except Exception as e:
+        return {"error": f"Gagal membaca snapshot live: {type(e).__name__}: {e}"}
+
+
 def zapi_status():
     u = zapi.usage()
     k = zapi.api_key()
@@ -971,11 +1014,13 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         API = {"/api/data": payload, "/api/universe": universe, "/api/walkforward": walkforward, "/api/portfolio": portfolio,
-               "/api/pwf": pwf, "/api/montecarlo": montecarlo, "/api/stress": stress, "/api/mwf": mwf, "/api/compare": compare, "/api/orderflow": orderflow_api}
+               "/api/pwf": pwf, "/api/montecarlo": montecarlo, "/api/stress": stress, "/api/mwf": mwf, "/api/compare": compare, "/api/orderflow": orderflow_api, "/api/zapi/quotes": live_quotes}
         if u.path == "/api/zapi/status":
             self._send(json.dumps(zapi_status()).encode()); return
         if u.path in API:
             qd = parse_qs(u.query)
+            if u.path == "/api/zapi/quotes" and not self._token_ok():
+                self.send_error(403, "token tidak valid"); return
             if u.path == "/api/orderflow" and qd.get("src", [""])[0] == "zapi" and not self._token_ok():
                 self.send_error(403, "token tidak valid"); return
             try:
