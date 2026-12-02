@@ -207,6 +207,9 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2025, 5, 2)))
         self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2026, 10, 19)))
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 10, 20)))
+        self.assertTrue(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 19)))
+        self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 20)))
+        self.assertTrue(server.idx_limit_hit(11.0, 10.0, False, date(2026, 10, 20)))
 
     def test_historical_rules_do_not_guess_before_supported_period_or_low_price_board(self):
         self.assertFalse(server.idx_limit_hit(1000.0, 900.0, False, date(2019, 12, 2)))
