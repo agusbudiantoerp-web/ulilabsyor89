@@ -198,6 +198,12 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertFalse(server.idx_limit_hit(15.0, 14.0, False, date(2026, 12, 3)))
 
 
+    def test_low_price_rule_starts_28_september_2026(self):
+        self.assertFalse(server.idx_limit_hit(10.0, 9.0, False, date(2026, 9, 27)))
+        self.assertTrue(server.idx_limit_hit(10.0, 9.0, False, date(2026, 9, 28)))
+        self.assertTrue(server.idx_limit_hit(10.0, 11.0, True, date(2026, 9, 28)))
+        self.assertFalse(server.idx_limit_hit(11.0, 10.0, False, date(2026, 9, 28)))
+
     def test_historical_arb_regimes_use_trade_date(self):
         # Standard-board approximation: 7% -> 15% -> symmetric -> 15% -> 7%.
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2022, 5, 2)))
