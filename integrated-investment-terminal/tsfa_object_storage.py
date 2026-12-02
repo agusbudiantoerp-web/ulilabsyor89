@@ -1,8 +1,7 @@
 """Tenant-scoped, content-addressed TSFA object-storage boundary.
 
-This module intentionally defines the storage contract only. It does not create
-buckets, read credentials, or perform remote writes. The authenticated server
-must supply the issuer|sub principal; never accept owner_id from a UI or file.
+The Neon adapter uses server-side AWS_* credentials and a private bucket.
+The authenticated server must supply issuer|sub; never accept owner_id from UI.
 """
 from __future__ import annotations
 
@@ -61,8 +60,10 @@ class TSFAObjectManifest:
             raise ValueError("Ticker tidak valid.")
         if not re.fullmatch(r"[0-9a-f]{64}", self.content_sha256):
             raise ValueError("content_sha256 harus SHA-256.")
-        if isinstance(self.byte_length, bool) or self.byte_length < 0:
+        if isinstance(self.byte_length, bool) or not isinstance(self.byte_length, int) or self.byte_length < 0:
             raise ValueError("byte_length tidak valid.")
+        if not re.fullmatch(r"[1-9][0-9]*", str(self.schema_version)):
+            raise ValueError("schema_version harus versi integer positif.")
         if not str(self.content_type or "").strip():
             raise ValueError("content_type wajib diisi.")
         object.__setattr__(self, "created_at", _utc_timestamp(self.created_at))
