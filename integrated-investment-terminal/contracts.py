@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 CURRENCIES = {"IDR", "USD", "SGD", "EUR", "GBP", "JPY", "AUD", "HKD"}
 MARKETS = {"IDX", "US", "PRIVATE", "MULTI"}
 RECORD_STATUSES = {"DRAFT", "REVIEW_REQUIRED", "VERIFIED", "REJECTED"}
+VALUATION_SNAPSHOT_STATUSES = RECORD_STATUSES | {"INSUFFICIENT_DATA"}
 PERIOD_TYPES = {"FY", "Q1", "Q2", "Q3", "Q4", "TTM", "AS_OF", "LTM"}
 MODEL_STATUSES = {"SUCCESS", "REVIEW_REQUIRED", "BLOCKED", "FAILED"}
 
@@ -130,7 +131,7 @@ class ValuationSnapshot:
             _nonblank(getattr(self, field), field)
         if self.market not in MARKETS or self.currency not in CURRENCIES:
             raise ValueError("market atau currency tidak didukung.")
-        if self.status not in RECORD_STATUSES:
+        if self.status not in VALUATION_SNAPSHOT_STATUSES:
             raise ValueError("status valuasi tidak dikenal.")
         object.__setattr__(self, "as_of", _iso_datetime(self.as_of, "as_of"))
         for field in ("enterprise_value", "equity_value", "equity_value_per_share", "current_price_per_share"):
