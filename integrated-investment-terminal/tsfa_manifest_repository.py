@@ -109,12 +109,21 @@ class TSFAManifestRepository:
                     actual_metadata = json.loads(actual_metadata)
                 expected_created_at = datetime.fromisoformat(
                     str(manifest.created_at).replace("Z", "+00:00")
-                ).isoformat()
-                existing_created_at = (
-                    existing[5].isoformat()
-                    if hasattr(existing[5], "isoformat")
-                    else str(existing[5])
                 )
+                existing_created_at = existing[5]
+                if isinstance(existing_created_at, str):
+                    existing_created_at = datetime.fromisoformat(
+                        existing_created_at.replace("Z", "+00:00")
+                    )
+                # PostgreSQL timestamptz compares instants, not the original
+                # textual offset supplied by the caller. Normalize both sides
+                # to UTC so an identical retry remains idempotent across DB
+                # session time zones.
+                from datetime import timezone
+                if expected_created_at.tzinfo is None or existing_created_at.tzinfo is None:
+                    raise RuntimeError("Timestamp manifest TSFA harus memiliki timezone.")
+                expected_created_at = expected_created_at.astimezone(timezone.utc)
+                existing_created_at = existing_created_at.astimezone(timezone.utc)
                 if (
                     existing[0] != object_key
                     or existing[1] != manifest.content_sha256
