@@ -334,6 +334,55 @@ def render_equity_research():
                 help="Status VERIFIED adalah konfirmasi analis, bukan verifikasi otomatis oleh aplikasi."
             )
 
+            st.markdown("**Official statement inputs for bank RIM · analyst-reviewed bridge**")
+            st.caption("Isi berdasarkan laporan keuangan resmi. Semua nilai wajib memiliki halaman, unit, periode, dan basis akuntansi. Angka PDF mentah tidak disalin otomatis.")
+            bridge_preview = st.session_state.get("bank_filing_preview") or {}
+            bridge_sha = str(bridge_preview.get("document_sha256") or "")
+            with st.form("bank_core_statement_bridge_form"):
+                bridge_period = st.text_input("Core statement reporting period (YYYY-MM-DD)", value=bank_source_period)
+                bridge_currency = st.selectbox("Statement currency", ["IDR"], index=0)
+                bridge_fields = {}
+                bridge_specs = [
+                    ("equity", "Equity attributable to parent", ["IDR", "IDR_THOUSAND", "IDR_MILLION", "IDR_BILLION"]),
+                    ("net_income", "Net income attributable to parent", ["IDR", "IDR_THOUSAND", "IDR_MILLION", "IDR_BILLION"]),
+                    ("shares", "Shares outstanding", ["SHARES", "SHARES_THOUSAND", "SHARES_MILLION"]),
+                    ("average_equity", "Average parent equity", ["IDR", "IDR_THOUSAND", "IDR_MILLION", "IDR_BILLION"]),
+                ]
+                for field_key, field_label, units in bridge_specs:
+                    st.markdown(f"_{field_label}_")
+                    value_col, unit_col, page_col = st.columns([2, 2, 1])
+                    raw_value = value_col.number_input(f"{field_label} · raw value", value=0.0, format="%.4f", key=f"bridge_{field_key}_value")
+                    unit = unit_col.selectbox(f"{field_label} · unit", units, index=units.index("IDR_MILLION") if "IDR_MILLION" in units else 0, key=f"bridge_{field_key}_unit")
+                    page = page_col.number_input(f"{field_label} · page", min_value=0, step=1, value=0, key=f"bridge_{field_key}_page")
+                    basis = st.text_input(f"{field_label} · accounting basis / period definition", key=f"bridge_{field_key}_basis")
+                    bridge_fields[field_key] = {"value": raw_value, "unit": unit, "page": int(page), "basis": basis, "period": bridge_period}
+                bridge_submit = st.form_submit_button("Validate and stage official RIM inputs")
+            if bridge_submit:
+                packet = {
+                    "ticker": str(symbol or "").upper().replace(".JK", ""),
+                    "period": bridge_period, "currency": bridge_currency,
+                    "source_name": bank_source_name,
+                    "source_url": bank_source_url,
+                    "document_sha256": bridge_sha,
+                    "analyst_confirmed": bool(bank_source_confirmed),
+                    "fields": bridge_fields,
+                }
+                try:
+                    from bank_statement_bridge import validate_and_apply_official_statement
+                    if not bridge_sha:
+                        raise ValueError("SHA-256 dokumen belum tersedia. Unduh atau unggah laporan resmi terlebih dahulu.")
+                    # Validate against current statement dates before persisting the staged packet.
+                    from equity_research import analyze_equity as _bridge_analyze_equity
+                    bridge_data = st.session_state.get("equity_result")
+                    if not bridge_data or str(bridge_data.get("ticker", "")).upper().replace(".JK", "") != packet["ticker"]:
+                        bridge_data = _bridge_analyze_equity(symbol, period, market=market)
+                    validate_and_apply_official_statement(bridge_data, packet)
+                    st.session_state["bank_core_statement_packet"] = packet
+                    st.success("Packet laporan resmi lolos validasi struktur dan siap diterapkan saat Analyze stock dijalankan.")
+                except Exception as bridge_error:
+                    st.session_state.pop("bank_core_statement_packet", None)
+                    st.error(f"Packet laporan resmi ditolak: {bridge_error}")
+
         run = st.button("Analyze stock", type="primary", use_container_width=True)
     
     pdf_packet = st.session_state.get("financial_statement_equity_review_packet") or {}
