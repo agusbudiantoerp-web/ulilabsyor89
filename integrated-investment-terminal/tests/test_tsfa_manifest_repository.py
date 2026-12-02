@@ -26,7 +26,7 @@ class FakeCursor:
             inserted = self.connection.manifest_insert_params
             values = (
                 inserted[4], inserted[5], inserted[6], inserted[7],
-                inserted[8], inserted[9], __import__("json").loads(inserted[10]),
+                int(inserted[8]), inserted[9], __import__("json").loads(inserted[10]),
             )
             self._row = self.connection.existing_override or values
         elif "SELECT object_key FROM tsfa_dataset_manifests" in sql:
@@ -101,6 +101,14 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
         self.repo._connect=lambda: connection
         with self.assertRaises(RuntimeError):
             self.repo.publish(manifest,key,"V0001",{})
+
+    def test_publish_rejects_noncanonical_object_key_for_same_tenant(self):
+        content=b"date,close\\n2026-01-01,100\\n"
+        manifest=build_tsfa_manifest(authenticated_principal=PRINCIPAL,
+            market="Indonesia",ticker="BBCA",content=content,
+            content_type="text/csv",created_at=STAMP)
+        with self.assertRaises(ValueError):
+            self.repo.publish(manifest,"tsfa/v1/owners/"+manifest.owner_fingerprint+"/arbitrary","V0001")
 
     def test_publish_rejects_cross_tenant_manifest_and_wrong_key(self):
         other="https://accounts.example.com|other-owner"
