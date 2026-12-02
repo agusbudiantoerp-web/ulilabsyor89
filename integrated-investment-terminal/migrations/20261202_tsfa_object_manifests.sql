@@ -37,7 +37,9 @@ CREATE TABLE IF NOT EXISTS public.tsfa_dataset_events (
     event_type text NOT NULL CHECK (event_type IN ('PUBLISH','ROLLBACK')),
     object_key text NOT NULL,
     content_sha256 text,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (owner_id, market, ticker, version_id)
+      REFERENCES public.tsfa_dataset_manifests(owner_id, market, ticker, version_id)
 );
 
 ALTER TABLE public.tsfa_dataset_manifests ENABLE ROW LEVEL SECURITY;
