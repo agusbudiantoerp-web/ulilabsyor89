@@ -26,6 +26,8 @@ The app's dependencies are declared in `requirements.txt`. Streamlit theme and s
 
 After the first deployment, configure the new app's **Settings → Secrets** in Streamlit Cloud. Secrets are deliberately not stored in GitHub.
 
+Every integrated engine is protected by the same Streamlit OIDC login and immutable `issuer|sub` role mapping. Until native role controls are implemented inside each source engine, only the `admin` role can open IDX Terminal, PE/VC Investment Engine, and TSFA Dual Market. Other approved roles are restricted to AI Equity Research V2, where its own page-level permissions remain enforced. Do not remove this gate to make the other engines visible to non-admin users.
+
 AI Equity Research V2 uses Streamlit OIDC and fails closed when authentication is not configured. Configure the Google OIDC provider and the approved `[auth_roles]` mapping using the instructions in [OIDC_SETUP.md](../Projects/ai-equity-research-v2/OIDC_SETUP.md).
 
 The callback URI for this app is:
