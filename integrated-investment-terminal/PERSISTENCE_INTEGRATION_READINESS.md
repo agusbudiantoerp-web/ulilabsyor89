@@ -11,7 +11,7 @@ not a claim that the engines already share a database.
 | Engine | Current persistence boundary | What the canonical adapter does | Production limitation |
 |---|---|---|---|
 | AI Equity Research V2 | Owner-scoped PostgreSQL path exists for portfolio books/positions; schema and RLS are managed by separate explicit migration scripts. Other stores have their own storage modules. | Bank RIM output can be mapped to a valuation snapshot. | RLS rollout and two-identity isolation must be verified against the actual Preview database and every owner-scoped store. Do not infer that every module uses PostgreSQL just because `DATABASE_URL` exists. |
-| TSFA Dual Market | `tsfa_storage_engine.py` creates local `raw`, `clean`, `versions`, `audit`, `reports`, and `active` directories; its audit log is JSONL. | TSFA V1.3 Indonesia/IDR positions can be mapped to owner-scoped portfolio contracts. | Local filesystem paths are not a cloud multi-user persistence layer. There is no owner-scoped Neon repository in this adapter. |
+| TSFA Dual Market | `tsfa_storage_engine.py` creates local `raw`, `clean`, `versions`, `audit`, `reports`, and `active` directories; its audit log is JSONL. | TSFA V1.3 Indonesia/IDR positions can be mapped to owner-scoped portfolio contracts. | Local filesystem paths are not a cloud multi-user persistence layer. There is no owner-scoped Neon repository in this adapter. The existing Preview branch has a private `uploads` bucket, but it has not been wired to TSFA or granted to the app runtime. |
 | PE/VC Investment Engine | Financial calculations operate on in-memory DataFrames and workbook inputs in the inspected engine modules. | FCFF DCF EV/equity outputs can be mapped to a valuation snapshot. | Workbook/source checks are structural; the adapter deliberately forces `REVIEW_REQUIRED`. No shared persistent PE/VC model-run or diligence repository is established here. |
 
 ## Non-negotiable integration rules
@@ -26,8 +26,8 @@ not a claim that the engines already share a database.
 
 ## Required implementation sequence
 
-- [ ] Inventory every TSFA file read/write call and identify all data that needs tenant isolation.
-- [ ] Design a versioned TSFA repository interface and object/file storage layout with owner scoping, immutable source artifacts, content hashes, and atomic publication. Do not retrofit owner paths by string concatenation; use validated opaque identifiers and enforce access server-side.
+- [x] Inventory the TSFA storage engine's local read/write boundary (`raw`, `clean`, `versions`, `audit`, `reports`, and `active`). App-level call-site and user-session migration remains a later integration task.
+- [x] Define the versioned TSFA object-storage port and tenant-scoped, content-addressed key/manifest contract in `tsfa_object_storage.py`; tests cover tenant separation, path traversal rejection, timestamps, and content hashes. A concrete S3 writer and atomic database pointer publication remain pending.
 - [ ] Define PE/VC entities for source documents, diligence checks, model assumptions, model runs, valuation outputs, and investment memo versions. Include owner/actor, source provenance, currency, units, fiscal period, and model version.
 - [ ] Reconcile each engine's existing identifiers and numeric semantics with canonical contracts. Add round-trip and reconciliation tests before any data migration.
 - [ ] Create migrations on a disposable Neon Preview branch using a direct/unpooled migration connection. Keep application traffic on the pooled restricted runtime role.
