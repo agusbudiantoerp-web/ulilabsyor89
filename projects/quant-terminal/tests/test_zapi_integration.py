@@ -84,6 +84,46 @@ class BacktestStatisticsTests(unittest.TestCase):
             self.assertIsNone(result["mdd"])
 
 
+class PortfolioTimingTests(unittest.TestCase):
+    def test_portfolio_uses_previous_bar_signal_and_rank(self):
+        dates = [date(2026, 1, 1), date(2026, 1, 2), date(2026, 1, 3)]
+        px = {"A": [100.0, 100.0, 110.0], "B": [100.0, 100.0, 110.0]}
+        sig = {"A": [0, 1, 0], "B": [0, 1, 0]}
+        rank_indices = []
+        def rank(symbol, index):
+            rank_indices.append(index)
+            return 1.0 if symbol == "A" else 0.0
+        with patch.object(server, "DATES", dates):
+            equity, trades, positions, *_ = server.run_port(
+                ["A", "B"], sig, 1, rank, 0, 1000.0, 0.0, False,
+                i0=0, i1=3, px=px
+            )
+        self.assertEqual(rank_indices, [1, 1])
+        self.assertEqual(len(trades), 1)
+        self.assertAlmostEqual(trades[0]["pnl"], 0.0)
+        self.assertEqual(len(equity), 3)
+
+
+class BacktestExecutionCostTests(unittest.TestCase):
+    def test_fee_and_board_lot_are_applied_to_entry_and_exit(self):
+        equity, trades, *_ = server.backtest(
+            [100.0, 100.0, 110.0], [1, 1, 1], 0, 20000.0,
+            fee=0.01, lot=100
+        )
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["qty"] % 100, 0)
+        self.assertEqual(trades[0]["qty"], 100)
+        self.assertAlmostEqual(trades[0]["pnl"], 790.0)
+
+    def test_close_only_stop_loss_fills_at_observed_close_after_gap(self):
+        _, trades, *_ = server.backtest(
+            [100.0, 100.0, 90.0], [1, 1, 1], 5, 10000.0
+        )
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["p1"], 90.0)
+        self.assertAlmostEqual(trades[0]["pnl"], -1000.0)
+
+
 class WalkForwardScoreTests(unittest.TestCase):
     def test_unavailable_sharpe_ranks_below_finite_scores(self):
         self.assertEqual(server._sharpe_score(None), float("-inf"))
