@@ -49,6 +49,24 @@ class ZapiFreshnessTests(unittest.TestCase):
                 self.assertFalse(zapi._fresh(fp))
 
 
+class QuotaReservationTests(unittest.TestCase):
+    def test_concurrent_reservations_never_exceed_local_budget(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        with tempfile.TemporaryDirectory() as td:
+            usage_file = os.path.join(td, "usage.json")
+            def reserve():
+                try:
+                    return zapi._reserve_request()
+                except zapi.ZapiError:
+                    return None
+            with patch.object(zapi, "USAGE_FILE", usage_file), patch.object(zapi, "budget", return_value=3):
+                with ThreadPoolExecutor(max_workers=12) as pool:
+                    results = list(pool.map(lambda _: reserve(), range(12)))
+                self.assertEqual(sum(x is not None for x in results), 3)
+                self.assertEqual(zapi.usage()["count"], 3)
+
+
 class HistoryMergeTests(unittest.TestCase):
     def test_backfill_merges_new_dates_and_preserves_existing_dates(self):
         with tempfile.TemporaryDirectory() as td:
