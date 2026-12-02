@@ -141,6 +141,25 @@ class OptimizationNullSharpeTests(unittest.TestCase):
         self.assertIsNone(result["med"])
         self.assertTrue(all(row["sharpe"] is None for row in result["rows"]))
 
+    def test_portfolio_walkforward_handles_all_flat_training_folds(self):
+        dates = [date(2026, 1, 1) + __import__("datetime").timedelta(days=i) for i in range(100)]
+        prices = {"A": [100.0] * 100, "B": [200.0] * 100}
+        with patch.object(server, "DATES", dates), patch.object(server, "PRICES", prices), patch.object(server, "GROUPS", {"Global": ["A", "B"]}), patch.object(server, "VOL", {}):
+            result = server.pwf({"asset": ["A"], "strat": ["sma"], "train": ["60"], "test": ["10"], "rules": ["0"]})
+        self.assertNotIn("error", result)
+        self.assertIsNone(result["mean_is"])
+        self.assertIsNone(result["eff"])
+        self.assertIsNone(result["full"]["sh"])
+
+    def test_multi_asset_walkforward_handles_all_flat_assets(self):
+        dates = [date(2026, 1, 1) + __import__("datetime").timedelta(days=i) for i in range(100)]
+        prices = {"A": [100.0] * 100, "B": [200.0] * 100}
+        with patch.object(server, "DATES", dates), patch.object(server, "PRICES", prices), patch.object(server, "GROUPS", {"Global": ["A", "B"]}), patch.object(server, "VOL", {}):
+            result = server.mwf({"strat": ["sma"], "train": ["60"], "test": ["10"], "rules": ["0"]})
+        self.assertNotIn("error", result)
+        self.assertIsNone(result["medOOS"])
+        self.assertIsNone(result["medIS"])
+
     def test_walkforward_handles_all_flat_training_folds(self):
         dates = [date(2026, 1, 1) + __import__("datetime").timedelta(days=i) for i in range(100)]
         prices = {"A": [100.0] * 100}
