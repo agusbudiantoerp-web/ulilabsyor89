@@ -320,18 +320,28 @@ def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False):
 
 
 def stats(eq, trades):
-    r = [eq[i] / eq[i - 1] - 1 for i in range(1, len(eq))]
+    # Guard invalid equity paths; metrics must never silently emit NaN/inf.
+    if len(eq) < 2 or not all(math.isfinite(float(x)) for x in eq) or eq[0] <= 0:
+        return dict(ret=None, cagr=None, sharpe=None, sortino=None, mdd=None, calmar=None,
+                    n=len(trades), pf=None, win=None, exp=None, rr=None)
+    r = [eq[i] / eq[i - 1] - 1 for i in range(1, len(eq)) if eq[i - 1] > 0]
+    if len(r) != len(eq) - 1:
+        return dict(ret=None, cagr=None, sharpe=None, sortino=None, mdd=None, calmar=None,
+                    n=len(trades), pf=None, win=None, exp=None, rr=None)
     m = sum(r) / len(r)
-    sd = (sum((x - m) ** 2 for x in r) / len(r)) ** .5 or 1e-9
-    dn = (sum(min(x, 0) ** 2 for x in r) / len(r)) ** .5 or 1e-9
-    peak, mdd = eq[0], 0
+    sd = (sum((x - m) ** 2 for x in r) / len(r)) ** .5
+    dn = (sum(min(x, 0) ** 2 for x in r) / len(r)) ** .5
+    peak, mdd = eq[0], 0.0
     for v in eq:
         peak = max(peak, v); mdd = max(mdd, (peak - v) / peak)
     w = [t["pnl"] for t in trades if t["pnl"] > 0]
     l = [-t["pnl"] for t in trades if t["pnl"] <= 0]
-    cagr = (eq[-1] / eq[0]) ** (252 / len(eq)) - 1
-    return dict(ret=eq[-1] / eq[0] - 1, cagr=cagr, sharpe=m / sd * 252 ** .5, sortino=m / dn * 252 ** .5, mdd=mdd,
-                calmar=cagr / mdd if mdd else None, n=len(trades),
+    periods = len(eq) - 1
+    cagr = (eq[-1] / eq[0]) ** (252 / periods) - 1 if eq[-1] > 0 else None
+    sharpe = m / sd * 252 ** .5 if sd > 0 else None
+    sortino = m / dn * 252 ** .5 if dn > 0 else None
+    return dict(ret=eq[-1] / eq[0] - 1, cagr=cagr, sharpe=sharpe, sortino=sortino, mdd=mdd,
+                calmar=cagr / mdd if cagr is not None and mdd else None, n=len(trades),
                 pf=sum(w) / sum(l) if l and sum(l) > 0 else None,
                 win=len(w) / len(trades) if trades else None,
                 exp=sum(t["pnl"] for t in trades) / len(trades) if trades else None,
