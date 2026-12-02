@@ -131,6 +131,75 @@ def _find_metric(lines: list[str], patterns: tuple[str, ...], exclude: tuple[str
                     return value, current_page
     return None
 
+
+def extract_core_statement_candidates_from_pdf_text(
+    text: str, *, source_url: str, source_name: str, period: str,
+    document_sha256: str | None = None,
+) -> dict:
+    """Find statement-line candidates; never normalize or apply them to RIM.
+
+    Financial statement PDFs vary in locale, scale, consolidation scope and
+    period presentation. The parser therefore preserves raw tokens and page
+    references for analyst review rather than guessing units or accounting basis.
+    """
+    specs = {
+        "equity": (
+            r"(?:total\s+)?equity\s+attributable\s+to\s+(?:the\s+)?owners?\s+of\s+(?:the\s+)?parent",
+            r"ekuitas\s+yang\s+dapat\s+diatribusikan\s+kepada\s+pemilik\s+entitas\s+induk",
+        ),
+        "net_income": (
+            r"(?:profit|loss|net\s+income)\s+for\s+(?:the\s+)?(?:year|period)\s+attributable\s+to\s+(?:the\s+)?owners?\s+of\s+(?:the\s+)?parent",
+            r"laba\s+rugi\s+(?:tahun|periode)\s+berjalan\s+yang\s+dapat\s+diatribusikan\s+kepada\s+pemilik\s+entitas\s+induk",
+        ),
+        "shares": (
+            r"(?:number\s+of\s+)?(?:issued\s+and\s+)?outstanding\s+shares",
+            r"jumlah\s+saham\s+yang\s+beredar",
+        ),
+        "average_equity": (
+            r"average\s+(?:total\s+)?equity\s+attributable\s+to\s+(?:the\s+)?owners?\s+of\s+(?:the\s+)?parent",
+            r"rata[- ]rata\s+ekuitas\s+yang\s+dapat\s+diatribusikan\s+kepada\s+pemilik\s+entitas\s+induk",
+        ),
+    }
+    candidates = {}
+    current_page = 1
+    for line in str(text or "").splitlines():
+        marker = re.search(r"\[\[PAGE:(\d+)\]\]", line)
+        if marker:
+            current_page = int(marker.group(1))
+            line = line[marker.end():]
+        compact = re.sub(r"\s+", " ", line).strip()
+        if not compact:
+            continue
+        for field, patterns in specs.items():
+            if field in candidates or not any(re.search(pattern, compact, re.I) for pattern in patterns):
+                continue
+            # Preserve the token exactly: commas/dots can be decimal or grouping
+            # separators and must not be interpreted without the document's unit.
+            number = re.search(r"(?<![A-Za-z])\(?-?\d[\d., ]*\d\)?|(?<![A-Za-z])\(?-?\d\)?", compact)
+            if number:
+                candidates[field] = {
+                    "raw_value": number.group(0).strip(),
+                    "normalized_value": None,
+                    "unit": "UNRESOLVED — analyst must identify document scale",
+                    "period": period,
+                    "source_url": source_url,
+                    "source_name": source_name,
+                    "page": current_page,
+                    "source_line": compact[:500],
+                    "accounting_basis": "REVIEW REQUIRED — confirm consolidated/parent attribution and period basis",
+                    "confidence": "REVIEW",
+                }
+    required = ("equity", "net_income", "shares", "average_equity")
+    return {
+        "source_name": source_name, "source_url": source_url,
+        "source_period": period, "document_sha256": document_sha256,
+        "core_candidates": candidates,
+        "missing_core_candidates": [field for field in required if field not in candidates],
+        "analyst_review_required": True,
+        "auto_applied_to_rim": False,
+        "status": "REVIEW REQUIRED",
+    }
+
 def extract_metrics_from_pdf_text(text: str, *, source_url: str, source_name: str,
                                   period: str, document_sha256: str | None = None,
                                   roe_definition_mode: str = "explicit") -> dict:
@@ -362,6 +431,11 @@ def extract_uploaded_bank_filing(pdf_bytes: bytes, *, ticker: str, source_name: 
                 extraction_method=extraction_mode,
             )
     result = extract_metrics_from_pdf_text(
+        text, source_url=str(source_url or "").strip(),
+        source_name=str(source_name or "Uploaded bank filing").strip(),
+        period=period, document_sha256=sha256(pdf_bytes).hexdigest(),
+    )
+    result["core_statement_review"] = extract_core_statement_candidates_from_pdf_text(
         text, source_url=str(source_url or "").strip(),
         source_name=str(source_name or "Uploaded bank filing").strip(),
         period=period, document_sha256=sha256(pdf_bytes).hexdigest(),
