@@ -24,6 +24,11 @@ class PEVCRepositoryContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             repo.save_source_document("../escape", "target-1", {})
 
+    def test_verified_status_cannot_be_self_asserted(self):
+        repo = PEVCRepository("https://issuer.example|subject-123", connect=lambda: self.fail("DB must not be called"))
+        with self.assertRaises(ValueError):
+            repo.save_source_document("doc-1", "target-1", {"source": "example"}, status="VERIFIED")
+
     def test_non_finite_payload_rejected(self):
         with self.assertRaises(ValueError):
             _json({"irr": float("nan")})
