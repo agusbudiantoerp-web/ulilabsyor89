@@ -11,6 +11,13 @@ class ExceptionUiSafetyTests(unittest.TestCase):
         self.assertNotIn("st.exception(", source)
         self.assertIn("type(exc).__name__", source)
 
+    def test_idx_pages_do_not_render_raw_exceptions(self):
+        source = (REPOSITORY_ROOT / "integrated-investment-terminal" / "idx_terminal" / "app.py").read_text(encoding="utf-8")
+        self.assertNotIn("st.exception(", source)
+        self.assertNotIn("Halaman gagal dimuat: {e}", source)
+        self.assertIn("IDX page failed", source)
+        self.assertIn("type(exc).__name__", source)
+
     def test_pevc_persistence_does_not_render_raw_exceptions(self):
         source = (REPOSITORY_ROOT / "pevc-terminal" / "app.py").read_text(encoding="utf-8")
         self.assertNotIn("st.exception(", source)
