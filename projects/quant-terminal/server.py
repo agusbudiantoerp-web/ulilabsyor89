@@ -264,49 +264,41 @@ def t_dn(p):
 def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     """Daily-close proxy for IDX auto-rejection on the Main/Development/New Economy boards.
 
-    Uses the effective standard-board price bands. This is not an intraday JATS
-    queue/fill simulation; Accelerated and Watchlist board rules are not modeled.
+    Uses the rule effective on the current trading date and the standard-board
+    price bands. It does not simulate intraday JATS order queues or partial fills.
     """
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
+    if day < date(2020, 3, 13) or day > date(2026, 12, 31):
+        return False
     if prev_close <= 0 or current_close <= 0:
         return False
 
-    ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
-
-    # Before 28 Sep 2026, the minimum standard-board price was Rp50.
-    if day < date(2026, 9, 28) and prev_close < 50:
-        return False
-
-    # 28 Sep-18 Oct 2026: Rp1-Rp10 nominal Rp1; above Rp10 ARB 15%.
-    if date(2026, 9, 28) <= day < date(2026, 10, 19) and prev_close <= 10:
+    # Rp1-Rp10 nominal Rp1 ARA/ARB, effective 19 Oct-31 Dec 2026.
+    if date(2026, 10, 19) <= day <= date(2026, 12, 31) and prev_close <= 10:
         boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
         return current_close >= boundary if upper else current_close <= boundary
 
-    # 19 Oct 2026: ARB 7% for prices above Rp10; Rp1-Rp10 remain nominal Rp1.
-    if date(2026, 10, 19) <= day < date(2026, 10, 20):
-        if prev_close <= 10:
-            boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
-            return current_close >= boundary if upper else current_close <= boundary
+    # Rp11-Rp14 nominal Rp1 ARB, effective 20 Oct-31 Dec 2026.
+    if date(2026, 10, 20) <= day <= date(2026, 12, 31) and 10 < prev_close <= 14 and not upper:
+        return current_close <= max(1.0, prev_close - 1.0)
+
+    # Before the low-price exception, standard-board shares below Rp50 are excluded.
+    if prev_close < 50 and day < date(2026, 10, 19):
+        return False
+
+    ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
+    if day < date(2023, 6, 5):
         arb_pct = .07
-
-    # 20 Oct-31 Dec 2026: Rp11-Rp14 nominal Rp1 ARB; Rp15+ ARB 7%.
-    elif date(2026, 10, 20) <= day <= date(2026, 12, 31):
-        if prev_close <= 10:
-            boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
-            return current_close >= boundary if upper else current_close <= boundary
-        if 10 < prev_close <= 14 and not upper:
-            return current_close <= max(1.0, prev_close - 1.0)
-        arb_pct = .07
-
-    # From 1 Jan 2027: symmetric ARB by price band as announced by IDX.
-    elif day >= date(2027, 1, 1):
-        arb_pct = ara_pct
-
-    # Historical regimes: ARB was 7% through 4 Jun 2023, then 15%.
+    elif day < date(2023, 9, 4):
+        arb_pct = .15
+    elif day < date(2025, 4, 8):
+        arb_pct = ara_pct  # symmetric ARB effective 4 Sep 2023
+    elif day < date(2026, 10, 19):
+        arb_pct = .15  # BEI adjustment effective 8 Apr 2025
     else:
-        arb_pct = .07 if day < date(2023, 6, 5) else .15
+        arb_pct = .07  # temporary asymmetric ARB effective 19 Oct 2026
 
     if upper:
         return current_close >= t_dn(prev_close * (1 + ara_pct))
