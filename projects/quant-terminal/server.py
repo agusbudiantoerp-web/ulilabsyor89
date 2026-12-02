@@ -4,7 +4,7 @@ Jalankan:  python server.py   ->  buka http://localhost:8000
 Data: jika folder data/ berisi CSV (kolom Date,Close) maka dipakai; jika tidak -> data SIMULASI.
 Nama file: AAPL.csv (grup Global, USD) atau BBCA.JK.csv (grup IDX, Rupiah). Lihat fetch_data.py."""
 import csv, glob, json, math, os, random, threading, webbrowser
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from universe import LQ45, AR_BANDS, SECTORS, STRESS_WINDOWS
