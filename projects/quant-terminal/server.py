@@ -270,7 +270,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day < date(2020, 3, 10):
+    if day < date(2020, 3, 10) or day > date(2026, 12, 31):
         return False
 
     # Rp1-Rp10 has a nominal Rp1 limit since the minimum-price rule took effect
@@ -278,6 +278,10 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     if day >= date(2026, 9, 28) and prev_close <= 10:
         boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
         return current_close >= boundary - .01 if upper else current_close <= boundary + .01
+    if date(2026, 10, 20) <= day <= date(2026, 12, 31) and 10 < prev_close <= 14:
+        if upper:
+            return current_close / prev_close - 1 >= .35 * .99
+        return current_close <= max(1.0, prev_close - 1.0) + .01
     if day < date(2026, 9, 28) and prev_close < 50:
         return False
 
