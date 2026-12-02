@@ -86,8 +86,9 @@ def configure_neon_storage_environment(secrets, environ=None) -> bool:
 
 
 def configure_neon_database_environment(secrets, environ=None) -> bool:
-    """Expose only the server-side Neon application DSN to psycopg."""
+    """Accept only the restricted Preview runtime role's server-side DSN."""
     import os
+    from urllib.parse import unquote, urlsplit
 
     target = os.environ if environ is None else environ
     value = None
@@ -102,7 +103,24 @@ def configure_neon_database_environment(secrets, environ=None) -> bool:
             value = secrets.get("DATABASE_URL")
         except Exception:
             value = None
-    if value and str(value).strip().startswith(("postgresql://", "postgres://")):
-        target["DATABASE_URL"] = str(value).strip()
+    if not value:
+        value = target.get("DATABASE_URL")
+
+    raw = str(value or "").strip()
+    try:
+        parsed = urlsplit(raw)
+        username = unquote(parsed.username or "")
+        valid = (
+            parsed.scheme in {"postgres", "postgresql"}
+            and username == "ai_equity_preview_runtime"
+            and bool(parsed.hostname)
+            and bool(parsed.path.strip("/"))
+        )
+    except Exception:
+        valid = False
+
+    if valid:
+        target["DATABASE_URL"] = raw
         return True
-    return bool(target.get("DATABASE_URL", "").startswith(("postgresql://", "postgres://")))
+    target.pop("DATABASE_URL", None)
+    return False
