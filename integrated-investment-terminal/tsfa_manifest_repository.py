@@ -168,3 +168,27 @@ class TSFAManifestRepository:
                 keys = ("version_id","object_key","content_sha256","byte_length",
                         "content_type","schema_version","created_at","metadata")
                 return dict(zip(keys, row))
+
+    def list_versions(self, market: str, ticker: str) -> list[dict]:
+        owner, market_value, ticker_value, _ = _validate(
+            self.owner_id, market, ticker, "V0001"
+        )
+        with self._transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT m.version_id, m.object_key, m.content_sha256,
+                    m.byte_length, m.content_type, m.schema_version, m.created_at,
+                    m.metadata, (h.active_version = m.version_id) AS is_active
+                    FROM tsfa_dataset_manifests m
+                    LEFT JOIN tsfa_dataset_heads h
+                      ON (h.owner_id,h.market,h.ticker)=
+                         (m.owner_id,m.market,m.ticker)
+                    WHERE m.owner_id=%s AND m.market=%s AND m.ticker=%s
+                    ORDER BY m.created_at DESC, m.version_id DESC""",
+                    (owner, market_value, ticker_value),
+                )
+                rows = cur.fetchall()
+                keys = ("version_id","object_key","content_sha256","byte_length",
+                        "content_type","schema_version","created_at","metadata","is_active")
+                return [dict(zip(keys, row)) for row in rows]
+
