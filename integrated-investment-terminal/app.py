@@ -216,6 +216,11 @@ if engine == "IDX Terminal":
 st.sidebar.divider()
 st.sidebar.caption(f"Signed in: {identity['email'] or identity['subject_id']}")
 st.sidebar.caption(f"Role: {identity['role']}")
+st.sidebar.caption(
+    "TSFA Neon object storage: configured"
+    if neon_storage_configured
+    else "TSFA Neon object storage: not configured"
+)
 if identity["role"] != "admin":
     st.sidebar.caption("IDX / PE/VC / TSFA dibatasi untuk admin sampai RBAC per-engine tersedia.")
 if st.sidebar.button("Logout", use_container_width=True):
