@@ -261,21 +261,41 @@ def t_dn(p):
     t = tick(p); return math.floor(p / t + 1e-9) * t
 
 
-def idx_limit_hit(prev_close, current_close, upper):
-    """Approximate daily-close ARA/ARB lock using the IDX rule snapshot effective 20 Oct 2026."""
-    if prev_close <= 10:
-        limit = 1.0
-        boundary = prev_close + limit if upper else max(1.0, prev_close - limit)
-        return current_close >= boundary - .01 if upper else current_close <= boundary + .01
-    if not upper and prev_close <= 14:
-        return current_close <= max(1.0, prev_close - 1.0) + .01
-    bands = AR_BANDS if upper else ARB_BANDS
-    pct = next(value for ceiling, value in bands if prev_close <= ceiling)
+def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
+    """Daily-close proxy for standard-board IDX auto-rejection using the rule effective on trade_date.
+    Returns False outside documented standard-board regimes; board-specific rules need board metadata.
+    """
+    day = trade_date or date.today()
+    if isinstance(day, str):
+        day = date.fromisoformat(day[:10])
+    if day >= date(2026, 10, 19):
+        if prev_close <= 10:
+            boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
+            return current_close >= boundary - .01 if upper else current_close <= boundary + .01
+        if prev_close <= 14:
+            if upper:
+                return current_close / prev_close - 1 >= .35 * .99
+            return current_close <= max(1.0, prev_close - 1.0) + .01
+        arb_pct = .07
+    else:
+        # Do not guess before the documented regime or for sub-Rp50 board-specific securities.
+        if day < date(2020, 3, 9) or prev_close < 50:
+            return False
+        if date(2023, 6, 5) <= day < date(2023, 9, 4):
+            arb_pct = .15
+        elif date(2023, 9, 4) <= day < date(2025, 4, 8):
+            arb_pct = None
+        elif date(2025, 4, 8) <= day < date(2026, 10, 19):
+            arb_pct = .15
+        else:
+            arb_pct = .07
+    ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
+    pct = ara_pct if upper or arb_pct is None else arb_pct
     change = current_close / prev_close - 1
     return change >= .99 * pct if upper else change <= -.99 * pct
 
 
-def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False):
+def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False, date_offset=0):
     """Akuntansi berbasis lembar: lot>0 -> bulatkan ke kelipatan lot; ticks -> fill dibulatkan ke tick (merugikan)."""
     up, dn = (t_up, t_dn) if ticks else (lambda p: p, lambda p: p)
     cash, sh, entry, e_i, e_eq, blocked, days_in = cap, 0.0, 0.0, 0, cap, 0, 0
@@ -293,7 +313,7 @@ def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False):
     def hit(i, upd):  # close hari i terkunci ARA (upd=True) / ARB (upd=False)? -> order tidak bisa dieksekusi
         if not limits:
             return False
-        return idx_limit_hit(c[i - 1], c[i], upd)
+        return idx_limit_hit(c[i - 1], c[i], upd, DATES[date_offset + i] if date_offset + i < len(DATES) else None)
 
     dl = 0  # jumlah hari order tertunda karena ARA/ARB
     for i in range(1, len(c)):
@@ -536,7 +556,7 @@ def walkforward(q):
     base = [(a, b) for a in fs for b in ss if okc(a, b)]
     sg = {k: signals(strat, c, v, k[0], k[1], P["vm"], P["lo"]) for k in base}  # sinyal kausal: hanya memakai data sebelum bar t
     combos = [(a, b, st) for a, b in base for st in stops]
-    bt = lambda i0, i1, k, cp: backtest(c[i0:i1], sg[k[:2]][i0:i1], k[2], cp, P["fee"], P["lot"], P["rules"], P["rules"])
+    bt = lambda i0, i1, k, cp: backtest(c[i0:i1], sg[k[:2]][i0:i1], k[2], cp, P["fee"], P["lot"], P["rules"], P["rules"], i0)
     folds, oos, cur, trs, o0, vl, start = [], None, cap, [], None, [], train
     while start + test <= n:
         lo = 0 if anch else start - train
@@ -574,7 +594,7 @@ def walkforward(q):
 
 
 def ar_hit(c, i, upd):
-    return idx_limit_hit(c[i - 1], c[i], upd)
+    return idx_limit_hit(c[i - 1], c[i], upd, DATES[i] if i < len(DATES) else None)
 
 
 def make_rank(kind, syms, px=None):
