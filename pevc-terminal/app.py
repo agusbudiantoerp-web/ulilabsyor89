@@ -181,18 +181,27 @@ with tabs[7]:
     st.subheader('Neon tenant-scoped persistence')
     verified_context=globals().get('INTEGRATED_IDENTITY')
     if isinstance(verified_context,dict) and verified_context.get('principal') and os.environ.get('DATABASE_URL'):
-        st.caption('Identity scope is derived from the authenticated OIDC session. The workbook SHA-256 and source metadata are stored; the binary workbook itself is not yet archived to object storage. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
-        if st.button('Persist PE/VC review metadata to Neon',type='primary',key='pevc_persist_review_package'):
+        st.caption('Identity scope is derived from the authenticated OIDC session. The original workbook is archived as an immutable, tenant-scoped private object before its metadata and model outputs are committed to Neon. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
+        if st.button('Archive workbook and persist PE/VC package',type='primary',key='pevc_persist_review_package'):
             try:
                 from pevc_persistence import PEVCRepository
+                from pevc_object_storage import PEVCSourceObjectStore
+                source_store=PEVCSourceObjectStore(verified_context['principal'])
                 repository=PEVCRepository(verified_context['principal'])
                 entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
                 dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
+                source_object=source_store.put_source(
+                    entity_id=entity_id, filename=source_name, content=file_bytes,
+                    content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                )
                 records={
                     'source_document':{
                         'record_id':'source-'+source_key,
                         'payload':{'filename':source_name,'sha256':source_audit['SHA-256'],
-                                   'source_type':'user_uploaded_workbook','row_count':int(len(fin)),
+                                   'object_key':source_object['object_key'],
+                                   'object_byte_length':source_object['byte_length'],
+                                   'object_content_type':source_object['content_type'],
+                                   'source_type':'private_object_storage_workbook','row_count':int(len(fin)),
                                    'currency_policy':'No implicit currency conversion; source workbook currency must be documented.'}
                     },
                     'diligence_check':{
@@ -229,9 +238,9 @@ with tabs[7]:
                     },
                 }
                 saved=repository.save_review_package(entity_id,records)
-                st.success(f'PE/VC review package tersimpan secara atomik: {len(saved)} record dan audit event per record.')
+                st.success(f'Workbook terarsip privat dan paket PE/VC tersimpan secara atomik: {len(saved)} record, plus audit event per record.')
             except Exception as exc:
-                st.error('Penyimpanan PE/VC belum berhasil. Periksa apakah migrasi PE/VC sudah diterapkan pada Preview branch dan runtime role memiliki grant yang diperlukan.')
+                st.error('Penyimpanan PE/VC belum berhasil. Periksa konfigurasi private S3 dan apakah migrasi PE/VC sudah diterapkan pada Preview branch serta runtime role memiliki grant yang diperlukan.')
                 st.exception(exc)
     else:
         st.info('Persistence belum aktif: jalankan melalui Integrated Investment Terminal dengan OIDC terverifikasi dan konfigurasi Neon runtime. Jangan memasukkan owner ID secara manual.')
