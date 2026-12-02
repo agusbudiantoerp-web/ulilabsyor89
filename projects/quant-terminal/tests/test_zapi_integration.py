@@ -78,12 +78,13 @@ class BacktestTimingTests(unittest.TestCase):
         self.assertAlmostEqual(trades[0]["p1"], 110.0)
         self.assertGreater(equity[-1], 10000.0)
 
-    def test_backtest_does_not_enter_on_first_bar_signal(self):
+    def test_backtest_executes_signal_one_bar_after_it_is_observed(self):
         equity, trades, exposure, delayed = server.backtest(
-            [100.0, 101.0, 102.0], [1, 0, 0], 0, 10000.0
+            [100.0, 101.0, 102.0], [0, 1, 1], 0, 10000.0
         )
-        self.assertEqual(trades, [])
-        self.assertEqual(equity, [10000.0, 10000.0, 10000.0])
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["i0"], 2)
+        self.assertEqual(trades[0]["p0"], 102.0)
 
 
 class CorrelationValidationTests(unittest.TestCase):
