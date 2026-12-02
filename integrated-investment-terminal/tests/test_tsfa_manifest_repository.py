@@ -70,7 +70,7 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
         head_upserts = [s for s, _ in statements if "INSERT INTO tsfa_dataset_heads" in s]
         self.assertEqual(len(head_upserts), 1)
         self.assertIn(
-            "WHERE tsfa_dataset_heads.active_version < EXCLUDED.active_version",
+            "WHERE substring(tsfa_dataset_heads.active_version FROM 2)::numeric < substring(EXCLUDED.active_version FROM 2)::numeric",
             head_upserts[0],
         )
         self.assertTrue(any("INSERT INTO tsfa_dataset_events" in s for s,p in statements))
