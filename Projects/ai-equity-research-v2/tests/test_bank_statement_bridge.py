@@ -46,6 +46,20 @@ class BankStatementBridgeTests(unittest.TestCase):
         self.assertEqual(result["core_fundamentals_attestation"]["ticker"], "BBRI")
         self.assertEqual(data["ratios"], {})
 
+    def test_interim_net_income_is_annualized_before_roe_calculation(self):
+        data, packet = sample()
+        packet["net_income_annualization_factor"] = 4 / 3
+        result = validate_and_apply_official_statement(data, packet)
+        self.assertAlmostEqual(
+            result["ratios"]["Net income attributable to parent"],
+            56_000_000_000_000,
+        )
+        self.assertAlmostEqual(result["ratios"]["Calculated ROE (%)"], 20.0)
+        self.assertAlmostEqual(
+            result["core_fundamentals_attestation"]["net_income_annualization_factor"],
+            4 / 3,
+        )
+
     def test_official_filing_replaces_older_provider_statement_periods(self):
         data, packet = sample()
         data["latest_balance_period"] = "2025-12-31"
