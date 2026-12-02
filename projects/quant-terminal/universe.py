@@ -3,9 +3,11 @@ LQ45 = ("ACES ADRO AKRA AMMN AMRT ANTM ARTO ASII BBCA BBNI BBRI BBTN BMRI BRIS B
         "ESSA GOTO HRUM ICBP INCO INDF INKP INTP ISAT ITMG JPFA KLBF MAPI MDKA MEDC MTEL PGAS PGEO PTBA SIDO "
         "SMGR TLKM TOWR UNTR UNVR").split()
 
-# Batas auto-reject (ARA/ARB) papan reguler, dipakai simetris, berdasarkan harga penutupan sebelumnya:
-# (harga < batas) -> persentase. VERIFIKASI dengan aturan IDX terbaru: persentase ini pernah berubah beberapa kali.
+# Batas ARA saham papan utama/pengembangan/ekonomi baru.
+# Snapshot ketentuan BEI efektif 20 Okt-31 Des 2026; bukan rekonstruksi historis.
 AR_BANDS = [(200, .35), (5000, .25), (float("inf"), .20)]
+# ARB asimetris 7% untuk harga > Rp14; harga Rp1-Rp14 memakai batas nominal Rp1.
+ARB_BANDS = [(float("inf"), .07)]
 
 # Sektor (klasifikasi IDX-IC, PERKIRAAN dari ingatan; verifikasi dan koreksi sesuai data resmi IDX). Simbol di luar peta = "Lainnya".
 SECTORS = {
