@@ -71,6 +71,13 @@ class PEVCRepositoryContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PEVCRepository("  ")
 
+    def test_malformed_oidc_principals_rejected(self):
+        for principal in ("subject-only", "http://issuer.example|subject",
+                          "https://issuer.example|   ", "https://bad issuer|subject"):
+            with self.subTest(principal=principal):
+                with self.assertRaises(ValueError):
+                    PEVCRepository(principal)
+
     def test_unknown_kind_rejected_before_database_access(self):
         repo = PEVCRepository("https://issuer.example|subject-123", connect=lambda: self.fail("DB must not be called"))
         with self.assertRaises(ValueError):
