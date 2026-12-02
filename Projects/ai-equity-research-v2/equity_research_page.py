@@ -341,6 +341,11 @@ def render_equity_research():
             with st.form("bank_core_statement_bridge_form"):
                 bridge_period = st.text_input("Core statement reporting period (YYYY-MM-DD)", value=bank_source_period)
                 bridge_currency = st.selectbox("Statement currency", ["IDR"], index=0)
+                net_income_annualization_factor = st.number_input(
+                    "Net income annualization factor",
+                    min_value=0.25, max_value=4.0, value=1.0, step=0.05,
+                    help="Gunakan 1,00 untuk full-year. Untuk angka YTD interim, annualisasikan sesuai jumlah bulan (contoh 9M = 12/9 = 1,3333). Catat definisinya pada basis net income."
+                )
                 bridge_fields = {}
                 bridge_specs = [
                     ("equity", "Equity attributable to parent", ["IDR", "IDR_THOUSAND", "IDR_MILLION", "IDR_BILLION"]),
@@ -364,6 +369,7 @@ def render_equity_research():
                     "source_name": bank_source_name,
                     "source_url": bank_source_url,
                     "document_sha256": bridge_sha,
+                    "net_income_annualization_factor": net_income_annualization_factor,
                     "analyst_confirmed": bool(bank_source_confirmed),
                     "fields": bridge_fields,
                 }
