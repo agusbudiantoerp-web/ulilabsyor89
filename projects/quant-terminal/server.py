@@ -288,7 +288,9 @@ def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False):
     for i in range(1, len(c)):
         pos = (sh > 0) - (sh < 0)
         days_in += bool(pos)
-        sg = sig[i]
+        # Use the previous completed bar's signal; execute on the next bar.
+        # Close-only daily data uses next-close as an execution proxy, not same-bar fill.
+        sg = sig[i - 1]
         if blocked and sg != blocked:
             blocked = 0
         stopped = bool(pos and stop and pos * (c[i] / entry - 1) <= -stop / 100)
