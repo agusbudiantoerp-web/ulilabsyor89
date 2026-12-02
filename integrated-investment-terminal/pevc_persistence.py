@@ -83,8 +83,9 @@ class PEVCRepository:
         entity = str(entity_id or "").strip()
         if not _ID_RE.fullmatch(rid) or not _ID_RE.fullmatch(entity):
             raise ValueError("record_id dan entity_id harus identifier valid.")
-        if not status or len(str(status)) > 40:
-            raise ValueError("Status record tidak valid.")
+        status_value = str(status or "").strip().upper()
+        if status_value not in {"DRAFT", "REVIEW_REQUIRED", "REJECTED"}:
+            raise ValueError("Status hanya dapat disimpan sebagai DRAFT, REVIEW_REQUIRED, atau REJECTED; VERIFIED memerlukan workflow review terotorisasi.")
         payload_json = _json(payload)
         digest = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         source = source_fingerprint or digest
@@ -98,7 +99,7 @@ class PEVCRepository:
                     VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s)
                     ON CONFLICT (owner_id, record_id) DO NOTHING
                     RETURNING record_id, payload_sha256, created_at""",
-                    (self.owner_id, rid, entity, str(status), payload_json, digest, source, self.actor_id),
+                    (self.owner_id, rid, entity, status_value, payload_json, digest, source, self.actor_id),
                 )
                 row = cur.fetchone()
                 if row is None:
@@ -117,7 +118,7 @@ class PEVCRepository:
                     (self.owner_id, self.actor_id, entity, kind, rid, digest),
                 )
         return {"record_id": rid, "entity_id": entity, "kind": kind,
-                "status": str(status), "payload_sha256": digest,
+                "status": status_value, "payload_sha256": digest,
                 "created_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2])}
 
     def save_source_document(self, record_id: str, entity_id: str, payload: Mapping, *, status="REVIEW_REQUIRED"):
