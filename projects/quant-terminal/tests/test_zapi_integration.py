@@ -64,6 +64,41 @@ class ZapiFreshnessTests(unittest.TestCase):
                 self.assertFalse(zapi._fresh(fp))
 
 
+class CsvLoaderValidationTests(unittest.TestCase):
+    def test_loader_skips_invalid_rows_sorts_dates_and_keeps_latest_duplicate(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            first = date(2025, 1, 1)
+            with open(fp, "w", encoding="utf-8") as handle:
+                handle.write("Date,Close,Volume\\n")
+                for i in range(300):
+                    day = (first + __import__("datetime").timedelta(days=i)).isoformat()
+                    handle.write(f"{day},100,1000\\n")
+                handle.write("not-a-date,120,1000\\n")
+                handle.write("2025-01-01,nan,1000\\n")
+                handle.write("2025-01-01,101,broken\\n")
+                handle.write("2025-01-01,102,1200\\n")
+            with patch.object(server, "DATA_DIR", td):
+                loaded = server.csv_prices()
+            self.assertIsNotNone(loaded)
+            dates, prices, volumes, groups, source = loaded
+            self.assertEqual(source, "CSV")
+            self.assertEqual(len(dates), 300)
+            self.assertEqual(prices["BBCA"][0], 102.0)
+            self.assertEqual(volumes["BBCA"][0], 1200.0)
+            self.assertEqual(groups["IDX"], ["BBCA"])
+
+    def test_loader_reports_csv_with_no_valid_rows_instead_of_crashing(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            with open(fp, "w", encoding="utf-8") as handle:
+                handle.write("Date,Close,Volume\\ninvalid,NaN,10\\n2025-01-01,-5,20\\n")
+            with patch.object(server, "DATA_DIR", td):
+                loaded = server.csv_prices()
+            self.assertIsNone(loaded)
+            self.assertTrue(any("BBCA" in item for item in server.DROPPED))
+
+
 class QuotaReservationTests(unittest.TestCase):
     def test_concurrent_reservations_never_exceed_local_budget(self):
         from concurrent.futures import ThreadPoolExecutor
