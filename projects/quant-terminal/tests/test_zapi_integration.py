@@ -64,6 +64,25 @@ class ZapiFreshnessTests(unittest.TestCase):
                 self.assertFalse(zapi._fresh(fp))
 
 
+class BacktestStatisticsTests(unittest.TestCase):
+    def test_cagr_uses_number_of_return_periods_not_equity_points(self):
+        result = server.stats([100.0, 110.0, 121.0], [])
+        self.assertAlmostEqual(result["ret"], 0.21)
+        self.assertAlmostEqual(result["cagr"], 1.1 ** 252 - 1)
+
+    def test_flat_equity_does_not_report_infinite_sharpe_or_sortino(self):
+        result = server.stats([100.0, 100.0, 100.0], [])
+        self.assertIsNone(result["sharpe"])
+        self.assertIsNone(result["sortino"])
+
+    def test_invalid_or_too_short_equity_returns_unavailable_metrics(self):
+        for equity in ([100.0], [0.0, 100.0], [100.0, float("nan")]):
+            result = server.stats(equity, [])
+            self.assertIsNone(result["ret"])
+            self.assertIsNone(result["cagr"])
+            self.assertIsNone(result["mdd"])
+
+
 class BacktestTimingTests(unittest.TestCase):
     def test_backtest_uses_previous_bar_signal_not_same_bar_signal(self):
         prices = [100.0, 100.0, 110.0, 110.0]
