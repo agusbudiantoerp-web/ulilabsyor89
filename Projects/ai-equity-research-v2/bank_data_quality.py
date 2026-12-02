@@ -184,7 +184,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     checks.append({
         "Check": "RIM core input provenance",
         "Value": core_input_provenance["provider"],
-        "Status": "REVIEW REQUIRED",
+        "Status": "PASS" if data.get("core_fundamentals_official") is True else "REVIEW REQUIRED",
         "Detail": (
             "Book equity, net income and shares used by RIM are provider fields. "
             "An official ratios PDF does not verify these core valuation inputs; "
@@ -271,6 +271,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         and period_matches
         and source_url_official
         and source_confirmed is True
+        and data.get("core_fundamentals_official") is True
     )
     all_ratios = all(entered.get(field) is not None for field in BANK_RATIO_FIELDS)
     core_ok = not missing and equity is not None and equity > 0
@@ -289,7 +290,9 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     if missing:
         notes.append("Missing required fields: " + ", ".join(missing))
     if not source_ok:
-        notes.append("To mark VERIFIED, provide a valid HTTPS filing URL, source name, an ISO reporting date matching both app financial statement periods, and confirm that you personally checked the filing.")
+        notes.append("To mark VERIFIED, provide a valid HTTPS filing URL, source name, an ISO reporting date matching both app financial statement periods, confirm that you personally checked the filing, and reconcile book equity, net income and shares to that same official filing.")
+    if data.get("core_fundamentals_official") is not True:
+        notes.append("RIM core inputs (book equity, net income and shares) have not been reconciled to the official filing; VERIFIED is blocked even when operating ratios are sourced officially.")
     if source_period_value and not period_matches:
         notes.append("The analyst filing period does not match both the balance-sheet and income-statement periods used by the model; VERIFIED is blocked.")
     if balance_period and financial_period and balance_period != financial_period:
