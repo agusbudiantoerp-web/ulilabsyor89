@@ -262,43 +262,51 @@ def t_dn(p):
 
 
 def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
-    """Daily-close proxy for standard-board IDX auto-rejection using the rule effective on trade_date.
-    Returns False outside documented standard-board regimes; board-specific rules need board metadata.
+    """Daily-close proxy for standard-board IDX auto-rejection using documented effective dates.
+
+    This is not an intraday order-book simulation. Securities on the Acceleration/Watchlist
+    boards are excluded because their board-specific limits are not available per symbol.
     """
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day >= date(2026, 10, 20):
-        if prev_close <= 10:
-            boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
-            return current_close >= boundary - .01 if upper else current_close <= boundary + .01
-        if prev_close <= 14 and not upper:
-            return current_close <= max(1.0, prev_close - 1.0) + .01
-        if prev_close <= 14 and upper:
+    # The latest temporary provisions are documented only through 31 Dec 2026.
+    if day < date(2020, 3, 13) or day > date(2026, 12, 31):
+        return False
+
+    # Minimum price floor and Rp1-Rp10 nominal rejection introduced 28 Sep 2026.
+    if day >= date(2026, 9, 28) and prev_close <= 10:
+        boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
+        return current_close >= boundary - .01 if upper else current_close <= boundary + .01
+
+    # Rp11-Rp14 ARB was changed to Rp1 effective 20 Oct 2026.
+    if day >= date(2026, 10, 20) and prev_close <= 14:
+        if upper:
             return current_close / prev_close - 1 >= .35 * .99
-        arb_pct = .07
-    elif day >= date(2026, 10, 19):
-        if prev_close <= 10:
-            boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
-            return current_close >= boundary - .01 if upper else current_close <= boundary + .01
-        arb_pct = .07
-    else:
-        # Historical standard-board approximation; securities below Rp50 are excluded without board metadata.
-        if day < date(2020, 3, 13) or prev_close < 50:
-            return False
-        if day < date(2023, 6, 5):
-            arb_pct = .07
-        elif day < date(2023, 9, 4):
-            arb_pct = .15
-        elif day < date(2025, 4, 8):
-            arb_pct = None
-        else:
-            arb_pct = .15
+        return current_close <= max(1.0, prev_close - 1.0) + .01
+
+    # Before the 28 Sep 2026 minimum-price change, the historical sub-Rp50 rules
+    # cannot be reconstructed safely without board-specific metadata.
+    if day < date(2026, 9, 28) and prev_close < 50:
+        return False
+
     ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
+    if day >= date(2026, 10, 19):
+        arb_pct = .07
+    elif day >= date(2026, 9, 28):
+        arb_pct = .15
+    elif day < date(2023, 6, 5):
+        arb_pct = .07
+    elif day < date(2023, 9, 4):
+        arb_pct = .15
+    elif day < date(2025, 4, 8):
+        arb_pct = None  # symmetric ARB = ARA
+    else:
+        arb_pct = .15
+
     pct = ara_pct if upper or arb_pct is None else arb_pct
     change = current_close / prev_close - 1
     return change >= .99 * pct if upper else change <= -.99 * pct
-
 
 def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False, date_offset=0):
     """Akuntansi berbasis lembar: lot>0 -> bulatkan ke kelipatan lot; ticks -> fill dibulatkan ke tick (merugikan)."""
