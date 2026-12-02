@@ -177,6 +177,59 @@ with tabs[7]:
     st.download_button('Download valuation report (.docx)',make_docx(*args),'PEVC_Investment_Report.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document')
     st.download_button('Download valuation report (.pdf)',make_pdf(*args),'PEVC_Investment_Report.pdf','application/pdf')
     st.info('Memo menggabungkan output model dan register due diligence yang sedang aktif. Dokumen memo teks mencakup lebih banyak modul daripada laporan valuasi DOCX/PDF saat ini.')
+    st.divider()
+    st.subheader('Neon tenant-scoped persistence')
+    verified_context=globals().get('INTEGRATED_IDENTITY')
+    if isinstance(verified_context,dict) and verified_context.get('principal') and os.environ.get('DATABASE_URL'):
+        st.caption('Identity scope is derived from the authenticated OIDC session. Source documents and model outputs remain REVIEW_REQUIRED until independently reviewed.')
+        if st.button('Save PE/VC review package to Neon',type='primary',key='pevc_persist_review_package'):
+            try:
+                from pevc_persistence import PEVCRepository
+                repository=PEVCRepository(verified_context['principal'])
+                entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
+                dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
+                repository.save_source_document(
+                    'source-'+source_key,entity_id,
+                    {'filename':source_name,'sha256':source_audit['SHA-256'],
+                     'source_type':'user_uploaded_workbook','row_count':int(len(fin)),
+                     'currency_policy':'No implicit currency conversion; source workbook currency must be documented.'}
+                )
+                repository.save_diligence_check(
+                    'diligence-'+source_key,entity_id,
+                    {'findings':dd_records,'open_count':int(len(dd_open)),
+                     'high_critical_unresolved':int(len(dd_red))}
+                )
+                repository.save_model_assumption(
+                    'assumptions-'+source_key,entity_id,
+                    {'company':company,'currency':'REVIEW_REQUIRED',
+                     'assumptions':assumptions,'analyst_notes':notes}
+                )
+                repository.save_model_run(
+                    'model-run-'+source_key,entity_id,
+                    {'engine':'PEVC','source_sha256':source_audit['SHA-256'],
+                     'model_status':status,'quality_failures':fails,
+                     'dcf_available':bool(dv),'lbo_moic':lbores.get('moic'),
+                     'lbo_irr':lbores.get('irr')}
+                )
+                repository.save_valuation_output(
+                    'valuation-'+source_key,entity_id,
+                    {'currency':'REVIEW_REQUIRED','enterprise_value':dv.get('enterprise_value') if dv else None,
+                     'equity_value':dv.get('equity_value') if dv else None,
+                     'comparable_medians':{'ev_revenue':compres.get('median_ev_revenue'),
+                                           'ev_ebitda':compres.get('median_ev_ebitda')},
+                     'valuation_status':'REVIEW_REQUIRED'}
+                )
+                repository.save_investment_memo_version(
+                    'memo-'+source_key,entity_id,
+                    {'memo_text':memo_text,'source_sha256':source_audit['SHA-256'],
+                     'version_policy':'Immutable version; create a new source fingerprint for changed inputs.'}
+                )
+                st.success('PE/VC review package tersimpan. Enam record telah dicatat dengan audit event per record.')
+            except Exception as exc:
+                st.error('Penyimpanan PE/VC belum berhasil. Periksa apakah migrasi PE/VC sudah diterapkan pada Preview branch dan runtime role memiliki grant yang diperlukan.')
+                st.exception(exc)
+    else:
+        st.info('Persistence belum aktif: jalankan melalui Integrated Investment Terminal dengan OIDC terverifikasi dan konfigurasi Neon runtime. Jangan memasukkan owner ID secara manual.')
 with st.expander('Input data preview'):
     st.write('Financials'); st.dataframe(fin,use_container_width=True)
     st.write('Comparable companies'); st.dataframe(comp,use_container_width=True)
