@@ -383,6 +383,39 @@ class BankValuationTests(unittest.TestCase):
         pdf = make_pdf_report(data, bank_valuation=valuation)
         self.assertTrue(pdf.startswith(b"%PDF"))
 
+    def test_base_scenario_and_sensitivity_center_reconcile_to_main_rim(self):
+        result = calculate_bank_valuation(
+            sample_bank(), expected_roe=0.18,
+            cost_of_equity=0.12, stable_growth=0.04, years=5
+        )
+        self.assertTrue(result["available"])
+        base_row = result["scenarios"].loc[
+            result["scenarios"]["Scenario"] == "Base"
+        ].iloc[0]
+        self.assertAlmostEqual(
+            base_row["Intrinsic value / share"],
+            result["intrinsic_value_per_share"],
+            places=8,
+        )
+        center_row = result["sensitivity"].loc[
+            (result["sensitivity"]["Cost of equity"] - 0.12).abs() < 1e-12
+        ].iloc[0]
+        self.assertAlmostEqual(
+            center_row["ROE 18.0%"],
+            result["intrinsic_value_per_share"],
+            places=8,
+        )
+
+    def test_scenario_values_are_ordered_for_monotonic_assumptions(self):
+        result = calculate_bank_valuation(
+            sample_bank(), expected_roe=0.18,
+            cost_of_equity=0.12, stable_growth=0.04, years=5
+        )
+        self.assertTrue(result["available"])
+        values = result["scenarios"].set_index("Scenario")["Intrinsic value / share"]
+        self.assertLess(values["Bear"], values["Base"])
+        self.assertLess(values["Base"], values["Bull"])
+
 
 if __name__ == "__main__":
     unittest.main()
