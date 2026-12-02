@@ -123,7 +123,7 @@ class TSFAObjectStore(Protocol):
 
 _KEY_RE = re.compile(
     r"tsfa/v[1-9][0-9]*/owners/[0-9a-f]{64}/datasets/"
-    r"(?:indonesia|us)/[A-Z0-9.^_-]{1,32}/[0-9a-f]{64}\\.csv"
+    r"(?:indonesia|us)/[A-Z0-9.^_-]{1,32}/[0-9a-f]{64}\.csv"
 )
 
 
