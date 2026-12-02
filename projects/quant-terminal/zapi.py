@@ -14,7 +14,7 @@ Endpoint yang dipakai (semua GET https://api.zapi.ink/v1/<kategori:sumber>/<endp
   finance:pluang/running-trades  cetakan transaksi (sisi agresor BUY/SELL)           -> panel Order flow
   finance:pluang/broker-summary  10 broker net beli/jual teratas                     -> panel Order flow (opsional)
   finance:pluang/brokers         klasifikasi broker LOCAL/FOREIGN versi Pluang       -> pengelompokan broker"""
-import json, os, socket, threading, time, urllib.error, urllib.parse, urllib.request
+import json, math, os, socket, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -206,13 +206,25 @@ def _write_history(fp, rows):
                         continue
                     try:
                         date.fromisoformat(day)
-                        merged[day] = (float(close), float(row.get("Volume") or 0))
+                        close_value = float(close)
+                        volume_value = float(row.get("Volume") or 0)
+                        if math.isfinite(close_value) and close_value > 0 and math.isfinite(volume_value) and volume_value >= 0:
+                            merged[day] = (close_value, volume_value)
                     except (TypeError, ValueError):
                         continue
         except (OSError, UnicodeError) as e:
             raise ZapiError(f"Tidak dapat membaca CSV lama {os.path.basename(fp)}: {e}")
     for day, close, volume in rows:
-        merged[str(day)[:10]] = (float(close), float(volume or 0))
+        try:
+            day = str(day)[:10]
+            date.fromisoformat(day)
+            close_value = float(close)
+            volume_value = float(volume or 0)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(close_value) or close_value <= 0 or not math.isfinite(volume_value) or volume_value < 0:
+            continue
+        merged[day] = (close_value, volume_value)
     if not merged:
         raise ZapiError(f"Tidak ada baris riwayat valid untuk {os.path.basename(fp)}")
     tmp = fp + ".tmp"
@@ -254,7 +266,8 @@ def _fresh(fp):
         last_day = date.fromisoformat(last[:10])
     except (OSError, ValueError):
         return False
-    return rows >= 100 and (wib_today() - last_day).days <= 4
+    age_days = (wib_today() - last_day).days
+    return rows >= 100 and 0 <= age_days <= 4
 
 
 def wib_today():
@@ -322,10 +335,12 @@ def _run(mode, symbols, data_dir, years, on_done):
                 for s in files:
                     r = m.get(s)
                     fp = os.path.join(data_dir, f"{s}.JK.csv")
-                    if r and r.get("Close") and str(r.get("Date", ""))[:10] == day and (_csv_last_date(fp) or "") < day:
-                        with open(fp, "a", encoding="utf-8") as f:
-                            f.write(f"{day},{float(r['Close'])},{float(r.get('Volume') or 0)}\n")
-                        S["written"] += 1
+                    if r and r.get("Close") and str(r.get("Date", ""))[:10] == day:
+                        try:
+                            _write_history(fp, [(day, r["Close"], r.get("Volume") or 0)])
+                            S["written"] += 1
+                        except ZapiError as e:
+                            S["errors"].append(f"{s} {day}: {e}")
         S["ok"] = S["written"] > 0 and not S["errors"]
         unit = "berkas" if mode == "backfill" else "baris"
         S["message"] = f"selesai: {S['written']} {unit} diperbarui, {len(S['skipped'])} dilewati, {len(S['errors'])} galat"
