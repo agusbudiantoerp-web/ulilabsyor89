@@ -180,7 +180,10 @@ with tabs[7]:
     st.divider()
     st.subheader('Neon tenant-scoped persistence')
     verified_context=globals().get('INTEGRATED_IDENTITY')
-    if isinstance(verified_context,dict) and verified_context.get('principal') and os.environ.get('DATABASE_URL'):
+    if (isinstance(verified_context,dict) and verified_context.get('principal')
+            and os.environ.get('DATABASE_URL') and os.environ.get('AWS_ACCESS_KEY_ID')
+            and os.environ.get('AWS_SECRET_ACCESS_KEY') and os.environ.get('AWS_ENDPOINT_URL_S3','').startswith('https://')
+            and os.environ.get('AWS_REGION') and os.environ.get('TSFA_OBJECT_STORAGE_BUCKET')):
         st.caption('Identity scope is derived from the authenticated OIDC session. The original workbook is archived as an immutable, tenant-scoped private object before its metadata and model outputs are committed to Neon. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
         if st.button('Archive workbook and persist PE/VC package',type='primary',key='pevc_persist_review_package'):
             try:
@@ -243,7 +246,7 @@ with tabs[7]:
                 st.error('Penyimpanan PE/VC belum berhasil. Periksa konfigurasi private S3 dan apakah migrasi PE/VC sudah diterapkan pada Preview branch serta runtime role memiliki grant yang diperlukan.')
                 st.exception(exc)
     else:
-        st.info('Persistence belum aktif: jalankan melalui Integrated Investment Terminal dengan OIDC terverifikasi dan konfigurasi Neon runtime. Jangan memasukkan owner ID secara manual.')
+        st.info('Persistence belum aktif: dibutuhkan OIDC terverifikasi, Neon runtime DATABASE_URL, serta kredensial server-side private S3 (endpoint HTTPS, region, dan bucket). Jangan memasukkan owner ID atau credential secara manual.')
 with st.expander('Input data preview'):
     st.write('Financials'); st.dataframe(fin,use_container_width=True)
     st.write('Comparable companies'); st.dataframe(comp,use_container_width=True)
