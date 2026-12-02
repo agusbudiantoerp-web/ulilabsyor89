@@ -15,6 +15,12 @@ import zapi
 
 
 class ZapiFreshnessTests(unittest.TestCase):
+    def test_index_html_has_server_token_injection_placeholder(self):
+        index_path = os.path.join(ROOT, "index.html")
+        with open(index_path, encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("window.QT_TOKEN='__QT_TOKEN__'", html)
+
     def _csv(self, path, rows=120, last_date="2026-12-02"):
         with open(path, "w", encoding="utf-8") as f:
             f.write("Date,Close,Volume\n")
