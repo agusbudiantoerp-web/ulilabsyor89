@@ -41,13 +41,27 @@ class MultiStageReviewTests(unittest.TestCase):
         }
 
     @patch("multistage_adapter.project_multistage_dcf")
-    def test_material_normalized_ebitda_gap_keeps_preview_available(self, project):
-        project.return_value = {"available": True, "forecast": []}
+    def test_material_normalized_ebitda_gap_blocks_valuation_without_override(self, project):
         result = calculate_multistage_dcf(self.data, self.assumptions, years=5)
 
-        self.assertTrue(result["available"])
+        self.assertFalse(result["available"])
         self.assertEqual(result["review_status"], "REVIEW REQUIRED")
+        self.assertIn("Requires Manual Review", result["reason"])
         self.assertTrue(any("Normalized EBITDA berbeda" in x for x in result["warnings"]))
+        project.assert_not_called()
+
+    @patch("multistage_adapter.project_multistage_dcf")
+    def test_material_normalized_ebitda_gap_allows_explicit_override(self, project):
+        project.return_value = {"available": True, "forecast": []}
+        result = calculate_multistage_dcf(
+            self.data, self.assumptions, years=5,
+            allow_data_quality_override=True,
+        )
+
+        self.assertTrue(result["available"])
+        self.assertTrue(result["ebitda_review_required"])
+        self.assertTrue(result["data_quality_override"])
+        self.assertEqual(result["review_status"], "REVIEW REQUIRED")
         project.assert_called_once()
 
     @patch("multistage_adapter.project_multistage_dcf")
