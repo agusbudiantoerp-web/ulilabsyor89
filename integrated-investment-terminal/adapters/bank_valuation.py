@@ -5,9 +5,52 @@ This is a pure mapping boundary: it does not persist data or alter either engine
 from __future__ import annotations
 
 from collections.abc import Mapping
+import re
 from typing import Any
 
 from contracts import ValuationSnapshot, canonical_fingerprint
+
+
+def _verified_bank_provenance(result: Mapping[str, Any]) -> bool:
+    """Require the bank engine's full verification evidence, not a status label."""
+    quality = result.get("data_quality")
+    if not isinstance(quality, Mapping) or quality.get("status") != "VERIFIED":
+        return False
+    required_flags = (
+        "core_fundamentals_attestation_valid",
+        "source_url_valid_https",
+        "source_url_official",
+        "source_confirmed",
+        "source_period_matches_financials",
+    )
+    if any(quality.get(flag) is not True for flag in required_flags):
+        return False
+    if quality.get("fundamental_freshness_status") != "CURRENT":
+        return False
+    if quality.get("missing_fields"):
+        return False
+    provenance = quality.get("document_provenance")
+    if not isinstance(provenance, Mapping) or not re.fullmatch(
+        r"[0-9a-fA-F]{64}", str(provenance.get("sha256") or "")
+    ):
+        return False
+    metrics = quality.get("metrics")
+    required_metrics = (
+        "NPL gross (%)", "CAR (%)", "LDR (%)", "NIM (%)",
+        "Official reported ROE (%)",
+    )
+    if not isinstance(metrics, Mapping) or any(
+        metrics.get(field) is None for field in required_metrics
+    ):
+        return False
+    checks = quality.get("checks")
+    if not isinstance(checks, (list, tuple)) or any(
+        isinstance(check, Mapping)
+        and check.get("Status") in {"REVIEW REQUIRED", "INVALID"}
+        for check in checks
+    ):
+        return False
+    return True
 
 
 def bank_rim_to_snapshot(
@@ -37,11 +80,15 @@ def bank_rim_to_snapshot(
     if not isinstance(input_payload, Mapping) or not input_payload:
         raise ValueError("Input model diperlukan untuk membuat fingerprint.")
     quality = str(result.get("data_quality_status") or "").strip().upper()
-    status = "VERIFIED" if quality == "VERIFIED" else "REVIEW_REQUIRED"
+    status = (
+        "VERIFIED"
+        if quality == "VERIFIED" and _verified_bank_provenance(result)
+        else "REVIEW_REQUIRED"
+    )
     warnings = [str(item) for item in (result.get("warnings") or [])]
     if status != "VERIFIED":
         warnings.append(
-            f"Data quality source status: {quality or 'UNKNOWN'}; snapshot ditahan untuk review."
+            f"Data quality evidence is incomplete or not verified (source status: {quality or 'UNKNOWN'}); snapshot ditahan untuk review."
         )
     warnings.append(
         "Nilai intrinsik dan harga pasar disimpan sebagai nilai per saham, bukan total equity value."
