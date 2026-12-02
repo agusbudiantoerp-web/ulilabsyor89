@@ -89,9 +89,18 @@ class PEVCSourceObjectStore:
         key = str(object_key or "")
         if not _KEY.fullmatch(key) or f"/owners/{self.owner}/" not in key:
             raise PermissionError("Akses object lintas-tenant ditolak.")
+        parts = key.split("/")
+        expected_entity = parts[5]
+        expected_digest = parts[7].split(".", 1)[0]
         response = self._client().get_object(Bucket=self.bucket, Key=key)
         content = response["Body"].read()
         metadata = response.get("Metadata") or {}
-        if hashlib.sha256(content).hexdigest() != metadata.get("sha256"):
-            raise IOError("Hash dokumen sumber tidak cocok.")
+        actual_digest = hashlib.sha256(content).hexdigest()
+        if (
+            metadata.get("owner") != self.owner
+            or metadata.get("entity") != expected_entity
+            or metadata.get("sha256") != expected_digest
+            or actual_digest != expected_digest
+        ):
+            raise IOError("Integritas atau metadata kepemilikan dokumen sumber tidak cocok.")
         return content
