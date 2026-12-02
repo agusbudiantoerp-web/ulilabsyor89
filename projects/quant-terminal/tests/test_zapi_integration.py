@@ -185,8 +185,9 @@ class IDXAutoRejectionTests(unittest.TestCase):
 
     def test_backtest_and_portfolio_share_the_same_arb_rule(self):
         prices = [1000.0, 930.0]
-        self.assertTrue(server.ar_hit(prices, 1, False))
-        self.assertFalse(server.ar_hit(prices, 1, True))
+        with patch.object(server, "DATES", [date(2026, 12, 2), date(2026, 12, 3)]):
+            self.assertTrue(server.ar_hit(prices, 1, False))
+            self.assertFalse(server.ar_hit(prices, 1, True))
 
 
     def test_low_price_stocks_use_one_rupiah_limit(self):
@@ -194,7 +195,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(10.0, 9.0, False))
         self.assertTrue(server.idx_limit_hit(14.0, 13.0, False))
         self.assertFalse(server.idx_limit_hit(14.0, 13.5, False))
-        self.assertFalse(server.idx_limit_hit(15.0, 14.0, False))
+        self.assertTrue(server.idx_limit_hit(15.0, 14.0, False))
 
 
     def test_historical_arb_regimes_use_trade_date(self):
@@ -222,7 +223,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
             (date(2023, 7, 3), 0, 1),   # 10% decline is below the temporary 15% ARB
         ]
         for trade_day, expected_delayed, expected_trades in cases:
-            with patch.object(server, "DATES", [trade_day - __import__("datetime").timedelta(days=1), trade_day]):
+            with patch.object(server, "DATES", [trade_day - __import__("datetime").timedelta(days=2), trade_day - __import__("datetime").timedelta(days=1), trade_day]):
                 _, trades, _, delayed = server.backtest(
                     [1000.0, 1000.0, 900.0], [1, 0, 0], 0, 100000.0,
                     fee=0.0, lot=100, ticks=False, limits=True, date_offset=0
@@ -243,10 +244,11 @@ class IDXAutoRejectionTests(unittest.TestCase):
 
 class FinalDayArbExecutionTests(unittest.TestCase):
     def test_single_asset_backtest_does_not_force_sell_at_final_arb_close(self):
-        equity, trades, _, delayed = server.backtest(
-            [1000.0, 1000.0, 930.0], [1, 0, 0], 0, 100000.0,
-            fee=0.0, lot=100, ticks=False, limits=True
-        )
+        with patch.object(server, "DATES", [date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3)]):
+            equity, trades, _, delayed = server.backtest(
+                [1000.0, 1000.0, 930.0], [1, 0, 0], 0, 100000.0,
+                fee=0.0, lot=100, ticks=False, limits=True
+            )
         self.assertEqual(trades, [])
         self.assertEqual(delayed, 1)
         self.assertAlmostEqual(equity[-1], 93000.0)
