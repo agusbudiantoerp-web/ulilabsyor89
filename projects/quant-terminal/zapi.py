@@ -158,6 +158,15 @@ def stock_summary(day):
     return call("finance:idx/stock-summary", {"date": day, "length": 1500}, ttl=60, timeout=60)
 
 
+def market_summary(codes):
+    """Snapshot quote multi-saham Pluang. Satu request untuk seluruh watchlist; cache 30 detik."""
+    clean = list(dict.fromkeys("".join(ch for ch in str(code).upper() if ch.isalnum())[:10] for code in codes))
+    clean = [code for code in clean if code]
+    if not clean:
+        return {"items": []}
+    return call("finance:pluang/summary", {"codes": ",".join(clean[:20])}, ttl=30, timeout=30)
+
+
 # --- sinkronisasi data harian ke CSV -------------------------------------------------------------------------------
 SYNC = dict(running=False, mode=None, total=0, done=0, current="", errors=[], skipped=[], written=0, started=0, finished=0, ok=False, message="")
 
