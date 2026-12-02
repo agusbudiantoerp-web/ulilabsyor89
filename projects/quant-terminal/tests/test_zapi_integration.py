@@ -41,6 +41,13 @@ class ZapiFreshnessTests(unittest.TestCase):
             with patch.object(zapi, "wib_today", return_value=date(2026, 12, 2)):
                 self.assertFalse(zapi._fresh(fp))
 
+    def test_future_trading_date_is_not_fresh(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            self._csv(fp, last_date="2026-12-10")
+            with patch.object(zapi, "wib_today", return_value=date(2026, 12, 2)):
+                self.assertFalse(zapi._fresh(fp))
+
     def test_short_history_is_not_fresh(self):
         with tempfile.TemporaryDirectory() as td:
             fp = os.path.join(td, "BBCA.JK.csv")
@@ -88,6 +95,22 @@ class HistoryMergeTests(unittest.TestCase):
                 "2026-01-05,106.0,1300.0",
                 "2026-01-06,107.0,1400.0",
             ])
+
+    def test_invalid_provider_values_do_not_replace_valid_history(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write("Date,Close,Volume\n")
+                f.write("2026-01-02,100,1000\n")
+            count = zapi._write_history(fp, [
+                ("2026-01-02", float("nan"), 2000),
+                ("2026-01-03", -1, 2000),
+                ("2026-01-04", 102, float("inf")),
+            ])
+            with open(fp, encoding="utf-8") as f:
+                rows = f.read().splitlines()
+            self.assertEqual(count, 1)
+            self.assertEqual(rows, ["Date,Close,Volume", "2026-01-02,100.0,1000.0"])
 
     def test_backfill_refuses_unrecognized_existing_csv_without_changing_it(self):
         with tempfile.TemporaryDirectory() as td:
