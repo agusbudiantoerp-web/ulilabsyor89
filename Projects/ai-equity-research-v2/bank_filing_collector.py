@@ -183,7 +183,11 @@ def extract_core_statement_candidates_from_pdf_text(
             # Preserve the token exactly: commas/dots can be decimal or grouping
             # separators and must not be interpreted without the document's unit.
             tail = compact[label_match.end():]
-            number = re.search(r"(?<![A-Za-z])\(?-?\d[\d., ]*\d\)?|(?<![A-Za-z])\(?-?\d\)?", tail)
+            # Take only the first contiguous numeric token after the label.
+            # A greedy whitespace-inclusive expression can concatenate adjacent
+            # current/prior-period table columns into one false financial value.
+            # Space-grouped values remain visible in source_line for manual review.
+            number = re.search(r"(?<![A-Za-z])\(?-?\d[\d.,]*\)?", tail)
             if number:
                 candidates[field] = {
                     "raw_value": number.group(0).strip(),
