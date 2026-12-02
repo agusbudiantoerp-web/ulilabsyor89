@@ -5,11 +5,56 @@ from tsfa_object_storage import (
     build_tsfa_manifest,
     owner_fingerprint,
     tsfa_object_key,
+    NeonS3TSFAObjectStore,
 )
 
 PRINCIPAL_A = "https://accounts.example.com|subject-a"
 PRINCIPAL_B = "https://accounts.example.com|subject-b"
 STAMP = "2026-12-02T08:00:00+07:00"
+
+
+
+class FakeS3Error(Exception):
+    def __init__(self, code, status):
+        self.response = {
+            "Error": {"Code": code},
+            "ResponseMetadata": {"HTTPStatusCode": status},
+        }
+
+
+class FakeBody:
+    def __init__(self, value):
+        self.value = value
+
+    def read(self):
+        return self.value
+
+
+class FakeS3:
+    def __init__(self):
+        self.objects = {}
+
+    def put_object(self, **kwargs):
+        key = kwargs["Key"]
+        if key in self.objects:
+            raise FakeS3Error("PreconditionFailed", 412)
+        self.objects[key] = {
+            "Body": kwargs["Body"],
+            "Metadata": kwargs["Metadata"],
+            "ContentType": kwargs["ContentType"],
+        }
+
+    def head_object(self, **kwargs):
+        item = self.objects.get(kwargs["Key"])
+        if item is None:
+            raise FakeS3Error("NotFound", 404)
+        return {"Metadata": item["Metadata"]}
+
+    def get_object(self, **kwargs):
+        item = self.objects.get(kwargs["Key"])
+        if item is None:
+            raise FakeS3Error("NoSuchKey", 404)
+        return {"Body": FakeBody(item["Body"]), "Metadata": item["Metadata"]}
 
 
 class TSFAObjectStorageContractTests(unittest.TestCase):
@@ -37,6 +82,34 @@ class TSFAObjectStorageContractTests(unittest.TestCase):
         self.assertNotEqual(tsfa_object_key(a), tsfa_object_key(b))
         self.assertNotEqual(tsfa_object_key(a), tsfa_object_key(changed))
         self.assertEqual(a.content_sha256, hashlib.sha256(b"date,close\n2026-01-01,100\n").hexdigest())
+
+    def test_neon_s3_adapter_put_get_exists_and_idempotent_retry(self):
+        manifest = self.manifest()
+        key = tsfa_object_key(manifest)
+        client = FakeS3()
+        store = NeonS3TSFAObjectStore("uploads", client=client)
+        content = b"date,close\\n2026-01-01,100\\n"
+        store.put_immutable(
+            key, content, content_type="text/csv",
+            sha256=manifest.content_sha256,
+        )
+        store.put_immutable(
+            key, content, content_type="text/csv",
+            sha256=manifest.content_sha256,
+        )
+        self.assertTrue(store.exists(key))
+        self.assertEqual(store.get(key), content)
+
+    def test_neon_s3_adapter_rejects_bad_key_and_content_hash(self):
+        store = NeonS3TSFAObjectStore("uploads", client=FakeS3())
+        with self.assertRaises(ValueError):
+            store.exists("tsfa/../../production.csv")
+        manifest = self.manifest()
+        with self.assertRaises(ValueError):
+            store.put_immutable(
+                tsfa_object_key(manifest), b"tampered",
+                content_type="text/csv", sha256=manifest.content_sha256,
+            )
 
     def test_rejects_untrusted_or_malformed_identity_and_market(self):
         with self.assertRaises(ValueError):
