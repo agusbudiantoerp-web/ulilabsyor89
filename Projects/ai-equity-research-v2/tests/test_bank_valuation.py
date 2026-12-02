@@ -93,6 +93,7 @@ class BankValuationTests(unittest.TestCase):
             "currency": "IDR",
             "unit": "IDR",
             "source_name": "BCA official quarterly financial statements",
+            "document_sha256": "a" * 64,
             "source_url": "https://www.bca.co.id/investor/quarterly-report.pdf",
             "analyst_confirmed": True,
             "pages": {"equity": 12, "net_income": 8, "shares": 12, "average_equity": 8},
@@ -130,6 +131,7 @@ class BankValuationTests(unittest.TestCase):
         data["core_fundamentals_attestation"] = {
             "ticker": "BBCA", "period": "2026-09-30", "currency": "IDR", "unit": "IDR",
             "source_name": "BCA official quarterly statements",
+            "document_sha256": "a" * 64,
             "source_url": "https://www.bca.co.id/investor/report.pdf",
             "analyst_confirmed": True,
             "pages": {"equity": 12, "net_income": 8, "shares": 12, "average_equity": 8},
@@ -177,7 +179,8 @@ class BankValuationTests(unittest.TestCase):
         data["latest_financial_period"] = "2026-09-30"
         data["core_fundamentals_attestation"] = {
             "ticker": "BBCA", "period": "2026-09-30", "currency": "IDR", "unit": "IDR",
-            "source_name": "BCA filing", "source_url": "https://www.bca.co.id/report.pdf",
+            "source_name": "BCA filing",
+            "document_sha256": "a" * 64, "source_url": "https://www.bca.co.id/report.pdf",
             "analyst_confirmed": True,
             "pages": {"equity": 1, "net_income": 2, "shares": 3, "average_equity": 2},
             "values": {"equity": 1, "net_income": 50_000_000_000_000,
