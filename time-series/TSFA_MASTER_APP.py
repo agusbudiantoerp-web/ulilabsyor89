@@ -113,6 +113,80 @@ def run_version(version, source_path):
             st.code(traceback.format_exc())
 
 
+
+def render_integrated_cloud_vault():
+    """Preview-only tenant-scoped cloud dataset vault; legacy local engine remains intact."""
+    identity = globals().get("INTEGRATED_IDENTITY")
+    if not isinstance(identity, dict) or not identity.get("principal"):
+        return
+    if not os.environ.get("TSFA_OBJECT_STORAGE_BUCKET") or not os.environ.get("DATABASE_URL"):
+        st.info(
+            "TSFA Cloud Dataset Vault belum aktif. Administrator perlu mengatur "
+            "Neon S3 bucket credentials dan restricted Neon DATABASE_URL pada "
+            "Streamlit Secrets. Kredensial tidak boleh dimasukkan melalui UI."
+        )
+        return
+
+    from tsfa_cloud_service import TSFACloudDatasetService
+
+    with st.expander("TSFA Cloud Dataset Vault · Tenant-isolated Preview", expanded=False):
+        st.caption(
+            "Dataset CSV disimpan sebagai object immutable di Neon Object Storage; "
+            "manifest, versi aktif, dan rollback pointer disimpan di Neon Postgres dengan RLS. "
+            "Upload baru berstatus REVIEW_REQUIRED sampai provenance ditinjau."
+        )
+        market = st.selectbox("Cloud dataset market", ["indonesia", "us"], key="tsfa_cloud_market")
+        ticker = st.text_input("Cloud dataset ticker", value="BBCA", key="tsfa_cloud_ticker").strip().upper()
+        uploaded = st.file_uploader("Upload dataset CSV", type=["csv"], key="tsfa_cloud_upload")
+        service = TSFACloudDatasetService(identity["principal"])
+
+        if st.button("Simpan versi ke Neon", key="tsfa_cloud_save", disabled=not uploaded or not ticker):
+            try:
+                result = service.save_csv(
+                    market=market, ticker=ticker, content=uploaded.getvalue(),
+                    filename=uploaded.name,
+                )
+                st.success(f"Dataset tersimpan sebagai {result['version_id']}. Status: {result['validation_status']}.")
+                if result.get("validation_warnings"):
+                    st.warning("Peringatan validasi: " + "; ".join(result["validation_warnings"]))
+            except Exception as exc:
+                st.error("Penyimpanan dataset TSFA ke Neon gagal.")
+                st.exception(exc)
+
+        try:
+            versions = service.list_versions(market, ticker) if ticker else []
+            if versions:
+                labels = [
+                    f"{row['version_id']} · {row['created_at']} "
+                    f"{'· ACTIVE' if row.get('is_active') else ''}"
+                    for row in versions
+                ]
+                selected_index = st.selectbox(
+                    "Versi untuk rollback", range(len(versions)),
+                    format_func=lambda index: labels[index],
+                    key="tsfa_cloud_rollback_version",
+                )
+                if st.button("Aktifkan versi terpilih", key="tsfa_cloud_rollback"):
+                    row, content = service.rollback(market, ticker, versions[selected_index]["version_id"])
+                    st.session_state["tsfa_cloud_download"] = content
+                    st.success(f"Pointer aktif dipulihkan ke {row['version_id']}.")
+                active = service.load_active(market, ticker)
+                if active:
+                    row, content = active
+                    st.download_button(
+                        "Unduh dataset versi aktif",
+                        data=content,
+                        file_name=f"{market}_{ticker}_{row['version_id']}.csv",
+                        mime="text/csv",
+                        key="tsfa_cloud_download_active",
+                    )
+            else:
+                st.caption("Belum ada versi cloud untuk ticker ini pada tenant ini.")
+        except Exception as exc:
+            st.error("Pembacaan manifest TSFA cloud gagal.")
+            st.exception(exc)
+
+
 st.set_page_config(
     page_title="TSFA Dual Market",
     page_icon="📊",
@@ -136,6 +210,8 @@ with st.sidebar:
     st.divider()
     st.caption("Source versi asli tidak dimodifikasi.")
     st.caption("V1.4 dan V1.5 tetap berjalan secara lokal.")
+
+render_integrated_cloud_vault()
 
 st.subheader(selected_version)
 
