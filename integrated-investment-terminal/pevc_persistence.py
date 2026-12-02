@@ -29,8 +29,15 @@ _KINDS = {
 
 def _fingerprint(value: str) -> str:
     raw = str(value or "").strip()
-    if not raw:
-        raise ValueError("Identitas terverifikasi wajib tersedia.")
+    if "|" not in raw:
+        raise ValueError("Principal OIDC issuer|sub wajib tersedia.")
+    issuer, subject = raw.split("|", 1)
+    if (
+        not issuer.startswith("https://")
+        or any(char.isspace() for char in issuer)
+        or not subject.strip()
+    ):
+        raise ValueError("Principal OIDC tidak valid.")
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
