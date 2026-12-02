@@ -2,6 +2,7 @@ import unittest
 
 from tenant_context import (
     build_integrated_identity,
+    build_integrated_identity_from_resolved_identity,
     configure_neon_storage_environment,
 )
 
@@ -21,6 +22,28 @@ class IntegratedTenantContextTests(unittest.TestCase):
             "https://accounts.google.com|oidc-subject-123",
         )
 
+
+    def test_builds_canonical_principal_from_auth_resolver_identity(self):
+        # The auth resolver's subject_id is already issuer|sub. The engine
+        # context must instead use provider_subject to avoid issuer duplication.
+        resolved = {
+            "issuer": "https://accounts.google.com/",
+            "subject_id": "https://accounts.google.com|oidc-subject-123",
+            "provider_subject": "oidc-subject-123",
+            "role": "ADMIN",
+        }
+        identity = build_integrated_identity_from_resolved_identity(resolved)
+        self.assertEqual(identity["principal"], "https://accounts.google.com|oidc-subject-123")
+        self.assertEqual(identity["subject_id"], "oidc-subject-123")
+        self.assertNotIn("|https://accounts.google.com|", identity["principal"])
+
+    def test_rejects_resolved_identity_without_provider_subject(self):
+        with self.assertRaises(ValueError):
+            build_integrated_identity_from_resolved_identity({
+                "issuer": "https://accounts.google.com",
+                "subject_id": "https://accounts.google.com|oidc-subject-123",
+                "role": "admin",
+            })
 
     def test_loads_complete_s3_settings_without_exposing_values(self):
         secrets = {
