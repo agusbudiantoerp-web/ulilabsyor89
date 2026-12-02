@@ -222,6 +222,19 @@ def render_equity_research():
                      "PDF page": item.get("page"), "Confidence": item.get("confidence")}
                     for key, item in filing_preview.get("metrics", {}).items()
                 ], use_container_width=True, hide_index=True)
+                core_review = filing_preview.get("core_statement_review") or {}
+                with st.expander("RIM core statement candidates · review only", expanded=False):
+                    core_candidates = core_review.get("core_candidates") or {}
+                    if core_candidates:
+                        st.dataframe([
+                            {"Core field": key, "Raw PDF token": item.get("raw_value"),
+                             "Normalized value": "NOT SET", "Unit": item.get("unit"),
+                             "Page": item.get("page"), "Accounting basis": item.get("accounting_basis")}
+                            for key, item in core_candidates.items()
+                        ], use_container_width=True, hide_index=True)
+                    else:
+                        st.info("No safe core statement candidates were found. Enter values only after checking the official statement.")
+                    st.warning("These are unnormalized text candidates only. They are never copied into RIM inputs; confirm consolidated basis, units, period and share definition manually.")
                 if filing_preview.get("missing_metrics"):
                     st.warning(
                         "Metrics not safely extracted: "
@@ -232,6 +245,19 @@ def render_equity_research():
                     st.info(filing_note)
                 if filing_preview.get("scope"):
                     st.caption(f"Extraction scope: {filing_preview.get('scope')}")
+                core_review = upload_preview.get("core_statement_review") or {}
+                with st.expander("RIM core statement candidates · review only", expanded=False):
+                    core_candidates = core_review.get("core_candidates") or {}
+                    if core_candidates:
+                        st.dataframe([
+                            {"Core field": key, "Raw PDF token": item.get("raw_value"),
+                             "Normalized value": "NOT SET", "Unit": item.get("unit"),
+                             "Page": item.get("page"), "Accounting basis": item.get("accounting_basis")}
+                            for key, item in core_candidates.items()
+                        ], use_container_width=True, hide_index=True)
+                    else:
+                        st.info("No safe core statement candidates were found.")
+                    st.warning("Candidates are not normalized and are not applied to RIM. Analyst must reconcile unit, accounting basis, reporting period and share definition.")
                 st.caption(
                     f"Source: {filing_preview.get('source_url')} · Period: {filing_preview.get('source_period')} · "
                     f"SHA-256: {filing_preview.get('document_sha256')} · "
