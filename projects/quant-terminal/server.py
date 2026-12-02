@@ -921,8 +921,12 @@ def zapi_status():
     S["errors"], S["skipped"] = list(S["errors"])[-6:], len(S["skipped"])
     n_b, _ = zapi.plan("backfill", LQ45, DATA_DIR)
     n_d, _ = zapi.plan("daily", LQ45, DATA_DIR)
+    files = glob.glob(os.path.join(DATA_DIR, "*.JK.csv"))
+    latest = [zapi._csv_last_date(fp)[:10] for fp in files if zapi._csv_last_date(fp)]
     return dict(key=bool(k), hint=("…" + k[-4:]) if k and len(k) > 8 else "", base=zapi.base(), used=u.get("count", 0), budget=zapi.budget(),
-                month=u.get("month"), sync=S, src=SRC, cost_backfill=n_b, cost_daily=n_d, dropped=list(DROPPED), n_files=len(glob.glob(os.path.join(DATA_DIR, "*.JK.csv"))))
+                month=u.get("month"), sync=S, src=SRC, cost_backfill=n_b, cost_daily=n_d, dropped=list(DROPPED),
+                n_files=len(files), history_latest=min(latest) if latest else None,
+                history_latest_symbol_date=max(latest) if latest else None)
 
 
 def zapi_sync_start(body):
