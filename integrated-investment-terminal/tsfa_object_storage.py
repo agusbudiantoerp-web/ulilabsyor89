@@ -218,9 +218,11 @@ class NeonS3TSFAObjectStore:
         content = body.read()
         if not isinstance(content, bytes):
             content = bytes(content)
-        expected = (response.get("Metadata") or {}).get("sha256")
-        if expected and hashlib.sha256(content).hexdigest() != expected:
-            raise IOError("Hash object hasil unduhan tidak cocok.")
+        expected = key.rsplit("/", 1)[-1].removesuffix(".csv")
+        metadata_hash = (response.get("Metadata") or {}).get("sha256")
+        actual_hash = hashlib.sha256(content).hexdigest()
+        if not metadata_hash or metadata_hash != expected or actual_hash != expected:
+            raise IOError("Hash object hasil unduhan tidak cocok dengan key dan metadata.")
         return content
 
     def exists(self, key: str) -> bool:
