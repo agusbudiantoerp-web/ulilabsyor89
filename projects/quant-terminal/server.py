@@ -298,10 +298,8 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
         arb_pct = .15
     elif day < date(2026, 10, 19):
         arb_pct = .15
-    elif day < date(2027, 1, 1):
-        arb_pct = .07  # temporary asymmetric rule, 19 Oct-31 Dec 2026
     else:
-        arb_pct = None  # symmetric price-band rules effective 1 Jan 2027
+        arb_pct = .07  # temporary asymmetric rule, 19 Oct-31 Dec 2026
 
     pct = ara_pct if upper or arb_pct is None else arb_pct
     change = current_close / prev_close - 1
