@@ -25,7 +25,7 @@ from auth import (  # noqa: E402
 )
 from access_policy import engines_for_role  # noqa: E402
 from tenant_context import (  # noqa: E402
-    build_integrated_identity,
+    build_integrated_identity_from_resolved_identity,
     configure_neon_storage_environment,
 )
 
@@ -169,11 +169,7 @@ def run_engine(label: str, idx_page: str | None = None):
         # Pass a server-verified identity context to the isolated engine.
         # Downstream tenant-aware repositories must use issuer|sub, never
         # an owner identifier supplied by a widget, URL, or uploaded file.
-        verified_engine_identity = build_integrated_identity(
-            issuer=get_claim(st.user, "iss", ""),
-            subject_id=identity.get("subject_id", ""),
-            role=identity.get("role", ""),
-        )
+        verified_engine_identity = build_integrated_identity_from_resolved_identity(identity)
         namespace = {
             "__name__": "__main__",
             "__file__": str(path),
