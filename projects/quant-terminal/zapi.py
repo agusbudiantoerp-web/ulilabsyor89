@@ -60,13 +60,26 @@ def usage():
     return d if d.get("month") == m else {"month": m, "count": 0}
 
 
-def _bump():
+def _reserve_request():
+    """Atomically reserve one local API request so concurrent callers cannot overspend the budget."""
     with LOCK:
-        d = usage(); d["count"] = int(d.get("count", 0)) + 1
+        d = usage()
+        count = int(d.get("count", 0))
+        limit = budget()
+        if count >= limit:
+            raise ZapiError(f"Anggaran request lokal bulan ini habis ({count}/{limit}). Naikkan ZAPI_BUDGET bila paket Anda lebih besar, atau tunggu bulan depan.")
+        d["count"] = count + 1
         tmp = USAGE_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(d, f)
-        os.replace(tmp, USAGE_FILE)
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+            os.replace(tmp, USAGE_FILE)
+        finally:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
         return d["count"]
 
 
@@ -93,9 +106,7 @@ def call(path, params=None, ttl=0, timeout=25):
         hit = CACHE.get(url)
     if hit and hit[0] > time.time():
         return hit[1]
-    if remaining() <= 0:
-        raise ZapiError(f"Anggaran request lokal bulan ini habis ({usage()['count']}/{budget()}). Naikkan ZAPI_BUDGET bila paket Anda lebih besar, atau tunggu bulan depan.")
-    _bump()
+    _reserve_request()
     req = urllib.request.Request(url, headers={"x-api-key": key, "Accept": "application/json", "User-Agent": "QuantTerminal/1.0"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
