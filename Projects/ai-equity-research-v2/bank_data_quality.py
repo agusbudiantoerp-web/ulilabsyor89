@@ -1,7 +1,7 @@
 """Bank fundamental validation and provenance controls.
 
-Officially sourced inputs remain analyst-entered until a filing connector exists.
-No provider field is promoted to VERIFIED merely because it is populated.
+Official statement inputs may enter RIM only through the reviewed statement
+bridge. A populated provider field or legacy boolean never grants VERIFIED.
 """
 from __future__ import annotations
 
