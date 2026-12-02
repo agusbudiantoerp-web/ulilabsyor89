@@ -184,7 +184,7 @@ def render_integrated_cloud_vault():
                 st.caption("Belum ada versi cloud untuk ticker ini pada tenant ini.")
         except Exception as exc:
             st.error("Pembacaan manifest TSFA cloud gagal.")
-            st.exception(exc)
+            logger.error("Application operation failed (%s).", type(exc).__name__)
 
 
 st.set_page_config(
