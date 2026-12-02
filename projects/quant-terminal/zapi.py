@@ -13,7 +13,8 @@ Endpoint yang dipakai (semua GET https://api.zapi.ink/v1/<kategori:sumber>/<endp
   finance:pluang/orderbook       antrean bid/ask satu saham                          -> panel Order flow
   finance:pluang/running-trades  cetakan transaksi (sisi agresor BUY/SELL)           -> panel Order flow
   finance:pluang/broker-summary  10 broker net beli/jual teratas                     -> panel Order flow (opsional)
-  finance:pluang/brokers         klasifikasi broker LOCAL/FOREIGN versi Pluang       -> pengelompokan broker"""
+  finance:pluang/brokers         klasifikasi broker LOCAL/FOREIGN versi Pluang       -> pengelompokan broker
+  finance:pluang/summary         snapshot harga multi-saham (cache 30 detik)            -> panel harga live"""
 import json, os, socket, threading, time, urllib.error, urllib.parse, urllib.request
 from datetime import date, datetime, timedelta, timezone
 
@@ -148,6 +149,15 @@ def running_trades(code, cursor=None):
 
 def broker_summary(code):
     return call("finance:pluang/broker-summary", {"code": code, "net": "true"}, ttl=300)
+
+
+def pluang_summary(codes):
+    """Snapshot harga multi-saham Pluang; TTL 30 detik. Bukan feed tick-by-tick."""
+    clean = list(dict.fromkeys("".join(ch for ch in str(c).upper() if ch.isalnum())[:6] for c in codes))
+    clean = [c for c in clean if 2 <= len(c) <= 6][:20]
+    if not clean:
+        raise ZapiError("Daftar kode saham kosong atau tidak valid.")
+    return call("finance:pluang/summary", {"codes": ",".join(clean)}, ttl=30, timeout=30)
 
 
 def stock_history(code, frm):
