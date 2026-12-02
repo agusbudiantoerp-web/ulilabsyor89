@@ -37,8 +37,15 @@ class PEVCRepositoryContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             repo.save_source_document("doc-1", "target-1", {"source": "example"}, status="VERIFIED")
 
-    def test_non_finite_model_values_normalize_to_null(self):
-        self.assertEqual(_json({"irr": float("nan")}), '{"irr":null}')
+    def test_non_finite_model_values_are_rejected(self):
+        for invalid in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=invalid):
+                with self.assertRaises(ValueError):
+                    _json({"irr": invalid})
+
+    def test_boolean_payload_values_remain_booleans(self):
+        self.assertEqual(_json({"is_verified": True, "is_rejected": False}),
+                         '{"is_rejected":false,"is_verified":true}')
 
     def test_payload_fingerprint_is_deterministic(self):
         self.assertEqual(_json({"b": 2, "a": 1}), _json({"a": 1, "b": 2}))
