@@ -126,7 +126,7 @@ class TSFAObjectStorageContractTests(unittest.TestCase):
         key = tsfa_object_key(manifest)
         client = FakeS3()
         store = NeonS3TSFAObjectStore("tsfa-datasets", client=client)
-        content = b"date,close\\n2026-01-01,100\\n"
+        content = b"date,close\n2026-01-01,100\n"
         store.put_immutable(key, content, content_type="text/csv", sha256=manifest.content_sha256)
         del client.objects[key]["Metadata"]["sha256"]
         with self.assertRaises(IOError):
