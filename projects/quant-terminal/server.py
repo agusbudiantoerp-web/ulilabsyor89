@@ -271,7 +271,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day < date(2020, 3, 13) or day > date(2026, 12, 31):
+    if day < date(2020, 3, 13):
         return False
     if prev_close <= 0 or current_close <= 0:
         return False
@@ -300,8 +300,10 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
         arb_pct = None  # symmetric ARA/ARB
     elif day < date(2026, 10, 19):
         arb_pct = .15
-    else:
+    elif day < date(2027, 1, 1):
         arb_pct = .07
+    else:
+        arb_pct = None  # symmetric ARB restored from 1 Jan 2027
 
     if upper:
         limit_price = t_dn(prev_close * (1 + ara_pct))
