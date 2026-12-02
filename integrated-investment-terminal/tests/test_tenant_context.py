@@ -51,6 +51,7 @@ class IntegratedTenantContextTests(unittest.TestCase):
             "AWS_SECRET_ACCESS_KEY": "test-secret",
             "AWS_ENDPOINT_URL_S3": "https://storage.example.com",
             "AWS_REGION": "ap-southeast-1",
+            "TSFA_OBJECT_STORAGE_BUCKET": "tsfa-datasets",
         }
         target = {}
         configured = configure_neon_storage_environment(secrets, target)
@@ -61,7 +62,13 @@ class IntegratedTenantContextTests(unittest.TestCase):
         target = {}
         self.assertFalse(
             configure_neon_storage_environment(
-                {"AWS_ENDPOINT_URL_S3": "http://storage.example.com"},
+                {
+                    "AWS_ACCESS_KEY_ID": "test-access",
+                    "AWS_SECRET_ACCESS_KEY": "test-secret",
+                    "AWS_ENDPOINT_URL_S3": "http://storage.example.com",
+                    "AWS_REGION": "ap-southeast-1",
+                    "TSFA_OBJECT_STORAGE_BUCKET": "tsfa-datasets",
+                },
                 target,
             )
         )
@@ -69,6 +76,20 @@ class IntegratedTenantContextTests(unittest.TestCase):
             target["AWS_ENDPOINT_URL_S3"],
             "http://storage.example.com",
         )
+
+    def test_bucket_is_required_for_cloud_storage_readiness(self):
+        target = {}
+        configured = configure_neon_storage_environment(
+            {
+                "AWS_ACCESS_KEY_ID": "test-access",
+                "AWS_SECRET_ACCESS_KEY": "test-secret",
+                "AWS_ENDPOINT_URL_S3": "https://storage.example.com",
+                "AWS_REGION": "ap-southeast-1",
+            },
+            target,
+        )
+        self.assertFalse(configured)
+        self.assertNotIn("TSFA_OBJECT_STORAGE_BUCKET", target)
 
     def test_rejects_non_https_issuer(self):
         with self.assertRaises(ValueError):
