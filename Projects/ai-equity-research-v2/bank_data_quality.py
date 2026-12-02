@@ -234,7 +234,11 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         )
     )
 
-    core_fundamentals_verified, core_attestation_reasons = _validate_core_fundamentals_attestation(\n        data, core_fundamentals_attestation or data.get("core_fundamentals_attestation")\n    )\n\n    # The filing period must be a real ISO date and must match the periods
+    core_fundamentals_verified, core_attestation_reasons = _validate_core_fundamentals_attestation(
+        data, core_fundamentals_attestation or data.get("core_fundamentals_attestation")
+    )
+
+    # The filing period must be a real ISO date and must match the periods
     # from which the app obtained the bank's balance sheet and income statement.
     # Make the provenance of the RIM balance-sheet / earnings inputs explicit.
     # These values are still provider-sourced unless an official statement bridge
