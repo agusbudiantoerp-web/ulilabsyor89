@@ -86,20 +86,35 @@ class TSFAManifestRepository:
                     (owner_id, market, ticker, version_id, object_key, content_sha256,
                      byte_length, content_type, schema_version, created_at, metadata)
                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
-                    ON CONFLICT (owner_id, market, ticker, version_id) DO NOTHING""",
+                    ON CONFLICT (owner_id, market, ticker, version_id) DO NOTHING
+                    RETURNING version_id""",
                     (owner, market, ticker, version, object_key, manifest.content_sha256,
                      manifest.byte_length, manifest.content_type, manifest.schema_version,
                      manifest.created_at, payload),
                 )
+                inserted = cur.fetchone() is not None
                 cur.execute(
-                    """SELECT object_key, content_sha256, byte_length
+                    """SELECT object_key, content_sha256, byte_length, content_type,
+                    schema_version, created_at, metadata
                     FROM tsfa_dataset_manifests
                     WHERE owner_id=%s AND market=%s AND ticker=%s AND version_id=%s""",
                     (owner, market, ticker, version),
                 )
                 existing = cur.fetchone()
-                if not existing or tuple(existing) != (
-                    object_key, manifest.content_sha256, manifest.byte_length
+                expected_metadata = json.loads(payload)
+                if not existing:
+                    raise RuntimeError("Manifest TSFA tidak ditemukan setelah publikasi.")
+                actual_metadata = existing[6]
+                if isinstance(actual_metadata, str):
+                    actual_metadata = json.loads(actual_metadata)
+                if (
+                    existing[0] != object_key
+                    or existing[1] != manifest.content_sha256
+                    or existing[2] != manifest.byte_length
+                    or existing[3] != manifest.content_type
+                    or existing[4] != manifest.schema_version
+                    or existing[5] != manifest.created_at
+                    or actual_metadata != expected_metadata
                 ):
                     raise RuntimeError("Versi TSFA immutable sudah ada dengan metadata berbeda.")
                 cur.execute(
