@@ -64,6 +64,7 @@ class BankValuationTests(unittest.TestCase):
         data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
         data["latest_balance_period"] = "2026-09-30 00:00:00"
         data["latest_financial_period"] = "2026-09-30 00:00:00"
+        data["core_fundamentals_official"] = True
         verified = assess_bank_data(
             data,
             manual_metrics={
