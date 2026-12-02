@@ -125,12 +125,13 @@ class TSFAManifestRepository:
                     SET active_version=EXCLUDED.active_version, updated_at=now()""",
                     (owner, market, ticker, version),
                 )
-                cur.execute(
-                    """INSERT INTO tsfa_dataset_events
-                    (owner_id, market, ticker, version_id, event_type, object_key, content_sha256)
-                    VALUES (%s,%s,%s,%s,'PUBLISH',%s,%s)""",
-                    (owner, market, ticker, version, object_key, manifest.content_sha256),
-                )
+                if inserted:
+                    cur.execute(
+                        """INSERT INTO tsfa_dataset_events
+                        (owner_id, market, ticker, version_id, event_type, object_key, content_sha256)
+                        VALUES (%s,%s,%s,%s,'PUBLISH',%s,%s)""",
+                        (owner, market, ticker, version, object_key, manifest.content_sha256),
+                    )
 
     def activate_version(self, market: str, ticker: str, version_id: str) -> None:
         owner, market_value, ticker_value, version = _validate(
