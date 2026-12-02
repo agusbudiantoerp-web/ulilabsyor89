@@ -1,0 +1,77 @@
+import hashlib
+import unittest
+
+from tsfa_object_storage import (
+    build_tsfa_manifest,
+    owner_fingerprint,
+    tsfa_object_key,
+)
+
+PRINCIPAL_A = "https://accounts.example.com|subject-a"
+PRINCIPAL_B = "https://accounts.example.com|subject-b"
+STAMP = "2026-12-02T08:00:00+07:00"
+
+
+class TSFAObjectStorageContractTests(unittest.TestCase):
+    def manifest(self, principal=PRINCIPAL_A, content=b"date,close\n2026-01-01,100\n"):
+        return build_tsfa_manifest(
+            authenticated_principal=principal,
+            market="Indonesia",
+            ticker="BBCA",
+            content=content,
+            content_type="text/csv",
+            created_at=STAMP,
+        )
+
+    def test_owner_namespace_is_hashed_and_separated(self):
+        a = owner_fingerprint(PRINCIPAL_A)
+        b = owner_fingerprint(PRINCIPAL_B)
+        self.assertNotEqual(a, b)
+        self.assertNotIn("subject-a", a)
+
+    def test_object_key_is_tenant_scoped_and_content_addressed(self):
+        a = self.manifest()
+        b = self.manifest(principal=PRINCIPAL_B)
+        changed = self.manifest(content=b"different bytes")
+        self.assertIn(a.owner_fingerprint, tsfa_object_key(a))
+        self.assertNotEqual(tsfa_object_key(a), tsfa_object_key(b))
+        self.assertNotEqual(tsfa_object_key(a), tsfa_object_key(changed))
+        self.assertEqual(a.content_sha256, hashlib.sha256(b"date,close\n2026-01-01,100\n").hexdigest())
+
+    def test_rejects_untrusted_or_malformed_identity_and_market(self):
+        with self.assertRaises(ValueError):
+            self.manifest(principal="subject-only")
+        with self.assertRaises(ValueError):
+            build_tsfa_manifest(
+                authenticated_principal=PRINCIPAL_A,
+                market="../../production",
+                ticker="BBCA",
+                content=b"x",
+                content_type="text/csv",
+                created_at=STAMP,
+            )
+
+    def test_rejects_ticker_path_traversal_and_naive_timestamp(self):
+        with self.assertRaises(ValueError):
+            build_tsfa_manifest(
+                authenticated_principal=PRINCIPAL_A,
+                market="us",
+                ticker="../BBCA",
+                content=b"x",
+                content_type="text/csv",
+                created_at=STAMP,
+            )
+        with self.assertRaises(ValueError):
+            self.manifest().__class__(
+                owner_fingerprint=self.manifest().owner_fingerprint,
+                market="indonesia",
+                ticker="BBCA",
+                content_sha256="a" * 64,
+                byte_length=1,
+                content_type="text/csv",
+                created_at="2026-12-02T08:00:00",
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
