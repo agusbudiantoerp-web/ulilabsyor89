@@ -1,8 +1,11 @@
+import logging
 import os, tempfile, hashlib
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 from pevc_engine.excel_io import load_inputs
 from pevc_engine.engine import (quality_checks, dcf, dcf_sensitivity, comps_valuation, lbo, lbo_sensitivity,
     lbo_debt_schedule, vc_cap_table, monte_carlo_returns, audit_source)
@@ -245,7 +248,7 @@ with tabs[7]:
                 st.success(f'Workbook terarsip privat dan paket PE/VC tersimpan secara atomik: {len(saved)} record, plus audit event per record.')
             except Exception as exc:
                 st.error('Penyimpanan PE/VC belum berhasil. Periksa konfigurasi private S3 dan apakah migrasi PE/VC sudah diterapkan pada Preview branch serta runtime role memiliki grant yang diperlukan.')
-                st.exception(exc)
+                logger.error("PE/VC persistence operation failed (%s).", type(exc).__name__)
         if st.button('Retrieve latest archived workbook',key='pevc_retrieve_source_workbook'):
             try:
                 from pevc_persistence import PEVCRepository
