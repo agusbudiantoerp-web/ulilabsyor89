@@ -169,6 +169,29 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
 
     # The filing period must be a real ISO date and must match the periods
     # from which the app obtained the bank's balance sheet and income statement.
+    # Make the provenance of the RIM balance-sheet / earnings inputs explicit.
+    # These values are still provider-sourced unless an official statement bridge
+    # supplies a separately reviewed dataset; a filing for operating ratios alone
+    # does not retroactively make the RIM inputs official.
+    core_input_provenance = {
+        "provider": str(data.get("data_source") or "Provider not identified"),
+        "balance_sheet_period": str(data.get("latest_balance_period") or "Not supplied")[:10],
+        "income_statement_period": str(data.get("latest_financial_period") or "Not supplied")[:10],
+        "equity_basis": "Total stockholders equity (provider field; parent-attributable basis requires filing reconciliation)",
+        "earnings_basis": "Net income attributable to parent (provider field; reporting-period / YTD basis requires reconciliation)",
+        "shares_basis": "Shares outstanding (provider field; diluted / treasury-share basis requires reconciliation)",
+    }
+    checks.append({
+        "Check": "RIM core input provenance",
+        "Value": core_input_provenance["provider"],
+        "Status": "REVIEW REQUIRED",
+        "Detail": (
+            "Book equity, net income and shares used by RIM are provider fields. "
+            "An official ratios PDF does not verify these core valuation inputs; "
+            "reconcile them to the same official bank filing and reporting period."
+        ),
+    })
+
     source_period_value = str(source_period or "").strip()
     try:
         source_period_date = date.fromisoformat(source_period_value)
@@ -329,6 +352,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         "document_provenance": document_provenance,
         "source_confirmed": bool(source_confirmed),
         "source_period_matches_financials": period_matches,
+        "core_input_provenance": core_input_provenance,
         "source_url_valid_https": source_url_ok,
         "source_url_official": source_url_official,
         "notes": notes,
