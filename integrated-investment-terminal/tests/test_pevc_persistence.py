@@ -33,6 +33,9 @@ class PEVCRepositoryContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _json({"irr": float("nan")})
 
+    def test_non_finite_model_values_normalize_to_null(self):
+        self.assertEqual(_json({"irr": float("nan")}), '{"irr":null}')
+
     def test_payload_fingerprint_is_deterministic(self):
         self.assertEqual(_json({"b": 2, "a": 1}), _json({"a": 1, "b": 2}))
 
