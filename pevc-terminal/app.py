@@ -184,6 +184,7 @@ with tabs[7]:
             and os.environ.get('DATABASE_URL') and os.environ.get('AWS_ACCESS_KEY_ID')
             and os.environ.get('AWS_SECRET_ACCESS_KEY') and os.environ.get('AWS_ENDPOINT_URL_S3','').startswith('https://')
             and os.environ.get('AWS_REGION') and os.environ.get('TSFA_OBJECT_STORAGE_BUCKET')):
+        entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
         st.caption('Identity scope is derived from the authenticated OIDC session. The original workbook is archived as an immutable, tenant-scoped private object before its metadata and model outputs are committed to Neon. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
         if st.button('Archive workbook and persist PE/VC package',type='primary',key='pevc_persist_review_package'):
             try:
@@ -191,7 +192,6 @@ with tabs[7]:
                 from pevc_object_storage import PEVCSourceObjectStore
                 source_store=PEVCSourceObjectStore(verified_context['principal'])
                 repository=PEVCRepository(verified_context['principal'])
-                entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
                 record_key=hashlib.sha256(f'{entity_id}:{source_key}'.encode('utf-8')).hexdigest()[:20]
                 dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
                 source_object=source_store.put_source(
@@ -248,6 +248,8 @@ with tabs[7]:
                 st.exception(exc)
         if st.button('Retrieve latest archived workbook',key='pevc_retrieve_source_workbook'):
             try:
+                from pevc_persistence import PEVCRepository
+                from pevc_object_storage import PEVCSourceObjectStore
                 repository=PEVCRepository(verified_context['principal'])
                 archived=repository.list_records('source_document',entity_id,limit=50)
                 latest=next((item for item in archived if isinstance(item.get('payload'),dict)
