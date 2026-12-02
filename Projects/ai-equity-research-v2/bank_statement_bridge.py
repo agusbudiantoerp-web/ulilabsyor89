@@ -115,6 +115,11 @@ def validate_and_apply_official_statement(data: dict, packet: dict) -> dict:
         normalized[name] = value * UNITS[unit]
     if normalized["equity"] <= 0 or normalized["average_equity"] <= 0 or normalized["shares"] <= 0:
         raise BankStatementBridgeError("Ekuitas, average equity, dan shares harus positif.")
+    annualization_factor = _finite(packet.get("net_income_annualization_factor", 1.0))
+    if annualization_factor is None or not 0.25 <= annualization_factor <= 4.0:
+        raise BankStatementBridgeError("Faktor annualisasi laba harus berada di antara 0,25 dan 4,00.")
+    reported_net_income = normalized["net_income"]
+    normalized["net_income"] = reported_net_income * annualization_factor
     result = deepcopy(data)
     ratios = dict(result.get("ratios") or {})
     ratios.update({
@@ -133,6 +138,8 @@ def validate_and_apply_official_statement(data: dict, packet: dict) -> dict:
         "document_sha256": packet["document_sha256"], "analyst_confirmed": True,
         "pages": {key: fields[key]["page"] for key in FIELDS},
         "values": normalized,
+        "reported_net_income": reported_net_income,
+        "net_income_annualization_factor": annualization_factor,
         "equity_basis": fields["equity"]["basis"],
         "earnings_basis": fields["net_income"]["basis"],
         "shares_basis": fields["shares"]["basis"],
