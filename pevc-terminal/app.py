@@ -192,6 +192,7 @@ with tabs[7]:
                 source_store=PEVCSourceObjectStore(verified_context['principal'])
                 repository=PEVCRepository(verified_context['principal'])
                 entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
+                record_key=hashlib.sha256(f'{entity_id}:{source_key}'.encode('utf-8')).hexdigest()[:20]
                 dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
                 source_object=source_store.put_source(
                     entity_id=entity_id, filename=source_name, content=file_bytes,
@@ -199,7 +200,7 @@ with tabs[7]:
                 )
                 records={
                     'source_document':{
-                        'record_id':'source-'+source_key,
+                        'record_id':'source-'+record_key,
                         'payload':{'filename':source_name,'sha256':source_audit['SHA-256'],
                                    'object_key':source_object['object_key'],
                                    'object_byte_length':source_object['byte_length'],
@@ -208,24 +209,24 @@ with tabs[7]:
                                    'currency_policy':'No implicit currency conversion; source workbook currency must be documented.'}
                     },
                     'diligence_check':{
-                        'record_id':'diligence-'+source_key,
+                        'record_id':'diligence-'+record_key,
                         'payload':{'findings':dd_records,'open_count':int(len(dd_open)),
                                    'high_critical_unresolved':int(len(dd_red))}
                     },
                     'model_assumption':{
-                        'record_id':'assumptions-'+source_key,
+                        'record_id':'assumptions-'+record_key,
                         'payload':{'company':company,'currency':'REVIEW_REQUIRED',
                                    'assumptions':assumptions,'analyst_notes':notes}
                     },
                     'model_run':{
-                        'record_id':'model-run-'+source_key,
+                        'record_id':'model-run-'+record_key,
                         'payload':{'engine':'PEVC','source_sha256':source_audit['SHA-256'],
                                    'model_status':status,'quality_failures':fails,
                                    'dcf_available':bool(dv),'lbo_moic':lbores.get('moic'),
                                    'lbo_irr':lbores.get('irr')}
                     },
                     'valuation_output':{
-                        'record_id':'valuation-'+source_key,
+                        'record_id':'valuation-'+record_key,
                         'payload':{'currency':'REVIEW_REQUIRED',
                                    'enterprise_value':dv.get('enterprise_value') if dv else None,
                                    'equity_value':dv.get('equity_value') if dv else None,
@@ -234,7 +235,7 @@ with tabs[7]:
                                    'valuation_status':'REVIEW_REQUIRED'}
                     },
                     'investment_memo':{
-                        'record_id':'memo-'+source_key,
+                        'record_id':'memo-'+record_key,
                         'status':'DRAFT',
                         'payload':{'memo_text':memo_text,'source_sha256':source_audit['SHA-256'],
                                    'version_policy':'Immutable version; create a new source fingerprint for changed inputs.'}
