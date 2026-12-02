@@ -68,6 +68,12 @@ class BankStatementBridgeTests(unittest.TestCase):
         self.assertEqual(result["latest_balance_period"], "2026-09-30")
         self.assertEqual(result["latest_financial_period"], "2026-09-30")
 
+    def test_rejects_malformed_document_hash(self):
+        data, packet = sample()
+        packet["document_sha256"] = "not-a-sha256"
+        with self.assertRaises(BankStatementBridgeError):
+            validate_and_apply_official_statement(data, packet)
+
     def test_rejects_wrong_issuer_domain(self):
         data, packet = sample()
         packet["source_url"] = "https://example.com/report.pdf"
