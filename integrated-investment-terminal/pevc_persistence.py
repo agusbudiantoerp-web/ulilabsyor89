@@ -1,0 +1,161 @@
+"""Tenant-scoped PE/VC persistence on Neon PostgreSQL.
+
+Records are append-only and provenance-first. Owner/actor fingerprints are
+derived from the verified OIDC principal; callers cannot supply owner IDs.
+All reads and writes run with transaction-local RLS context.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+import re
+from typing import Callable, Mapping
+
+_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_KINDS = {
+    "source_document": "pevc_source_documents",
+    "diligence_check": "pevc_diligence_checks",
+    "model_assumption": "pevc_model_assumptions",
+    "model_run": "pevc_model_runs",
+    "valuation_output": "pevc_valuation_outputs",
+    "investment_memo": "pevc_investment_memo_versions",
+}
+
+
+def _fingerprint(value: str) -> str:
+    raw = str(value or "").strip()
+    if not raw:
+        raise ValueError("Identitas terverifikasi wajib tersedia.")
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _json(value: Mapping) -> str:
+    if not isinstance(value, Mapping):
+        raise TypeError("Payload PE/VC harus berupa mapping.")
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False, default=str)
+
+
+class PEVCRepository:
+    """Append-only PE/VC records with owner isolation enforced by PostgreSQL RLS."""
+
+    def __init__(self, authenticated_principal: str, *, connect: Callable | None = None):
+        self.owner_id = _fingerprint(authenticated_principal)
+        self.actor_id = self.owner_id
+        self._connect = connect
+
+    def _connection(self):
+        if self._connect is not None:
+            return self._connect()
+        dsn = os.environ.get("DATABASE_URL")
+        if not dsn:
+            raise RuntimeError("DATABASE_URL belum dikonfigurasi.")
+        try:
+            import psycopg
+        except ImportError as exc:
+            raise RuntimeError("Install psycopg untuk PE/VC persistence.") from exc
+        return psycopg.connect(dsn)
+
+    @contextmanager
+    def _transaction(self):
+        conn = self._connection()
+        try:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT set_config('app.current_owner_id', %s, true), "
+                        "set_config('app.current_actor_id', %s, true)",
+                        (self.owner_id, self.actor_id),
+                    )
+                yield conn
+        finally:
+            conn.close()
+
+    def save(self, kind: str, record_id: str, payload: Mapping, *,
+             entity_id: str, status: str = "REVIEW_REQUIRED",
+             source_fingerprint: str | None = None) -> dict:
+        table = _KINDS.get(str(kind))
+        if table is None:
+            raise ValueError("Jenis record PE/VC tidak dikenal.")
+        rid = str(record_id or "").strip()
+        entity = str(entity_id or "").strip()
+        if not _ID_RE.fullmatch(rid) or not _ID_RE.fullmatch(entity):
+            raise ValueError("record_id dan entity_id harus identifier valid.")
+        if not status or len(str(status)) > 40:
+            raise ValueError("Status record tidak valid.")
+        payload_json = _json(payload)
+        digest = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+        source = source_fingerprint or digest
+        if not re.fullmatch(r"[0-9a-f]{64}", str(source)):
+            raise ValueError("source_fingerprint harus SHA-256.")
+        with self._transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""INSERT INTO {table}
+                    (owner_id, record_id, entity_id, status, payload, payload_sha256, source_fingerprint, created_by)
+                    VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s)
+                    ON CONFLICT (owner_id, record_id) DO NOTHING
+                    RETURNING record_id, payload_sha256, created_at""",
+                    (self.owner_id, rid, entity, str(status), payload_json, digest, source, self.actor_id),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    cur.execute(
+                        f"SELECT record_id, payload_sha256, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
+                        (self.owner_id, rid),
+                    )
+                    row = cur.fetchone()
+                    if not row or row[1] != digest:
+                        raise RuntimeError("ID record PE/VC sudah digunakan untuk payload berbeda.")
+                cur.execute(
+                    """INSERT INTO pevc_audit_events
+                    (owner_id, actor_id, entity_id, record_kind, record_id, operation,
+                     payload_sha256, outcome, created_at)
+                    VALUES (%s,%s,%s,%s,%s,'CREATE',%s,'SUCCESS',now())""",
+                    (self.owner_id, self.actor_id, entity, kind, rid, digest),
+                )
+        return {"record_id": rid, "entity_id": entity, "kind": kind,
+                "status": str(status), "payload_sha256": digest,
+                "created_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2])}
+
+    def save_source_document(self, record_id: str, entity_id: str, payload: Mapping, *, status="REVIEW_REQUIRED"):
+        return self.save("source_document", record_id, payload, entity_id=entity_id, status=status)
+
+    def save_diligence_check(self, record_id: str, entity_id: str, payload: Mapping, *, status="REVIEW_REQUIRED"):
+        return self.save("diligence_check", record_id, payload, entity_id=entity_id, status=status)
+
+    def save_model_assumption(self, record_id: str, entity_id: str, payload: Mapping, *, status="REVIEW_REQUIRED"):
+        return self.save("model_assumption", record_id, payload, entity_id=entity_id, status=status)
+
+    def save_model_run(self, record_id: str, entity_id: str, payload: Mapping, *, status="REVIEW_REQUIRED"):
+        return self.save("model_run", record_id, payload, entity_id=entity_id, status=status)
+
+    def save_valuation_output(self, record_id: str, entity_id: str, payload: Mapping, *, status="REVIEW_REQUIRED"):
+        return self.save("valuation_output", record_id, payload, entity_id=entity_id, status=status)
+
+    def save_investment_memo_version(self, record_id: str, entity_id: str, payload: Mapping, *, status="DRAFT"):
+        return self.save("investment_memo", record_id, payload, entity_id=entity_id, status=status)
+
+    def list_records(self, kind: str, entity_id: str, *, limit: int = 100) -> list[dict]:
+        table = _KINDS.get(str(kind))
+        if table is None:
+            raise ValueError("Jenis record PE/VC tidak dikenal.")
+        entity = str(entity_id or "").strip()
+        if not _ID_RE.fullmatch(entity):
+            raise ValueError("entity_id tidak valid.")
+        size = max(1, min(int(limit), 500))
+        with self._transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""SELECT record_id, entity_id, status, payload, payload_sha256,
+                    source_fingerprint, created_by, created_at
+                    FROM {table} WHERE owner_id=%s AND entity_id=%s
+                    ORDER BY created_at DESC, record_id DESC LIMIT %s""",
+                    (self.owner_id, entity, size),
+                )
+                rows = cur.fetchall()
+        keys = ("record_id","entity_id","status","payload","payload_sha256",
+                "source_fingerprint","created_by","created_at")
+        return [dict(zip(keys, row)) for row in rows]
