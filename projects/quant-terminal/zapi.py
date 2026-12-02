@@ -172,7 +172,19 @@ def _csv_last_date(fp):
 
 
 def _fresh(fp):
-    return os.path.isfile(fp) and time.time() - os.path.getmtime(fp) < 20 * 3600 and (_csv_last_date(fp) or "") != ""
+    """Skip only populated CSVs that are recent in both file time and trading date."""
+    if not os.path.isfile(fp) or time.time() - os.path.getmtime(fp) >= 20 * 3600:
+        return False
+    last = _csv_last_date(fp)
+    if not last:
+        return False
+    try:
+        with open(fp, encoding="utf-8") as f:
+            rows = sum(1 for line in f if line.strip()) - 1
+        last_day = date.fromisoformat(last[:10])
+    except (OSError, ValueError):
+        return False
+    return rows >= 100 and (wib_today() - last_day).days <= 4
 
 
 def wib_today():
@@ -203,7 +215,7 @@ def _run(mode, symbols, data_dir, years, on_done):
         n, todo = plan(mode, symbols, data_dir)
         S.update(total=n, done=0, skipped=[s for s in symbols if s not in todo] if mode == "backfill" else [])
         if mode == "backfill":
-            frm = (date.today() - timedelta(days=int(365 * years))).isoformat()
+            frm = (wib_today() - timedelta(days=int(365 * years))).isoformat()
             for i, s in enumerate(todo):
                 S.update(current=s, done=i)
                 try:
@@ -243,8 +255,9 @@ def _run(mode, symbols, data_dir, years, on_done):
                         with open(fp, "a", encoding="utf-8") as f:
                             f.write(f"{day},{float(r['Close'])},{float(r.get('Volume') or 0)}\n")
                         S["written"] += 1
-        S["ok"] = S["written"] > 0
-        S["message"] = f"selesai: {S['written']} berkas/baris diperbarui, {len(S['skipped'])} dilewati, {len(S['errors'])} galat"
+        S["ok"] = S["written"] > 0 and not S["errors"]
+        unit = "berkas" if mode == "backfill" else "baris"
+        S["message"] = f"selesai: {S['written']} {unit} diperbarui, {len(S['skipped'])} dilewati, {len(S['errors'])} galat"
         if S["written"] and on_done:
             on_done()
     except Exception as e:  # jaga agar thread tidak mati diam-diam
