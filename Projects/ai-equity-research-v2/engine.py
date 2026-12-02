@@ -268,6 +268,71 @@ def _safe_statement(ticker, name):
         return pd.DataFrame()
 
 
+def _safe_holder_frame(ticker, name):
+    """Fetch an optional Yahoo ownership table without failing the core research run."""
+    try:
+        value = getattr(ticker, name)
+        return value.copy() if isinstance(value, pd.DataFrame) else pd.DataFrame()
+    except Exception:
+        return pd.DataFrame()
+
+
+def _company_officers(info: dict) -> pd.DataFrame:
+    """Normalize provider-supplied company officer metadata; never infer missing roles."""
+    rows = []
+    for officer in info.get("companyOfficers") or []:
+        if not isinstance(officer, dict):
+            continue
+        name = officer.get("name")
+        title = officer.get("title")
+        if not name and not title:
+            continue
+        rows.append({
+            "Name": name or "N/A",
+            "Position": title or "N/A",
+            "Age": officer.get("age"),
+            "Year born": officer.get("yearBorn"),
+            "Provider": "Yahoo Finance companyOfficers",
+        })
+    return pd.DataFrame(rows)
+
+
+def _disclosed_major_shareholders(institutional: pd.DataFrame, mutual_funds: pd.DataFrame) -> pd.DataFrame:
+    """Return disclosed institutional/fund holders above 1%; not a complete shareholder register."""
+    rows = []
+    for label, frame in (
+        ("Institutional holder", institutional),
+        ("Mutual fund holder", mutual_funds),
+    ):
+        if frame is None or frame.empty:
+            continue
+        for _, row in frame.iterrows():
+            holder = row.get("Holder") or row.get("holder") or row.get("Name") or row.get("name")
+            raw_pct = row.get("% Out")
+            if raw_pct is None:
+                raw_pct = row.get("pctHeld", row.get("Pct Held"))
+            try:
+                pct = float(raw_pct)
+                if 0 < abs(pct) <= 1:
+                    pct *= 100
+            except (TypeError, ValueError):
+                pct = None
+            if holder and pct is not None and pct > 1:
+                rows.append({
+                    "Shareholder": str(holder),
+                    "Ownership (%)": pct,
+                    "Holder category": label,
+                    "Shares": row.get("Shares", row.get("shares")),
+                    "Reported date": row.get("Date Reported", row.get("dateReported")),
+                    "Source": "Yahoo Finance holder disclosure",
+                })
+    result = pd.DataFrame(rows)
+    if not result.empty:
+        result = result.drop_duplicates(subset=["Shareholder", "Holder category"])
+        result = result.sort_values("Ownership (%)", ascending=False).reset_index(drop=True)
+    return result
+
+
 def _prepare_price_history(hist: pd.DataFrame) -> pd.DataFrame:
     """Normalize yfinance price history before any downstream metadata uses it."""
     history = hist.reset_index()
@@ -293,6 +358,12 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
     financials = _safe_statement(ticker, "financials")
     balance = _safe_statement(ticker, "balance_sheet")
     cashflow = _safe_statement(ticker, "cashflow")
+    institutional_holders = _safe_holder_frame(ticker, "institutional_holders")
+    mutualfund_holders = _safe_holder_frame(ticker, "mutualfund_holders")
+    company_officers = _company_officers(info)
+    major_shareholders = _disclosed_major_shareholders(
+        institutional_holders, mutualfund_holders
+    )
 
     close = hist["Close"].dropna()
     if close.empty:
@@ -758,6 +829,25 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         "market": market_info["market"],
         "exchange": market_info["exchange"],
         "company": info.get("longName") or info.get("shortName") or ticker_symbol,
+        "company_profile": {
+            "business_summary": info.get("longBusinessSummary"),
+            "website": info.get("website"),
+            "phone": info.get("phone"),
+            "address": ", ".join(str(info.get(key)) for key in (
+                "address1", "address2", "city", "state", "zip", "country"
+            ) if info.get(key)),
+            "full_time_employees": info.get("fullTimeEmployees"),
+            "founded_year": info.get("founded"),
+            "source": "Yahoo Finance company metadata",
+        },
+        "company_officers": company_officers,
+        "major_shareholders": major_shareholders,
+        "ownership_data_note": (
+            "Daftar pemegang saham ini hanya mencakup institusi/reksa dana "
+            "yang diungkapkan provider, bukan daftar pemegang saham pengendali "
+            "atau daftar pemegang saham resmi emiten. Verifikasi pemegang saham "
+            "di atas 1% melalui laporan tahunan/keterbukaan informasi BEI."
+        ),
         "sector": info.get("sector") or "Not disclosed",
         "industry": info.get("industry") or "Not disclosed",
         "currency": quote_currency,
