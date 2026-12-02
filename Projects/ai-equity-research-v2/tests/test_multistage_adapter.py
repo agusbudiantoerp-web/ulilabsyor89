@@ -85,6 +85,22 @@ class MultiStageAdapterFXTests(unittest.TestCase):
         mock_dcf.assert_not_called()
 
     @patch("multistage_adapter.project_multistage_dcf")
+    def test_material_normalized_ebitda_difference_can_proceed_with_explicit_override(self, mock_dcf):
+        mock_dcf.return_value = {"available": True}
+        data = self.sample_data()
+        data["ratios"]["Normalized EBITDA"] = 150.0
+
+        result = calculate_multistage_dcf(
+            data, {}, allow_data_quality_override=True
+        )
+
+        self.assertTrue(result["available"])
+        self.assertTrue(result["ebitda_review_required"])
+        self.assertTrue(result["data_quality_override"])
+        self.assertTrue(any("Normalized EBITDA berbeda" in item for item in result["warnings"]))
+        mock_dcf.assert_called_once()
+
+    @patch("multistage_adapter.project_multistage_dcf")
     def test_engine_warning_is_informational_not_blocking(self, mock_dcf):
         mock_dcf.return_value = {"available": True}
         data = self.sample_data()
