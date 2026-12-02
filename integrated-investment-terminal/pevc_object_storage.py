@@ -55,7 +55,10 @@ class PEVCSourceObjectStore:
 
     def put_source(self, *, entity_id: str, filename: str, content: bytes,
                    content_type: str = "application/octet-stream") -> dict:
-        entity = hashlib.sha256(str(entity_id or "").encode("utf-8")).hexdigest()
+        normalized_entity_id = str(entity_id or "").strip()
+        if not normalized_entity_id:
+            raise ValueError("Entity ID PE/VC wajib diisi.")
+        entity = hashlib.sha256(normalized_entity_id.encode("utf-8")).hexdigest()
         suffix = PurePosixPath(str(filename or "").replace("\\", "/")).suffix.lower()
         if suffix not in _ALLOWED:
             raise ValueError("Format dokumen sumber tidak didukung.")
