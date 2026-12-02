@@ -103,7 +103,7 @@ class TSFAObjectStorageContractTests(unittest.TestCase):
 
     def test_owner_bound_repository_round_trip_and_cross_tenant_denial(self):
         manifest = self.manifest()
-        content = b"date,close\\n2026-01-01,100\\n"
+        content = b"date,close\n2026-01-01,100\n"
         store = NeonS3TSFAObjectStore("tsfa-datasets", client=FakeS3())
         owner_repo = TSFAObjectRepository(
             store, authenticated_principal=PRINCIPAL_A
