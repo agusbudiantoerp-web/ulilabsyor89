@@ -15,6 +15,12 @@ class ExceptionUiSafetyTests(unittest.TestCase):
         source = (REPOSITORY_ROOT / "pevc-terminal" / "app.py").read_text(encoding="utf-8")
         self.assertNotIn("st.exception(", source)
         self.assertIn("type(exc).__name__", source)
+        self.assertNotIn("st.error(f'Gagal membaca workbook: {e}')", source)
+        self.assertNotIn("st.error(f'Cap table error: {e}')", source)
+        self.assertNotIn("st.error(dcf_error)", source)
+        self.assertNotIn("st.error(debt_error)", source)
+        self.assertIn("PE/VC DCF calculation failed", source)
+        self.assertIn("PE/VC debt schedule calculation failed", source)
 
     def test_tsfa_does_not_render_raw_tracebacks(self):
         source = (REPOSITORY_ROOT / "time-series" / "TSFA_MASTER_APP.py").read_text(encoding="utf-8")
