@@ -262,10 +262,10 @@ def t_dn(p):
 
 
 def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
-    """Daily-close proxy for standard-board IDX auto-rejection using documented effective dates.
+    """Daily-close proxy for IDX auto-rejection on the standard board.
 
-    Not an intraday order-book simulation. Accelerated/Watchlist board securities are excluded
-    because board classification is not carried with each historical price bar.
+    It does not simulate intraday order queues or fills. Accelerated/Watchlist board
+    securities are excluded because board classification is not stored per symbol/bar.
     """
     day = trade_date or date.today()
     if isinstance(day, str):
@@ -273,7 +273,8 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     if day < date(2020, 3, 10):
         return False
 
-    # Minimum price changed from Rp50 to Rp1 effective 28 Sep 2026.
+    # Rp1-Rp10 has a nominal Rp1 limit since the minimum-price rule took effect
+    # on 28 Sep 2026. Before that date standard-board stocks below Rp50 are excluded.
     if day >= date(2026, 9, 28) and prev_close <= 10:
         boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
         return current_close >= boundary - .01 if upper else current_close <= boundary + .01
@@ -281,33 +282,22 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
         return False
 
     ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
-    # OJK/IDX pandemic adjustment: ARB 10% on 10-12 Mar 2020, then 7% from 13 Mar 2020.
     if day < date(2020, 3, 13):
-        arb_pct = .10
-    # Gradual normalization: 15% from 5 Jun 2023; symmetric from 4 Sep 2023.
+        arb_pct = .10  # temporary 10-12 Mar 2020
     elif day < date(2023, 6, 5):
         arb_pct = .07
     elif day < date(2023, 9, 4):
         arb_pct = .15
-    # Symmetric limits continued until 7 Apr 2025.
     elif day < date(2025, 4, 8):
-        arb_pct = None
-    # 15% ARB returned on 8 Apr 2025, restored through 18 Oct 2026.
+        arb_pct = None  # symmetric ARA/ARB
+    elif day < date(2026, 9, 28):
+        arb_pct = .15
     elif day < date(2026, 10, 19):
         arb_pct = .15
-    # Temporary asymmetric 7% ARB effective 19 Oct 2026.
-    elif day < date(2026, 10, 20):
-        arb_pct = .07
-    # Rp11-Rp14 nominal Rp1 ARB is a temporary provision through 31 Dec 2026.
-    elif date(2026, 10, 20) <= day <= date(2026, 12, 31) and prev_close <= 14:
-        if upper:
-            return current_close / prev_close - 1 >= .35 * .99
-        return current_close <= max(1.0, prev_close - 1.0) + .01
-    # IDX announced symmetric price-band ARB from 1 Jan 2027.
-    elif day >= date(2027, 1, 1):
-        arb_pct = None
+    elif day < date(2027, 1, 1):
+        arb_pct = .07  # temporary asymmetric rule, 19 Oct-31 Dec 2026
     else:
-        arb_pct = .07
+        arb_pct = None  # symmetric price-band rules effective 1 Jan 2027
 
     pct = ara_pct if upper or arb_pct is None else arb_pct
     change = current_close / prev_close - 1
