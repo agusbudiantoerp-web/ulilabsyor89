@@ -140,7 +140,7 @@ class TSFAManifestRepository:
                     VALUES (%s,%s,%s,%s,now())
                     ON CONFLICT (owner_id, market, ticker) DO UPDATE
                     SET active_version=EXCLUDED.active_version, updated_at=now()
-                    WHERE tsfa_dataset_heads.active_version < EXCLUDED.active_version""",
+                    WHERE substring(tsfa_dataset_heads.active_version FROM 2)::numeric < substring(EXCLUDED.active_version FROM 2)::numeric""",
                     (owner, market, ticker, version),
                 )
                 if inserted:
