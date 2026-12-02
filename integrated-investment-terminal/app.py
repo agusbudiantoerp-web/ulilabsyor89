@@ -24,6 +24,7 @@ from auth import (  # noqa: E402
     resolve_streamlit_identity,
 )
 from access_policy import engines_for_role  # noqa: E402
+from tenant_context import build_integrated_identity  # noqa: E402
 
 st.set_page_config(
     page_title="Integrated Investment Intelligence Terminal",
@@ -161,23 +162,17 @@ def run_engine(label: str, idx_page: str | None = None):
         # Pass a server-verified identity context to the isolated engine.
         # Downstream tenant-aware repositories must use issuer|sub, never
         # an owner identifier supplied by a widget, URL, or uploaded file.
-        oidc_issuer = str(get_claim(st.user, "iss", "") or "").strip().rstrip("/")
-        oidc_subject = str(identity.get("subject_id") or "").strip()
-        oidc_principal = (
-            f"{oidc_issuer}|{oidc_subject}"
-            if oidc_issuer.startswith("https://") and oidc_subject
-            else None
+        verified_engine_identity = build_integrated_identity(
+            issuer=get_claim(st.user, "iss", ""),
+            subject_id=identity.get("subject_id", ""),
+            role=identity.get("role", ""),
         )
         namespace = {
             "__name__": "__main__",
             "__file__": str(path),
             "__package__": None,
             "__builtins__": __builtins__,
-            "INTEGRATED_IDENTITY": {
-                "subject_id": oidc_subject,
-                "role": str(identity.get("role") or ""),
-                "principal": oidc_principal,
-            },
+            "INTEGRATED_IDENTITY": verified_engine_identity,
         }
         exec(code, namespace, namespace)
     except Exception as exc:
