@@ -10,6 +10,8 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = Path(__file__).resolve().parent
 EQUITY_APP_DIR = ROOT / "Projects" / "ai-equity-research-v2"
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
 if str(EQUITY_APP_DIR) not in sys.path:
     sys.path.insert(0, str(EQUITY_APP_DIR))
 
