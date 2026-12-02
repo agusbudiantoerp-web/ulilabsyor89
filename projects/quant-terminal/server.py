@@ -268,14 +268,19 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day >= date(2026, 10, 19):
+    if day >= date(2026, 10, 20):
         if prev_close <= 10:
             boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
             return current_close >= boundary - .01 if upper else current_close <= boundary + .01
-        if prev_close <= 14:
-            if upper:
-                return current_close / prev_close - 1 >= .35 * .99
+        if prev_close <= 14 and not upper:
             return current_close <= max(1.0, prev_close - 1.0) + .01
+        if prev_close <= 14 and upper:
+            return current_close / prev_close - 1 >= .35 * .99
+        arb_pct = .07
+    elif day >= date(2026, 10, 19):
+        if prev_close <= 10:
+            boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
+            return current_close >= boundary - .01 if upper else current_close <= boundary + .01
         arb_pct = .07
     else:
         # Historical standard-board approximation; securities below Rp50 are excluded without board metadata.
