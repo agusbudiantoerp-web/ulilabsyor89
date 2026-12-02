@@ -25,3 +25,34 @@ def build_integrated_identity(*, issuer: str, subject_id: str, role: str) -> dic
         "role": trusted_role,
         "principal": f"{trusted_issuer}|{trusted_subject}",
     }
+
+
+
+def configure_neon_storage_environment(secrets, environ=None) -> bool:
+    """Copy server-side Streamlit secrets into boto3's standard env chain.
+
+    Values are never returned, logged, or written to disk. Returns True only
+    when the complete S3 configuration is available.
+    """
+    import os
+
+    target = os.environ if environ is None else environ
+    keys = (
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_ENDPOINT_URL_S3",
+        "AWS_REGION",
+    )
+    values = {}
+    for key in keys:
+        try:
+            value = secrets.get(key)
+        except Exception:
+            value = None
+        if value is not None and str(value).strip():
+            values[key] = str(value).strip()
+
+    for key, value in values.items():
+        target[key] = value
+
+    return len(values) == len(keys) and values.get("AWS_ENDPOINT_URL_S3", "").startswith("https://")
