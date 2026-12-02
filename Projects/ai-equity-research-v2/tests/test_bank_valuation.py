@@ -416,6 +416,27 @@ class BankValuationTests(unittest.TestCase):
         self.assertLess(values["Bear"], values["Base"])
         self.assertLess(values["Base"], values["Bull"])
 
+    def test_stale_fundamentals_block_verified_even_when_filing_inputs_are_complete(self):
+        data = sample_bank()
+        data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
+        data["latest_price_date"] = "2026-12-01"
+        data["latest_balance_period"] = "2025-12-31"
+        data["latest_financial_period"] = "2025-12-31"
+        result = assess_bank_data(
+            data,
+            manual_metrics={
+                "NPL gross (%)": 2.5, "CAR (%)": 24.0,
+                "LDR (%)": 85.0, "NIM (%)": 6.0,
+                "Official reported ROE (%)": 20.41,
+            },
+            source_name="Official quarterly bank publication",
+            source_period="2025-12-31",
+            source_url="https://www.bca.co.id/investor/quarterly-report.pdf",
+            source_confirmed=True,
+        )
+        self.assertEqual(result["fundamental_freshness_status"], "STALE")
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+
 
 if __name__ == "__main__":
     unittest.main()
