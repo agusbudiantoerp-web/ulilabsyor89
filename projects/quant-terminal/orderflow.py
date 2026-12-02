@@ -251,7 +251,7 @@ def get_zapi(sym, levels, want_brk):
                     if b:
                         rows.setdefault(b, [0, 0])[idx] += float(r.get("lots") or 0)
             groups = zapi.brokers_groups()
-        except ZapiError as e:
+        except zapi.ZapiError as e:
             # Broker summary is optional: preserve valid order book and tape if this endpoint fails.
             rows, groups, brk_error = {}, {}, str(e)
     return book, list(st["dq"]), rows, groups, gap, brk_error
