@@ -10,6 +10,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
+import numbers
 import os
 import re
 from typing import Callable, Mapping
@@ -35,7 +37,21 @@ def _fingerprint(value: str) -> str:
 def _json(value: Mapping) -> str:
     if not isinstance(value, Mapping):
         raise TypeError("Payload PE/VC harus berupa mapping.")
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False, default=str)
+
+    def normalize(item):
+        if isinstance(item, Mapping):
+            return {str(key): normalize(nested) for key, nested in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [normalize(nested) for nested in item]
+        if isinstance(item, numbers.Real):
+            number = float(item)
+            if not math.isfinite(number):
+                return None
+            return int(item) if isinstance(item, numbers.Integral) else number
+        return item
+
+    return json.dumps(normalize(value), sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False, default=str)
 
 
 class PEVCRepository:
