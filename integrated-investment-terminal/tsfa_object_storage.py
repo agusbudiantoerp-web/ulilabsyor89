@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 import hashlib
 import json
+import os
 import re
 from typing import Protocol, runtime_checkable
 
@@ -116,3 +117,120 @@ class TSFAObjectStore(Protocol):
     def get(self, key: str) -> bytes: ...
 
     def exists(self, key: str) -> bool: ...
+
+
+
+_KEY_RE = re.compile(
+    r"tsfa/v[1-9][0-9]*/owners/[0-9a-f]{64}/datasets/"
+    r"(?:indonesia|us)/[A-Z0-9.^_-]{1,32}/[0-9a-f]{64}\\.csv"
+)
+
+
+class NeonS3TSFAObjectStore:
+    """Private Neon S3-compatible object store.
+
+    Credentials are resolved by boto3 from AWS_* environment variables. The
+    client is injectable for deterministic tests. This adapter never creates
+    buckets and never accepts an owner path from the caller.
+    """
+
+    def __init__(self, bucket: str, *, client=None):
+        self.bucket = str(bucket or "").strip()
+        if not self.bucket:
+            raise ValueError("Nama bucket Neon wajib diisi.")
+        self._client = client
+
+    def _s3(self):
+        if self._client is None:
+            try:
+                import boto3
+                from botocore.config import Config
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Install boto3 untuk mengaktifkan Neon Object Storage."
+                ) from exc
+            endpoint = os.environ.get("AWS_ENDPOINT_URL_S3")
+            region = os.environ.get("AWS_REGION")
+            if not endpoint or not region:
+                raise RuntimeError(
+                    "AWS_ENDPOINT_URL_S3 dan AWS_REGION belum dikonfigurasi."
+                )
+            if not endpoint.startswith("https://"):
+                raise RuntimeError("Endpoint Neon S3 harus menggunakan HTTPS.")
+            self._client = boto3.client(
+                "s3",
+                endpoint_url=endpoint,
+                region_name=region,
+                config=Config(s3={"addressing_style": "path"}),
+            )
+        return self._client
+
+    @staticmethod
+    def _validate_key(key: str) -> str:
+        value = str(key or "")
+        if not _KEY_RE.fullmatch(value):
+            raise ValueError("Object key TSFA tidak valid atau tidak tenant-scoped.")
+        return value
+
+    def put_immutable(
+        self, key: str, content: bytes, *, content_type: str, sha256: str
+    ) -> None:
+        key = self._validate_key(key)
+        if not isinstance(content, bytes):
+            raise TypeError("Object content harus bytes.")
+        actual_hash = hashlib.sha256(content).hexdigest()
+        if not re.fullmatch(r"[0-9a-f]{64}", str(sha256 or "")):
+            raise ValueError("SHA-256 tidak valid.")
+        if actual_hash != sha256:
+            raise ValueError("Hash konten tidak cocok dengan manifest.")
+        if not str(content_type or "").strip():
+            raise ValueError("Content-Type wajib diisi.")
+
+        client = self._s3()
+        try:
+            client.put_object(
+                Bucket=self.bucket,
+                Key=key,
+                Body=content,
+                ContentType=content_type,
+                Metadata={"sha256": actual_hash},
+                IfNoneMatch="*",
+            )
+        except Exception as exc:
+            # A retry of the same content-addressed write is idempotent.
+            response = getattr(exc, "response", {}) or {}
+            code = str(response.get("Error", {}).get("Code", ""))
+            status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code not in {"PreconditionFailed", "412", "ConditionalRequestConflict"} and status != 412:
+                raise
+            head = client.head_object(Bucket=self.bucket, Key=key)
+            metadata = head.get("Metadata", {}) or {}
+            if metadata.get("sha256") != actual_hash:
+                raise RuntimeError("Object immutable sudah ada dengan hash berbeda.") from exc
+
+    def get(self, key: str) -> bytes:
+        key = self._validate_key(key)
+        response = self._s3().get_object(Bucket=self.bucket, Key=key)
+        body = response.get("Body")
+        if body is None:
+            raise IOError("Neon tidak mengembalikan body object.")
+        content = body.read()
+        if not isinstance(content, bytes):
+            content = bytes(content)
+        expected = (response.get("Metadata") or {}).get("sha256")
+        if expected and hashlib.sha256(content).hexdigest() != expected:
+            raise IOError("Hash object hasil unduhan tidak cocok.")
+        return content
+
+    def exists(self, key: str) -> bool:
+        key = self._validate_key(key)
+        try:
+            self._s3().head_object(Bucket=self.bucket, Key=key)
+            return True
+        except Exception as exc:
+            response = getattr(exc, "response", {}) or {}
+            code = str(response.get("Error", {}).get("Code", ""))
+            status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
+                return False
+            raise
