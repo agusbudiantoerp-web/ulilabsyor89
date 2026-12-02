@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import datetime
 import re
 from contextlib import contextmanager
 from typing import Callable
@@ -74,9 +75,8 @@ class TSFAManifestRepository:
         )
         if manifest.owner_fingerprint != owner:
             raise PermissionError("Manifest TSFA lintas-tenant ditolak.")
-        if not isinstance(object_key, str) or not object_key.startswith(
-            f"tsfa/v{manifest.schema_version}/owners/{owner}/"
-        ):
+        from tsfa_object_storage import tsfa_object_key
+        if not isinstance(object_key, str) or object_key != tsfa_object_key(manifest):
             raise ValueError("Object key tidak sesuai tenant/manifest.")
         payload = json.dumps(metadata or {}, sort_keys=True, separators=(",", ":"), default=str)
         with self._transaction() as conn:
@@ -107,13 +107,21 @@ class TSFAManifestRepository:
                 actual_metadata = existing[6]
                 if isinstance(actual_metadata, str):
                     actual_metadata = json.loads(actual_metadata)
+                expected_created_at = datetime.fromisoformat(
+                    str(manifest.created_at).replace("Z", "+00:00")
+                ).isoformat()
+                existing_created_at = (
+                    existing[5].isoformat()
+                    if hasattr(existing[5], "isoformat")
+                    else str(existing[5])
+                )
                 if (
                     existing[0] != object_key
                     or existing[1] != manifest.content_sha256
                     or existing[2] != manifest.byte_length
                     or existing[3] != manifest.content_type
-                    or existing[4] != manifest.schema_version
-                    or existing[5] != manifest.created_at
+                    or existing[4] != int(manifest.schema_version)
+                    or existing_created_at != expected_created_at
                     or actual_metadata != expected_metadata
                 ):
                     raise RuntimeError("Versi TSFA immutable sudah ada dengan metadata berbeda.")
