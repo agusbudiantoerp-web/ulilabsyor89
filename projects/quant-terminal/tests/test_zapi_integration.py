@@ -209,11 +209,12 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 10, 20)))
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 12, 31)))
         self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2027, 1, 1)))
-        self.assertTrue(server.idx_limit_hit(1000.0, 750.0, False, date(2027, 1, 1)))
-        self.assertTrue(server.idx_limit_hit(10.0, 9.0, False, date(2027, 1, 1)))
+        self.assertFalse(server.idx_limit_hit(1000.0, 750.0, False, date(2027, 1, 1)))
+        self.assertFalse(server.idx_limit_hit(10.0, 9.0, False, date(2027, 1, 1)))
         self.assertTrue(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 19)))
-        self.assertTrue(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 20)))
+        self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 20)))
         self.assertTrue(server.idx_limit_hit(11.0, 10.0, False, date(2026, 10, 20)))
+        self.assertTrue(server.idx_limit_hit(11.0, 10.0, False, date(2026, 12, 31)))
 
     def test_backtest_slice_uses_global_trade_date_offset(self):
         cases = [
@@ -223,7 +224,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
         for trade_day, expected_delayed, expected_trades in cases:
             with patch.object(server, "DATES", [trade_day - __import__("datetime").timedelta(days=1), trade_day]):
                 _, trades, _, delayed = server.backtest(
-                    [1000.0, 900.0], [1, 0], 0, 100000.0,
+                    [1000.0, 1000.0, 900.0], [1, 0, 0], 0, 100000.0,
                     fee=0.0, lot=100, ticks=False, limits=True, date_offset=0
                 )
             self.assertEqual(delayed, expected_delayed)
@@ -237,6 +238,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2020, 3, 13)))
         self.assertFalse(server.idx_limit_hit(1000.0, 900.0, False, date(2019, 12, 2)))
         self.assertFalse(server.idx_limit_hit(20.0, 18.0, False, date(2025, 5, 2)))
+        self.assertFalse(server.idx_limit_hit(1000.0, 900.0, False, date(2027, 1, 1)))
 
 
 class FinalDayArbExecutionTests(unittest.TestCase):
