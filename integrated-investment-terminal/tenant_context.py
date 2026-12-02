@@ -74,14 +74,20 @@ def configure_neon_storage_environment(secrets, environ=None) -> bool:
         if value is not None and str(value).strip():
             values[key] = str(value).strip()
 
-    for key, value in values.items():
-        target[key] = value
-
-    return (
+    configured = (
         len(values) == len(keys)
         and values.get("AWS_ENDPOINT_URL_S3", "").startswith("https://")
         and bool(values.get("TSFA_OBJECT_STORAGE_BUCKET"))
     )
+    if not configured:
+        # Do not leave inherited or partially supplied credentials available
+        # to boto3 when the complete server-side configuration is invalid.
+        for key in keys:
+            target.pop(key, None)
+        return False
+
+    target.update(values)
+    return True
 
 
 
