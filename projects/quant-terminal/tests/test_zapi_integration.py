@@ -70,14 +70,14 @@ class CsvLoaderValidationTests(unittest.TestCase):
             fp = os.path.join(td, "BBCA.JK.csv")
             first = date(2025, 1, 1)
             with open(fp, "w", encoding="utf-8") as handle:
-                handle.write("Date,Close,Volume\\n")
+                handle.write("Date,Close,Volume\n")
                 for i in range(300):
                     day = (first + __import__("datetime").timedelta(days=i)).isoformat()
-                    handle.write(f"{day},100,1000\\n")
-                handle.write("not-a-date,120,1000\\n")
-                handle.write("2025-01-01,nan,1000\\n")
-                handle.write("2025-01-01,101,broken\\n")
-                handle.write("2025-01-01,102,1200\\n")
+                    handle.write(f"{day},100,1000\n")
+                handle.write("not-a-date,120,1000\n")
+                handle.write("2025-01-01,nan,1000\n")
+                handle.write("2025-01-01,101,broken\n")
+                handle.write("2025-01-01,102,1200\n")
             with patch.object(server, "DATA_DIR", td):
                 loaded = server.csv_prices()
             self.assertIsNotNone(loaded)
@@ -92,7 +92,7 @@ class CsvLoaderValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             fp = os.path.join(td, "BBCA.JK.csv")
             with open(fp, "w", encoding="utf-8") as handle:
-                handle.write("Date,Close,Volume\\ninvalid,NaN,10\\n2025-01-01,-5,20\\n")
+                handle.write("Date,Close,Volume\ninvalid,NaN,10\n2025-01-01,-5,20\n")
             with patch.object(server, "DATA_DIR", td):
                 loaded = server.csv_prices()
             self.assertIsNone(loaded)
