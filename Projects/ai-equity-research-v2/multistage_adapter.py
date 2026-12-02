@@ -108,6 +108,7 @@ def calculate_multistage_dcf(
                     "dan setujui override secara eksplisit sebelum menghitung valuasi."
                 )
                 ebitda_review_required = True
+                blocking_warnings.append(gap_message)
             else:
                 warnings.append(
                     gap_message + " Model memakai Reported EBITDA tanpa penyesuaian; "
