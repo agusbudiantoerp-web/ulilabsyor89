@@ -79,7 +79,11 @@ class PEVCSourceObjectStore:
                 raise
             head = client.head_object(Bucket=self.bucket, Key=key)
             metadata = head.get("Metadata") or {}
-            if metadata.get("sha256") != digest or metadata.get("owner") != self.owner:
+            if (
+                metadata.get("sha256") != digest
+                or metadata.get("owner") != self.owner
+                or metadata.get("entity") != entity
+            ):
                 raise RuntimeError("Object immutable sudah ada dengan metadata berbeda.") from exc
         return {"object_key": key, "sha256": digest, "byte_length": len(content),
                 "content_type": str(content_type or "application/octet-stream"),
