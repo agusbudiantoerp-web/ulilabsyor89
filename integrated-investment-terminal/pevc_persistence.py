@@ -120,7 +120,8 @@ class PEVCRepository:
                     (self.owner_id, rid, entity, status_value, payload_json, digest, source, self.actor_id),
                 )
                 row = cur.fetchone()
-                if row is None:
+                created = row is not None
+                if not created:
                     cur.execute(
                         f"SELECT record_id, payload_sha256, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
                         (self.owner_id, rid),
@@ -128,13 +129,14 @@ class PEVCRepository:
                     row = cur.fetchone()
                     if not row or row[1] != digest:
                         raise RuntimeError("ID record PE/VC sudah digunakan untuk payload berbeda.")
-                cur.execute(
-                    """INSERT INTO pevc_audit_events
-                    (owner_id, actor_id, entity_id, record_kind, record_id, operation,
-                     payload_sha256, outcome, created_at)
-                    VALUES (%s,%s,%s,%s,%s,'CREATE',%s,'SUCCESS',now())""",
-                    (self.owner_id, self.actor_id, entity, kind, rid, digest),
-                )
+                if created:
+                    cur.execute(
+                        """INSERT INTO pevc_audit_events
+                        (owner_id, actor_id, entity_id, record_kind, record_id, operation,
+                         payload_sha256, outcome, created_at)
+                        VALUES (%s,%s,%s,%s,%s,'CREATE',%s,'SUCCESS',now())""",
+                        (self.owner_id, self.actor_id, entity, kind, rid, digest),
+                    )
         return {"record_id": rid, "entity_id": entity, "kind": kind,
                 "status": status_value, "payload_sha256": digest,
                 "created_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2])}
@@ -175,7 +177,8 @@ class PEVCRepository:
                         (self.owner_id, rid, entity, status, payload_json, digest, source, self.actor_id),
                     )
                     row = cur.fetchone()
-                    if row is None:
+                    created = row is not None
+                    if not created:
                         cur.execute(
                             f"SELECT payload_sha256, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
                             (self.owner_id, rid),
@@ -184,13 +187,14 @@ class PEVCRepository:
                         if not existing or existing[0] != digest:
                             raise RuntimeError("ID record PE/VC sudah digunakan untuk payload berbeda.")
                         row = (rid, existing[0], existing[1])
-                    cur.execute(
-                        """INSERT INTO pevc_audit_events
-                        (owner_id, actor_id, entity_id, record_kind, record_id, operation,
-                         payload_sha256, outcome, created_at)
-                        VALUES (%s,%s,%s,%s,%s,'CREATE',%s,'SUCCESS',now())""",
-                        (self.owner_id, self.actor_id, entity, kind, rid, digest),
-                    )
+                    if created:
+                        cur.execute(
+                            """INSERT INTO pevc_audit_events
+                            (owner_id, actor_id, entity_id, record_kind, record_id, operation,
+                             payload_sha256, outcome, created_at)
+                            VALUES (%s,%s,%s,%s,%s,'CREATE',%s,'SUCCESS',now())""",
+                            (self.owner_id, self.actor_id, entity, kind, rid, digest),
+                        )
                     results.append({"record_id": rid, "kind": kind, "status": status,
                                     "payload_sha256": digest,
                                     "created_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2])})
