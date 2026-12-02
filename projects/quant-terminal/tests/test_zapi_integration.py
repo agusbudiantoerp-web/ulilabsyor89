@@ -90,5 +90,19 @@ class LiveMarketSnapshotTests(unittest.TestCase):
         self.assertEqual(result, {"error": "key ditolak"})
 
 
+class OrderFlowOptionalBrokerTests(unittest.TestCase):
+    def test_orderflow_keeps_book_and_tape_when_optional_broker_summary_fails(self):
+        import orderflow
+
+        book = {"bids": [[9000, 100], [8990, 80]], "asks": [[9010, 90], [9020, 70]]}
+        with patch.object(orderflow, "get_zapi", return_value=(book, [], {}, {}, False, "broker endpoint unavailable")):
+            result = orderflow.get("BBCA", 9000, source="zapi")
+
+        self.assertEqual(result["src"], "ZAPI")
+        self.assertEqual(result["book"], book)
+        self.assertEqual(result["brk"], None)
+        self.assertEqual(result["brk_error"], "broker endpoint unavailable")
+
+
 if __name__ == "__main__":
     unittest.main()
