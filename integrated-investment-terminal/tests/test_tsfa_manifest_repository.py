@@ -71,7 +71,7 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
         self.assertTrue(self.connections[0].closed)
 
     def test_publish_idempotent_retry_does_not_append_duplicate_event(self):
-        content=b"date,close\\n2026-01-01,100\\n"
+        content=b"date,close\n2026-01-01,100\n"
         manifest=build_tsfa_manifest(authenticated_principal=PRINCIPAL,
             market="Indonesia",ticker="BBCA",content=content,
             content_type="text/csv",created_at=STAMP)
@@ -80,14 +80,14 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
         connection.conflict=True
         connection.existing_override=(
             key, manifest.content_sha256, manifest.byte_length, manifest.content_type,
-            manifest.schema_version, manifest.created_at, {}
+            int(manifest.schema_version), manifest.created_at, {}
         )
         self.repo._connect=lambda: connection
         self.repo.publish(manifest,key,"V0001",{})
         self.assertFalse(any("INSERT INTO tsfa_dataset_events" in sql for sql, _ in connection.statements))
 
     def test_publish_rejects_conflicting_immutable_metadata(self):
-        content=b"date,close\\n2026-01-01,100\\n"
+        content=b"date,close\n2026-01-01,100\n"
         manifest=build_tsfa_manifest(authenticated_principal=PRINCIPAL,
             market="Indonesia",ticker="BBCA",content=content,
             content_type="text/csv",created_at=STAMP)
@@ -103,7 +103,7 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
             self.repo.publish(manifest,key,"V0001",{})
 
     def test_publish_rejects_noncanonical_object_key_for_same_tenant(self):
-        content=b"date,close\\n2026-01-01,100\\n"
+        content=b"date,close\n2026-01-01,100\n"
         manifest=build_tsfa_manifest(authenticated_principal=PRINCIPAL,
             market="Indonesia",ticker="BBCA",content=content,
             content_type="text/csv",created_at=STAMP)
