@@ -49,7 +49,7 @@ if not oidc_is_configured(st.secrets):
 
 if not st.user.is_logged_in:
     st.info("Silakan masuk menggunakan akun organisasi yang telah didaftarkan.")
-    if st.button("Login dengan OIDC", type="primary"):
+    if st.button("Login dengan OIDC", type="primary", key="equity_research_v2_login"):
         st.login(oidc_provider_name(st.secrets))
     st.stop()
 
@@ -67,7 +67,7 @@ except PermissionError as exc:
             "Administrator harus memasukkan principal identifier ini ke tabel [auth_roles] "
             "di Streamlit Secrets dengan role yang disetujui."
         )
-    if st.button("Logout"):
+    if st.button("Logout", key="equity_research_v2_access_denied_logout"):
         st.logout()
     st.stop()
 
@@ -110,7 +110,7 @@ with st.sidebar:
     st.title("📊 AI Research")
     st.caption(f"Signed in: {identity['email'] or identity['subject_id']}")
     st.caption(f"Role: {identity['role']}")
-    if st.button("Logout", use_container_width=True):
+    if st.button("Logout", use_container_width=True, key="equity_research_v2_sidebar_logout"):
         try:
             audit_ok = logout(st, identity)
             if not audit_ok:
@@ -129,7 +129,7 @@ with st.sidebar:
     if not allowed_pages:
         st.error("Role Anda belum memiliki izin untuk membuka halaman.")
         st.stop()
-    selected = st.radio("Menu utama", allowed_pages, index=0)
+    selected = st.radio("Menu utama", allowed_pages, index=0, key="equity_research_v2_main_menu")
     st.divider()
     st.caption("Market data: Yahoo Finance")
     st.caption("AI lokal & Telegram: komputer pribadi")
