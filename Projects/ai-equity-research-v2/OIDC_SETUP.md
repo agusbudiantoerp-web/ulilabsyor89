@@ -121,3 +121,49 @@ The admin-only **Security & Audit** menu displays the configured OIDC principal-
 - Use managed PostgreSQL, immutable/append-only central audit storage, backup restoration tests, and security testing before inviting multiple users.
 - Keep client secrets, cookie secrets, database URLs, and API tokens only in Streamlit Secrets or a private local secrets file.
 - This authentication change must be reviewed and tested before merging or deploying. It does not certify the application as production-ready.
+
+
+## 8. Dedicated Integrated Investment Intelligence Terminal deployment
+
+This section is for the **Integrated Investment Intelligence Terminal only**. It is a separate Streamlit Cloud app and does not inherit Secrets from the standalone AI Equity Research V2 app.
+
+Set its Streamlit Community Cloud deployment to:
+
+```text
+Repository: agusbudiantoerp-web/ulilabsyor89
+Branch: feature/integrated-investment-terminal
+Main file path: integrated-investment-terminal/app.py
+Runtime: Python 3.11 (integrated-investment-terminal/runtime.txt)
+```
+
+For the Google OAuth Web client, add this exact value under **Authorized redirect URIs** (not Authorized JavaScript origins):
+
+```text
+https://integrated-investment-intelligence.streamlit.app/oauth2callback
+```
+
+Then open **the Integrated app's own** Streamlit Cloud **Settings → Secrets** and configure the following template privately. Replace every placeholder with the real values from the Google OAuth client and a newly generated long random cookie secret. Do not copy secrets into GitHub or this chat.
+
+```toml
+[auth]
+redirect_uri = "https://integrated-investment-intelligence.streamlit.app/oauth2callback"
+cookie_secret = "REPLACE_WITH_A_NEW_LONG_RANDOM_PRIVATE_VALUE"
+client_id = "YOUR_GOOGLE_OAUTH_CLIENT_ID"
+client_secret = "YOUR_GOOGLE_OAUTH_CLIENT_SECRET"
+server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+
+[auth_roles]
+"ISSUER_URL|IMMUTABLE_SUBJECT_FROM_LOGIN" = "admin"
+```
+
+Important checks:
+
+1. Keep all five keys under the single top-level `[auth]` table. Do not mix these default-provider keys with a nested `[auth.google]` table.
+2. The `redirect_uri` must match the deployed app URL character-for-character, including `/oauth2callback`.
+3. Save Secrets and reboot the Integrated app. The initial screen should change from the OIDC configuration error to the **Login dengan OIDC** prompt.
+4. Sign in using the approved Google account. If access is denied after login, copy the exact `issuer|sub` principal shown by the app into this app's own `[auth_roles]` table and assign the approved role. Do not use an email address as the role-map key.
+5. Retain all callback URIs for other applications in the Google OAuth client. Adding this callback must not replace the standalone research app's callback.
+
+### Identify a wrong or stale deployment
+
+The Integrated launcher reports `Akses workspace dikunci: konfigurasi OIDC belum lengkap.` The standalone AI Equity Research V2 entrypoint reports `Akses dashboard dikunci: autentikasi OIDC belum dikonfigurasi.`. If the latter appears on the Integrated app URL, first correct the Streamlit deployment's **Repository / Branch / Main file path** above and reboot. Editing OIDC code or relaxing the authentication gate will not repair a wrong deployment target.
