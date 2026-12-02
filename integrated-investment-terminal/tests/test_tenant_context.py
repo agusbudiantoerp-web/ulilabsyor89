@@ -60,7 +60,13 @@ class IntegratedTenantContextTests(unittest.TestCase):
         self.assertEqual(target, secrets)
 
     def test_incomplete_or_insecure_s3_settings_are_not_ready(self):
-        target = {}
+        target = {
+            "AWS_ACCESS_KEY_ID": "stale-access",
+            "AWS_SECRET_ACCESS_KEY": "stale-secret",
+            "AWS_ENDPOINT_URL_S3": "https://stale.example.com",
+            "AWS_REGION": "old-region",
+            "TSFA_OBJECT_STORAGE_BUCKET": "old-bucket",
+        }
         self.assertFalse(
             configure_neon_storage_environment(
                 {
@@ -73,10 +79,7 @@ class IntegratedTenantContextTests(unittest.TestCase):
                 target,
             )
         )
-        self.assertEqual(
-            target["AWS_ENDPOINT_URL_S3"],
-            "http://storage.example.com",
-        )
+        self.assertEqual(target, {})
 
     def test_bucket_is_required_for_cloud_storage_readiness(self):
         target = {}
