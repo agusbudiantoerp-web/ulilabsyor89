@@ -5,6 +5,7 @@ This is a pure mapping boundary: it does not persist data or alter either engine
 from __future__ import annotations
 
 from collections.abc import Mapping
+import math
 import re
 from typing import Any
 
@@ -39,14 +40,21 @@ def _verified_bank_provenance(result: Mapping[str, Any]) -> bool:
         "NPL gross (%)", "CAR (%)", "LDR (%)", "NIM (%)",
         "Official reported ROE (%)",
     )
-    if not isinstance(metrics, Mapping) or any(
-        metrics.get(field) is None for field in required_metrics
-    ):
+    if not isinstance(metrics, Mapping):
         return False
+    for field in required_metrics:
+        try:
+            metric = float(metrics.get(field))
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(metric):
+            return False
     checks = quality.get("checks")
-    if not isinstance(checks, (list, tuple)) or any(
-        isinstance(check, Mapping)
-        and check.get("Status") in {"REVIEW REQUIRED", "INVALID"}
+    if not isinstance(checks, (list, tuple)) or not checks:
+        return False
+    if any(
+        not isinstance(check, Mapping)
+        or check.get("Status") not in {"PASS", "CALCULATED"}
         for check in checks
     ):
         return False
