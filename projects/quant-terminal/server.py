@@ -914,6 +914,22 @@ def orderflow_api(q):
         return {"error": f"Order flow gagal: {e}"}
 
 
+def zapi_market(q):
+    """Snapshot harga indikatif/terakhir multi-saham untuk monitor; tidak mengubah seri historis backtest."""
+    raw = str(q.get("codes", [""])[0] or "")
+    requested = list(dict.fromkeys(x.strip().upper() for x in raw.split(",") if x.strip()))
+    codes = [x for x in requested if x in GROUPS.get("IDX", []) and x != "IHSG"][:20]
+    if not codes:
+        return {"error": "Tidak ada kode saham IDX valid pada watchlist."}
+    try:
+        data = zapi.market_summary(codes)
+        items = data.get("items", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        return {"items": items, "codes": codes, "source": "ZAPI/PLUANG",
+                "received_at": datetime.now(zapi.WIB).isoformat(), "upstream_cache_seconds": 30}
+    except zapi.ZapiError as e:
+        return {"error": str(e)}
+
+
 def zapi_status():
     u = zapi.usage()
     k = zapi.api_key()
@@ -971,12 +987,12 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         API = {"/api/data": payload, "/api/universe": universe, "/api/walkforward": walkforward, "/api/portfolio": portfolio,
-               "/api/pwf": pwf, "/api/montecarlo": montecarlo, "/api/stress": stress, "/api/mwf": mwf, "/api/compare": compare, "/api/orderflow": orderflow_api}
+               "/api/pwf": pwf, "/api/montecarlo": montecarlo, "/api/stress": stress, "/api/mwf": mwf, "/api/compare": compare, "/api/orderflow": orderflow_api, "/api/zapi/market": zapi_market}
         if u.path == "/api/zapi/status":
             self._send(json.dumps(zapi_status()).encode()); return
         if u.path in API:
             qd = parse_qs(u.query)
-            if u.path == "/api/orderflow" and qd.get("src", [""])[0] == "zapi" and not self._token_ok():
+            if ((u.path == "/api/orderflow" and qd.get("src", [""])[0] == "zapi") or u.path == "/api/zapi/market") and not self._token_ok():
                 self.send_error(403, "token tidak valid"); return
             try:
                 tf = int(float(qd.get("tf", ["0"])[0] or 0))
