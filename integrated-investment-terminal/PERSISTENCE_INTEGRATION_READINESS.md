@@ -27,9 +27,9 @@ not a claim that the engines already share a database.
 ## Required implementation sequence
 
 - [x] Inventory the TSFA storage engine's local read/write boundary (`raw`, `clean`, `versions`, `audit`, `reports`, and `active`). App-level call-site and user-session migration remains a later integration task.
-- [x] Define the versioned TSFA object-storage port and tenant-scoped, content-addressed key/manifest contract in `tsfa_object_storage.py`; tests cover tenant separation, path traversal rejection, timestamps, and content hashes. A concrete S3 writer and atomic database pointer publication remain pending.
-- [ ] Define PE/VC entities for source documents, diligence checks, model assumptions, model runs, valuation outputs, and investment memo versions. Include owner/actor, source provenance, currency, units, fiscal period, and model version.
-- [ ] Reconcile each engine's existing identifiers and numeric semantics with canonical contracts. Add round-trip and reconciliation tests before any data migration.
+- [x] Define the versioned TSFA object-storage port and tenant-scoped, content-addressed key/manifest contract in `tsfa_object_storage.py`; tests cover tenant separation, path traversal rejection, timestamps, and content hashes. A concrete Neon S3-compatible adapter now supports conditional immutable writes, hash verification, reads, existence checks, and safe idempotent retries. It is tested with an isolated fake S3 client; live Preview upload and atomic database pointer publication remain pending.
+- [ ] Provision/confirm a dedicated private TSFA bucket on the exact integrated Preview branch; do not reuse the generic `uploads` bucket until its other consumers and access policy are confirmed. Include owner/actor, source provenance, currency, units, fiscal period, and model version.
+- [ ] Define PE/VC entities for source documents, diligence checks, model assumptions, model runs, valuation outputs, and investment memo versions.\n- [ ] Reconcile each engine's existing identifiers and numeric semantics with canonical contracts. Add round-trip and reconciliation tests before any data migration.
 - [ ] Create migrations on a disposable Neon Preview branch using a direct/unpooled migration connection. Keep application traffic on the pooled restricted runtime role.
 - [ ] Apply RLS only after schema and transaction-context review. Verify with at least two distinct authenticated identities and negative cross-tenant reads/writes.
 - [ ] Run backup/restore and audit-chain drills against staging data.
