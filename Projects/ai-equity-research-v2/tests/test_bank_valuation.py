@@ -5,6 +5,7 @@ import pandas as pd
 from bank_valuation import calculate_bank_valuation
 from bank_data_quality import assess_bank_data
 from reports import make_excel_report, make_pdf_report
+from bank_filing_collector import extract_core_statement_candidates_from_pdf_text
 
 
 def sample_bank():
@@ -27,6 +28,27 @@ def sample_bank():
 
 
 class BankValuationTests(unittest.TestCase):
+    def test_core_statement_candidates_preserve_raw_values_and_never_auto_apply(self):
+        source_text = """[[PAGE:12]]
+        Total equity attributable to owners of the parent 250,000,000
+        Profit for the period attributable to owners of the parent 50,000,000
+        Outstanding shares 123,000,000
+        Average equity attributable to owners of the parent 245,000,000
+        """
+        result = extract_core_statement_candidates_from_pdf_text(
+            source_text,
+            source_url="https://www.bca.co.id/investor/report.pdf",
+            source_name="BCA quarterly report",
+            period="2026-09-30",
+            document_sha256="a" * 64,
+        )
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+        self.assertFalse(result["auto_applied_to_rim"])
+        self.assertEqual(result["missing_core_candidates"], [])
+        self.assertEqual(result["core_candidates"]["equity"]["raw_value"], "250,000,000")
+        self.assertIsNone(result["core_candidates"]["equity"]["normalized_value"])
+        self.assertEqual(result["core_candidates"]["equity"]["page"], 12)
+
     def test_rim_returns_intrinsic_value_and_outputs(self):
         result = calculate_bank_valuation(
             sample_bank(), expected_roe=0.18, cost_of_equity=0.12,
