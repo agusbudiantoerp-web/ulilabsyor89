@@ -137,6 +137,63 @@ class PEVCRepository:
                 "status": status_value, "payload_sha256": digest,
                 "created_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2])}
 
+    def save_review_package(self, entity_id: str, records: Mapping[str, Mapping]) -> list[dict]:
+        """Persist a complete PE/VC review package atomically with audit events."""
+        entity = str(entity_id or "").strip()
+        if not _ID_RE.fullmatch(entity) or not isinstance(records, Mapping) or not records:
+            raise ValueError("Entity ID dan paket review PE/VC wajib valid.")
+        prepared = []
+        for kind, record in records.items():
+            table = _KINDS.get(str(kind))
+            if table is None or not isinstance(record, Mapping):
+                raise ValueError("Jenis atau struktur record PE/VC tidak valid.")
+            rid = str(record.get("record_id") or "").strip()
+            if not _ID_RE.fullmatch(rid):
+                raise ValueError("record_id PE/VC tidak valid.")
+            status = str(record.get("status") or "REVIEW_REQUIRED").strip().upper()
+            if status not in {"DRAFT", "REVIEW_REQUIRED", "REJECTED"}:
+                raise ValueError("Status VERIFIED memerlukan workflow review terotorisasi.")
+            payload_json = _json(record.get("payload", {}))
+            digest = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
+            source = str(record.get("source_fingerprint") or digest)
+            if not re.fullmatch(r"[0-9a-f]{64}", source):
+                raise ValueError("source_fingerprint harus SHA-256.")
+            prepared.append((str(kind), table, rid, status, payload_json, digest, source))
+
+        results = []
+        with self._transaction() as conn:
+            with conn.cursor() as cur:
+                for kind, table, rid, status, payload_json, digest, source in prepared:
+                    cur.execute(
+                        f"""INSERT INTO {table}
+                        (owner_id, record_id, entity_id, status, payload, payload_sha256, source_fingerprint, created_by)
+                        VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s)
+                        ON CONFLICT (owner_id, record_id) DO NOTHING
+                        RETURNING record_id, payload_sha256, created_at""",
+                        (self.owner_id, rid, entity, status, payload_json, digest, source, self.actor_id),
+                    )
+                    row = cur.fetchone()
+                    if row is None:
+                        cur.execute(
+                            f"SELECT payload_sha256, created_at FROM {table} WHERE owner_id=%s AND record_id=%s",
+                            (self.owner_id, rid),
+                        )
+                        existing = cur.fetchone()
+                        if not existing or existing[0] != digest:
+                            raise RuntimeError("ID record PE/VC sudah digunakan untuk payload berbeda.")
+                        row = (rid, existing[0], existing[1])
+                    cur.execute(
+                        """INSERT INTO pevc_audit_events
+                        (owner_id, actor_id, entity_id, record_kind, record_id, operation,
+                         payload_sha256, outcome, created_at)
+                        VALUES (%s,%s,%s,%s,%s,'CREATE',%s,'SUCCESS',now())""",
+                        (self.owner_id, self.actor_id, entity, kind, rid, digest),
+                    )
+                    results.append({"record_id": rid, "kind": kind, "status": status,
+                                    "payload_sha256": digest,
+                                    "created_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2])})
+        return results
+
     def save_source_document(self, record_id: str, entity_id: str, payload: Mapping, *, status="REVIEW_REQUIRED"):
         return self.save("source_document", record_id, payload, entity_id=entity_id, status=status)
 
