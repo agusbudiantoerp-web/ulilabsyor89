@@ -122,6 +122,43 @@ class BankValuationTests(unittest.TestCase):
         self.assertEqual(verified["status"], "VERIFIED")
         self.assertTrue(verified["source_period_matches_financials"])
 
+    def test_bank_valuation_passes_bridge_attestation_into_quality_gate(self):
+        data = sample_bank()
+        data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-09-30"
+        data["core_fundamentals_attestation"] = {
+            "ticker": "BBCA", "period": "2026-09-30", "currency": "IDR", "unit": "IDR",
+            "source_name": "BCA official quarterly statements",
+            "source_url": "https://www.bca.co.id/investor/report.pdf",
+            "analyst_confirmed": True,
+            "pages": {"equity": 12, "net_income": 8, "shares": 12, "average_equity": 8},
+            "values": {
+                "equity": 250_000_000_000_000,
+                "net_income": 50_000_000_000_000,
+                "shares": 123_000_000_000,
+                "average_equity": 245_000_000_000_000,
+            },
+            "equity_basis": "Equity attributable to owners of parent",
+            "earnings_basis": "Profit attributable to owners of parent; nine-month period",
+            "shares_basis": "Issued and outstanding ordinary shares",
+            "average_equity_basis": "Average parent-attributable equity",
+        }
+        result = calculate_bank_valuation(
+            data,
+            manual_metrics={
+                "NPL gross (%)": 2.5, "CAR (%)": 24.0,
+                "LDR (%)": 85.0, "NIM (%)": 6.0,
+                "Official reported ROE (%)": 20.41,
+            },
+            source_name="BCA official quarterly statements",
+            source_period="2026-09-30",
+            source_url="https://www.bca.co.id/investor/report.pdf",
+            source_confirmed=True,
+        )
+        self.assertTrue(result["available"])
+        self.assertEqual(result["data_quality_status"], "VERIFIED")
+
     def test_legacy_boolean_alone_cannot_mark_core_fundamentals_official(self):
         data = sample_bank()
         data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
