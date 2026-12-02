@@ -1,0 +1,170 @@
+"""Tenant-scoped PostgreSQL manifest/head repository for TSFA object storage.
+
+All methods establish transaction-local owner and actor context. Object bytes
+remain in private Neon Object Storage; Postgres stores immutable metadata and
+the active-version pointer only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from contextlib import contextmanager
+from typing import Callable
+
+_OWNER_RE = re.compile(r"[0-9a-f]{64}")
+_VERSION_RE = re.compile(r"V[0-9]{4,}")
+_MARKETS = {"indonesia", "us"}
+
+
+def _validate(owner_id: str, market: str, ticker: str, version_id: str) -> tuple[str, str, str, str]:
+    owner = str(owner_id or "").strip()
+    market_value = str(market or "").strip().lower()
+    ticker_value = str(ticker or "").strip().upper()
+    version = str(version_id or "").strip()
+    if not _OWNER_RE.fullmatch(owner):
+        raise ValueError("Owner fingerprint tidak valid.")
+    if market_value not in _MARKETS:
+        raise ValueError("Market TSFA tidak valid.")
+    if not re.fullmatch(r"[A-Z0-9.^_-]{1,32}", ticker_value):
+        raise ValueError("Ticker TSFA tidak valid.")
+    if not _VERSION_RE.fullmatch(version):
+        raise ValueError("Version ID TSFA tidak valid.")
+    return owner, market_value, ticker_value, version
+
+
+class TSFAManifestRepository:
+    """Postgres manifest and active-head repository using transaction-local RLS."""
+
+    def __init__(self, authenticated_principal: str, *, connect: Callable | None = None):
+        from tsfa_object_storage import owner_fingerprint
+        self.owner_id = owner_fingerprint(authenticated_principal)
+        self._connect = connect
+
+    def _connection(self):
+        if self._connect is not None:
+            return self._connect()
+        dsn = os.environ.get("DATABASE_URL")
+        if not dsn:
+            raise RuntimeError("DATABASE_URL belum dikonfigurasi.")
+        try:
+            import psycopg
+        except ImportError as exc:
+            raise RuntimeError("Install psycopg untuk TSFA manifest repository.") from exc
+        return psycopg.connect(dsn)
+
+    @contextmanager
+    def _transaction(self):
+        conn = self._connection()
+        try:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT set_config('app.current_owner_id', %s, true), "
+                        "set_config('app.current_actor_id', %s, true)",
+                        (self.owner_id, self.owner_id),
+                    )
+                yield conn
+        finally:
+            conn.close()
+
+    def publish(self, manifest, object_key: str, version_id: str, metadata: dict | None = None) -> None:
+        owner, market, ticker, version = _validate(
+            self.owner_id, manifest.market, manifest.ticker, version_id
+        )
+        if manifest.owner_fingerprint != owner:
+            raise PermissionError("Manifest TSFA lintas-tenant ditolak.")
+        if not isinstance(object_key, str) or not object_key.startswith(
+            f"tsfa/v{manifest.schema_version}/owners/{owner}/"
+        ):
+            raise ValueError("Object key tidak sesuai tenant/manifest.")
+        payload = json.dumps(metadata or {}, sort_keys=True, separators=(",", ":"), default=str)
+        with self._transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO tsfa_dataset_manifests
+                    (owner_id, market, ticker, version_id, object_key, content_sha256,
+                     byte_length, content_type, schema_version, created_at, metadata)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                    ON CONFLICT (owner_id, market, ticker, version_id) DO NOTHING""",
+                    (owner, market, ticker, version, object_key, manifest.content_sha256,
+                     manifest.byte_length, manifest.content_type, manifest.schema_version,
+                     manifest.created_at, payload),
+                )
+                cur.execute(
+                    """SELECT object_key, content_sha256, byte_length
+                    FROM tsfa_dataset_manifests
+                    WHERE owner_id=%s AND market=%s AND ticker=%s AND version_id=%s""",
+                    (owner, market, ticker, version),
+                )
+                existing = cur.fetchone()
+                if not existing or tuple(existing) != (
+                    object_key, manifest.content_sha256, manifest.byte_length
+                ):
+                    raise RuntimeError("Versi TSFA immutable sudah ada dengan metadata berbeda.")
+                cur.execute(
+                    """INSERT INTO tsfa_dataset_heads
+                    (owner_id, market, ticker, active_version, updated_at)
+                    VALUES (%s,%s,%s,%s,now())
+                    ON CONFLICT (owner_id, market, ticker) DO UPDATE
+                    SET active_version=EXCLUDED.active_version, updated_at=now()""",
+                    (owner, market, ticker, version),
+                )
+                cur.execute(
+                    """INSERT INTO tsfa_dataset_events
+                    (owner_id, market, ticker, version_id, event_type, object_key, content_sha256)
+                    VALUES (%s,%s,%s,%s,'PUBLISH',%s,%s)""",
+                    (owner, market, ticker, version, object_key, manifest.content_sha256),
+                )
+
+    def activate_version(self, market: str, ticker: str, version_id: str) -> None:
+        owner, market_value, ticker_value, version = _validate(
+            self.owner_id, market, ticker, version_id
+        )
+        with self._transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT object_key FROM tsfa_dataset_manifests
+                    WHERE owner_id=%s AND market=%s AND ticker=%s AND version_id=%s""",
+                    (owner, market_value, ticker_value, version),
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise FileNotFoundError("Versi TSFA tidak ditemukan untuk tenant ini.")
+                cur.execute(
+                    """INSERT INTO tsfa_dataset_heads
+                    (owner_id, market, ticker, active_version, updated_at)
+                    VALUES (%s,%s,%s,%s,now())
+                    ON CONFLICT (owner_id, market, ticker) DO UPDATE
+                    SET active_version=EXCLUDED.active_version, updated_at=now()""",
+                    (owner, market_value, ticker_value, version),
+                )
+                cur.execute(
+                    """INSERT INTO tsfa_dataset_events
+                    (owner_id, market, ticker, version_id, event_type, object_key)
+                    VALUES (%s,%s,%s,%s,'ROLLBACK',%s)""",
+                    (owner, market_value, ticker_value, version, row[0]),
+                )
+
+    def get_active(self, market: str, ticker: str) -> dict | None:
+        owner, market_value, ticker_value, _ = _validate(
+            self.owner_id, market, ticker, "V0001"
+        )
+        with self._transaction() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """SELECT m.version_id, m.object_key, m.content_sha256,
+                    m.byte_length, m.content_type, m.schema_version, m.created_at, m.metadata
+                    FROM tsfa_dataset_heads h
+                    JOIN tsfa_dataset_manifests m
+                      ON (m.owner_id,m.market,m.ticker,m.version_id)=
+                         (h.owner_id,h.market,h.ticker,h.active_version)
+                    WHERE h.owner_id=%s AND h.market=%s AND h.ticker=%s""",
+                    (owner, market_value, ticker_value),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return None
+                keys = ("version_id","object_key","content_sha256","byte_length",
+                        "content_type","schema_version","created_at","metadata")
+                return dict(zip(keys, row))
