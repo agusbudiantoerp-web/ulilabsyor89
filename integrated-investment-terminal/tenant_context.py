@@ -82,3 +82,27 @@ def configure_neon_storage_environment(secrets, environ=None) -> bool:
         and values.get("AWS_ENDPOINT_URL_S3", "").startswith("https://")
         and bool(values.get("TSFA_OBJECT_STORAGE_BUCKET"))
     )
+
+
+
+def configure_neon_database_environment(secrets, environ=None) -> bool:
+    """Expose only the server-side Neon application DSN to psycopg."""
+    import os
+
+    target = os.environ if environ is None else environ
+    value = None
+    try:
+        database = secrets.get("database", {})
+        if hasattr(database, "get"):
+            value = database.get("url") or database.get("DATABASE_URL")
+    except Exception:
+        value = None
+    if not value:
+        try:
+            value = secrets.get("DATABASE_URL")
+        except Exception:
+            value = None
+    if value and str(value).strip().startswith(("postgresql://", "postgres://")):
+        target["DATABASE_URL"] = str(value).strip()
+        return True
+    return bool(target.get("DATABASE_URL", "").startswith(("postgresql://", "postgres://")))
