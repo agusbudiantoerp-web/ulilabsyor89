@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/integrated-investment-terminal
     paths:
       - "integrated-investment-terminal/**"
       - "idx_terminal_streamlit/**"
