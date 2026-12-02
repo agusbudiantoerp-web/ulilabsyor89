@@ -66,6 +66,14 @@ class PEVCSourceObjectStorageTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             other.get_source(saved["object_key"])
 
+    def test_idempotent_retry_rejects_entity_metadata_mismatch(self):
+        client = FakeS3()
+        store = PEVCSourceObjectStore(PRINCIPAL_A, bucket="private", client=client)
+        saved = store.put_source(entity_id="deal-1", filename="memo.pdf", content=b"memo")
+        client.objects[saved["object_key"]]["Metadata"]["entity"] = "0" * 64
+        with self.assertRaises(RuntimeError):
+            store.put_source(entity_id="deal-1", filename="memo.pdf", content=b"memo")
+
     def test_download_rejects_owner_or_entity_metadata_mismatch(self):
         client = FakeS3()
         store = PEVCSourceObjectStore(PRINCIPAL_A, bucket="private", client=client)
