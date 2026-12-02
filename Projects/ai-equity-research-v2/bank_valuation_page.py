@@ -81,6 +81,16 @@ def render_bank_valuation() -> None:
             f"Fundamental STALE · gap {gap} hari antara tanggal harga dan periode laporan. "
             "Perbarui laporan keuangan sebelum mengandalkan valuasi."
         )
+    elif freshness == "FUTURE":
+        st.error(
+            f"FUNDAMENTAL PERIOD IN FUTURE · selisih {gap} hari. "
+            "Periode laporan lebih baru daripada tanggal harga; periksa snapshot data."
+        )
+    elif freshness == "PERIOD MISMATCH":
+        st.error(
+            "BALANCE SHEET / INCOME STATEMENT PERIOD MISMATCH · "
+            "RIM tidak boleh dianggap tervalidasi sebelum kedua periode diselaraskan."
+        )
     elif freshness == "CURRENT":
         st.caption(f"Fundamental freshness: CURRENT · gap {gap} hari.")
     else:
