@@ -93,11 +93,15 @@ def run_version(version, source_path):
         # Give it a virtual root-level __file__ so its BASE_DIR resolves correctly.
         virtual_file = BASE_DIR / source_path.name
 
+        # Preserve the verified identity injected by the integrated launcher.
+        # Standalone TSFA deployments remain supported without this context.
+        inherited_identity = globals().get("INTEGRATED_IDENTITY")
         namespace = {
             "__name__": "__main__",
             "__file__": str(virtual_file),
             "__package__": None,
             "__builtins__": __builtins__,
+            "INTEGRATED_IDENTITY": inherited_identity,
         }
 
         exec(compiled, namespace, namespace)
