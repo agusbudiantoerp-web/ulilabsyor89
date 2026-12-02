@@ -150,6 +150,19 @@ def broker_summary(code):
     return call("finance:pluang/broker-summary", {"code": code, "net": "true"}, ttl=300)
 
 
+def market_summary(codes):
+    """Snapshot quote IDX dari Pluang; satu request untuk daftar kode, cache 30 detik."""
+    clean = list(dict.fromkeys(str(x).strip().upper() for x in codes if str(x).strip()))
+    if not clean:
+        raise ZapiError("Daftar saham untuk snapshot live kosong.")
+    return call("finance:pluang/summary", {"codes": ",".join(clean[:20])}, ttl=30, timeout=30)
+
+
+def indicative_quote(code):
+    """Fallback harga indikatif Pluang untuk satu kode, cache 30 detik."""
+    return call("finance:pluang/quote", {"code": str(code).strip().upper()}, ttl=30, timeout=30)
+
+
 def stock_history(code, frm):
     return call("finance:idx/stock-history", {"code": code, "from": frm}, ttl=60, timeout=60)
 
