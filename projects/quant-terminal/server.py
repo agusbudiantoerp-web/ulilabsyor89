@@ -268,7 +268,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day >= date(2026, 10, 20):
+    if day >= date(2026, 10, 19):
         if prev_close <= 10:
             boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
             return current_close >= boundary - .01 if upper else current_close <= boundary + .01
