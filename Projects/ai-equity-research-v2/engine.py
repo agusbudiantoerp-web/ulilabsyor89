@@ -1036,7 +1036,7 @@ def calculate_dcf(
     if not all(math.isfinite(value) for value in (
         pv_sum, terminal_value, terminal_pv, equity_value
     )) or (enterprise_value is not None and not math.isfinite(enterprise_value)):
-        return {"available": False, "reason": "Hasil DCF mengandung nilai non-finite."}
+        return {"available": False, "reason": "Hasil DCF mengalami overflow numerik atau mengandung nilai non-finite."}
     if equity_value <= 0:
         return {
             "available": False,
@@ -1048,7 +1048,7 @@ def calculate_dcf(
     intrinsic_value = equity_value / shares
     terminal_value_share_pct = terminal_pv / present_value * 100 if present_value > 0 else None
     model_warnings.append(
-        "FCFF uses WACC and EV-to-equity net-debt bridge; FCFE uses cost of equity and is already an equity cash flow. Verify reported statement definitions and periods."
+        "FCFF versus FCFE: FCFF uses WACC and an EV-to-equity net-debt bridge; FCFE uses cost of equity and is already an equity cash flow. Verify reported statement definitions and periods."
     )
     shares_source = str(ratios.get("Shares outstanding source") or "")
     if shares_source.startswith("Implied estimate"):
