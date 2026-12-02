@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import date
+import re
 from urllib.parse import urlsplit
 
 ISSUER_DOMAINS = {
@@ -87,8 +88,9 @@ def validate_and_apply_official_statement(data: dict, packet: dict) -> dict:
         raise BankStatementBridgeError("URL harus HTTPS dari domain resmi emiten yang sesuai.")
     if not str(packet.get("source_name") or "").strip():
         raise BankStatementBridgeError("Nama sumber laporan resmi wajib diisi.")
-    if not str(packet.get("document_sha256") or "").strip():
-        raise BankStatementBridgeError("SHA-256 dokumen wajib tersedia untuk audit.")
+    document_hash = str(packet.get("document_sha256") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", document_hash):
+        raise BankStatementBridgeError("SHA-256 dokumen harus berupa 64 karakter heksadesimal.")
     if packet.get("analyst_confirmed") is not True:
         raise BankStatementBridgeError("Analis belum mengonfirmasi pemeriksaan laporan.")
     fields = packet.get("fields") if isinstance(packet.get("fields"), dict) else {}
@@ -135,7 +137,7 @@ def validate_and_apply_official_statement(data: dict, packet: dict) -> dict:
     result["core_fundamentals_attestation"] = {
         "ticker": ticker, "period": period, "currency": "IDR", "unit": "IDR",
         "source_name": packet["source_name"], "source_url": packet["source_url"],
-        "document_sha256": packet["document_sha256"], "analyst_confirmed": True,
+        "document_sha256": document_hash, "analyst_confirmed": True,
         "pages": {key: fields[key]["page"] for key in FIELDS},
         "values": normalized,
         "reported_net_income": reported_net_income,
