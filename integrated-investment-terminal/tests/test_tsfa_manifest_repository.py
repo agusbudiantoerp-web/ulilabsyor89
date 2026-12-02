@@ -19,8 +19,11 @@ class FakeCursor:
     def execute(self, sql, params=None):
         self.last = (sql, params)
         self.connection.statements.append(self.last)
+        if "INSERT INTO tsfa_dataset_manifests" in sql:
+            self.connection.manifest_insert_params = params
         if "SELECT object_key, content_sha256, byte_length" in sql:
-            self._row = (params[4], params[5], params[6])
+            inserted = self.connection.manifest_insert_params
+            self._row = (inserted[4], inserted[5], inserted[6])
         elif "SELECT object_key FROM tsfa_dataset_manifests" in sql:
             self._row = ("tsfa/object-key",)
         elif "SELECT m.version_id" in sql:
@@ -32,7 +35,7 @@ class FakeCursor:
 
 
 class FakeConnection:
-    def __init__(self): self.statements=[]; self.closed=False
+    def __init__(self): self.statements=[]; self.closed=False; self.manifest_insert_params=None
     @contextmanager
     def transaction(self): yield self
     def cursor(self): return FakeCursor(self)
