@@ -197,6 +197,22 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertFalse(server.idx_limit_hit(15.0, 14.0, False))
 
 
+    def test_historical_arb_regimes_use_trade_date(self):
+        # Standard-board approximation: 7% -> 15% -> symmetric -> 15% -> 7%.
+        self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2022, 5, 2)))
+        self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2022, 5, 2)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2023, 7, 3)))
+        self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2023, 10, 2)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 750.0, False, date(2023, 10, 2)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2025, 5, 2)))
+        self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2026, 10, 19)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 10, 20)))
+
+    def test_historical_rules_do_not_guess_before_supported_period_or_low_price_board(self):
+        self.assertFalse(server.idx_limit_hit(1000.0, 900.0, False, date(2019, 12, 2)))
+        self.assertFalse(server.idx_limit_hit(20.0, 18.0, False, date(2025, 5, 2)))
+
+
 class FinalDayArbExecutionTests(unittest.TestCase):
     def test_single_asset_backtest_does_not_force_sell_at_final_arb_close(self):
         equity, trades, _, delayed = server.backtest(
