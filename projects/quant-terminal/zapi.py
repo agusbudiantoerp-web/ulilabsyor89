@@ -218,10 +218,10 @@ def _write_history(fp, rows):
     tmp = fp + ".tmp"
     try:
         with open(tmp, "w", newline="", encoding="utf-8") as f:
-            f.write("Date,Close,Volume\\n")
+            f.write("Date,Close,Volume\n")
             for day in sorted(merged):
                 close, volume = merged[day]
-                f.write(f"{day},{close},{volume}\\n")
+                f.write(f"{day},{close},{volume}\n")
         os.replace(tmp, fp)
     finally:
         if os.path.exists(tmp):
