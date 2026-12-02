@@ -15,6 +15,14 @@ import zapi
 
 
 class ZapiFreshnessTests(unittest.TestCase):
+    def test_simulated_history_ends_at_current_wib_trading_day(self):
+        dates, prices, volumes, groups, source = server.sim_prices()
+        today = datetime.now(zapi.WIB).date()
+        self.assertLessEqual(dates[-1], today)
+        self.assertGreaterEqual((today - dates[-1]).days, 0)
+        self.assertLessEqual((today - dates[-1]).days, 3)
+        self.assertEqual(source, "simulasi")
+
     def test_index_html_has_server_token_injection_placeholder(self):
         index_path = os.path.join(ROOT, "index.html")
         with open(index_path, encoding="utf-8") as f:
