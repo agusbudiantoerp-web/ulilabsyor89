@@ -64,7 +64,27 @@ class BankValuationTests(unittest.TestCase):
         data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
         data["latest_balance_period"] = "2026-09-30 00:00:00"
         data["latest_financial_period"] = "2026-09-30 00:00:00"
-        data["core_fundamentals_official"] = True
+        data["core_fundamentals_official"] = True  # Legacy flag must not confer VERIFIED.
+        data["core_fundamentals_attestation"] = {
+            "ticker": "BBCA",
+            "period": "2026-09-30",
+            "currency": "IDR",
+            "unit": "IDR",
+            "source_name": "BCA official quarterly financial statements",
+            "source_url": "https://www.bca.co.id/investor/quarterly-report.pdf",
+            "analyst_confirmed": True,
+            "pages": {"equity": 12, "net_income": 8, "shares": 12, "average_equity": 8},
+            "values": {
+                "equity": 250_000_000_000_000,
+                "net_income": 50_000_000_000_000,
+                "shares": 123_000_000_000,
+                "average_equity": 245_000_000_000_000,
+            },
+            "equity_basis": "Equity attributable to owners of parent",
+            "earnings_basis": "Profit attributable to owners of parent; nine-month period",
+            "shares_basis": "Issued and outstanding ordinary shares; treasury shares excluded",
+            "average_equity_basis": "Average opening and closing equity attributable to owners of parent",
+        }
         verified = assess_bank_data(
             data,
             manual_metrics={
@@ -79,6 +99,36 @@ class BankValuationTests(unittest.TestCase):
         )
         self.assertEqual(verified["status"], "VERIFIED")
         self.assertTrue(verified["source_period_matches_financials"])
+
+    def test_legacy_boolean_alone_cannot_mark_core_fundamentals_official(self):
+        data = sample_bank()
+        data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-09-30"
+        data["core_fundamentals_official"] = True
+        result = assess_bank_data(data)
+        self.assertFalse(result["core_fundamentals_attestation_valid"])
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+        self.assertTrue(any("Structured core-fundamentals attestation is missing" in note for note in result["notes"]))
+
+    def test_core_attestation_rejects_mismatched_rim_values(self):
+        data = sample_bank()
+        data["ratios"]["Average stockholders equity"] = 245_000_000_000_000
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-09-30"
+        data["core_fundamentals_attestation"] = {
+            "ticker": "BBCA", "period": "2026-09-30", "currency": "IDR", "unit": "IDR",
+            "source_name": "BCA filing", "source_url": "https://www.bca.co.id/report.pdf",
+            "analyst_confirmed": True,
+            "pages": {"equity": 1, "net_income": 2, "shares": 3, "average_equity": 2},
+            "values": {"equity": 1, "net_income": 50_000_000_000_000,
+                       "shares": 123_000_000_000, "average_equity": 245_000_000_000_000},
+            "equity_basis": "Parent equity", "earnings_basis": "Parent earnings",
+            "shares_basis": "Outstanding shares", "average_equity_basis": "Average parent equity",
+        }
+        result = assess_bank_data(data)
+        self.assertFalse(result["core_fundamentals_attestation_valid"])
+        self.assertTrue(any("does not reconcile" in reason for reason in result["core_fundamentals_attestation_reasons"]))
 
     def test_bank_quality_requires_official_roe_even_when_other_fields_are_complete(self):
         data = sample_bank()
