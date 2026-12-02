@@ -1,11 +1,20 @@
 import unittest
 from io import BytesIO
 import pandas as pd
-from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution, _safe_info, _safe_fast_info, _resolve_net_borrowing
+from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution, _safe_info, _safe_fast_info, _resolve_net_borrowing, _prepare_price_history
 from reports import make_excel_report, make_pdf_report
 from security import parse_allowed_chat_ids, is_authorized_chat
 
 class EngineTests(unittest.TestCase):
+    def test_prepare_price_history_adds_string_date_before_use(self):
+        source = pd.DataFrame(
+            {"Close": [10.0, 11.0], "Open": [9.0, 10.0]},
+            index=pd.to_datetime(["2026-11-30", "2026-12-01"]),
+        )
+        history = _prepare_price_history(source)
+        self.assertEqual(history["Date"].iloc[-1], "2026-12-01")
+        self.assertEqual(history["Close"].iloc[-1], 11.0)
+
     def test_net_borrowing_uses_issuance_less_repayments(self):
         frame = pd.DataFrame(
             [[100.0], [-30.0], [20.0]],
