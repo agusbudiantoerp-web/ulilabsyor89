@@ -102,6 +102,11 @@ def _validate_core_fundamentals_attestation(data: dict, attestation: dict | None
     att_values = attestation.get("values") if isinstance(attestation.get("values"), dict) else {}
     att_net_income = _num(att_values.get("net_income"))
     att_average_equity = _num(att_values.get("average_equity"))
+    if calculated_roe is None:
+        used_net_income = _num(ratios.get("Net income attributable to parent"))
+        used_average_equity = _num(ratios.get("Average stockholders equity"))
+        if used_net_income is not None and used_average_equity is not None and used_average_equity > 0:
+            calculated_roe = used_net_income / used_average_equity * 100.0
     if calculated_roe is None or att_net_income is None or att_average_equity is None or att_average_equity <= 0:
         reasons.append("Calculated ROE is missing or cannot be reconciled to attested earnings and average equity.")
     elif abs(calculated_roe - (att_net_income / att_average_equity * 100.0)) > 0.05:
