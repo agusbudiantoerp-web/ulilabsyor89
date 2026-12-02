@@ -268,6 +268,14 @@ def _safe_statement(ticker, name):
         return pd.DataFrame()
 
 
+def _prepare_price_history(hist: pd.DataFrame) -> pd.DataFrame:
+    """Normalize yfinance price history before any downstream metadata uses it."""
+    history = hist.reset_index()
+    date_column = "Date" if "Date" in history.columns else history.columns[0]
+    history["Date"] = history[date_column].astype(str)
+    return history
+
+
 def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict:
     market_info = resolve_market_ticker(symbol, market)
     ticker_symbol = market_info["ticker"]
@@ -289,6 +297,9 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
     close = hist["Close"].dropna()
     if close.empty:
         raise ValueError(f"Data harga penutupan {ticker_symbol} tidak tersedia.")
+
+    # Build the normalized history frame before latest_price_date references it.
+    history = _prepare_price_history(hist)
 
     returns = close.pct_change().dropna()
     latest = float(close.iloc[-1])
@@ -670,10 +681,6 @@ def analyze_equity(symbol: str, period: str = "5y", market: str = "IDX") -> dict
         else "Potentially oversold" if rsi <= 30
         else "Neutral range"
     )
-
-    history = hist.reset_index()
-    date_column = "Date" if "Date" in history.columns else history.columns[0]
-    history["Date"] = history[date_column].astype(str)
 
     ratios = {
         "Revenue": revenue,
