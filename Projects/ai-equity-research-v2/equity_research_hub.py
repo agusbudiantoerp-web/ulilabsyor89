@@ -158,7 +158,7 @@ def render_equity_research_hub(
                 "Profile source": profile.get("source") or "N/A",
             })
 
-        st.markdown("#### Board of directors & commissioners")
+        st.markdown("#### Direksi / pejabat perusahaan yang tersedia dari provider")
         officers = data.get("company_officers")
         _show_frame(officers, "Daftar direksi/pejabat perusahaan")
         st.caption(
@@ -167,7 +167,7 @@ def render_equity_research_hub(
             "dan masa jabatan dengan situs resmi emiten/laporan tahunan terbaru."
         )
 
-        st.markdown("#### Disclosed shareholders above 1%")
+        st.markdown("#### Pemegang saham institusi / reksa dana yang dilaporkan di atas 1%")
         shareholders = data.get("major_shareholders")
         _show_frame(shareholders, "Pemegang saham di atas 1%")
         st.warning(
