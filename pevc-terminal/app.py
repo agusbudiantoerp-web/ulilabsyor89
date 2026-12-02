@@ -188,43 +188,48 @@ with tabs[7]:
                 repository=PEVCRepository(verified_context['principal'])
                 entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
                 dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
-                repository.save_source_document(
-                    'source-'+source_key,entity_id,
-                    {'filename':source_name,'sha256':source_audit['SHA-256'],
-                     'source_type':'user_uploaded_workbook','row_count':int(len(fin)),
-                     'currency_policy':'No implicit currency conversion; source workbook currency must be documented.'}
-                )
-                repository.save_diligence_check(
-                    'diligence-'+source_key,entity_id,
-                    {'findings':dd_records,'open_count':int(len(dd_open)),
-                     'high_critical_unresolved':int(len(dd_red))}
-                )
-                repository.save_model_assumption(
-                    'assumptions-'+source_key,entity_id,
-                    {'company':company,'currency':'REVIEW_REQUIRED',
-                     'assumptions':assumptions,'analyst_notes':notes}
-                )
-                repository.save_model_run(
-                    'model-run-'+source_key,entity_id,
-                    {'engine':'PEVC','source_sha256':source_audit['SHA-256'],
-                     'model_status':status,'quality_failures':fails,
-                     'dcf_available':bool(dv),'lbo_moic':lbores.get('moic'),
-                     'lbo_irr':lbores.get('irr')}
-                )
-                repository.save_valuation_output(
-                    'valuation-'+source_key,entity_id,
-                    {'currency':'REVIEW_REQUIRED','enterprise_value':dv.get('enterprise_value') if dv else None,
-                     'equity_value':dv.get('equity_value') if dv else None,
-                     'comparable_medians':{'ev_revenue':compres.get('median_ev_revenue'),
-                                           'ev_ebitda':compres.get('median_ev_ebitda')},
-                     'valuation_status':'REVIEW_REQUIRED'}
-                )
-                repository.save_investment_memo_version(
-                    'memo-'+source_key,entity_id,
-                    {'memo_text':memo_text,'source_sha256':source_audit['SHA-256'],
-                     'version_policy':'Immutable version; create a new source fingerprint for changed inputs.'}
-                )
-                st.success('PE/VC review package tersimpan. Enam record telah dicatat dengan audit event per record.')
+                records={
+                    'source_document':{
+                        'record_id':'source-'+source_key,
+                        'payload':{'filename':source_name,'sha256':source_audit['SHA-256'],
+                                   'source_type':'user_uploaded_workbook','row_count':int(len(fin)),
+                                   'currency_policy':'No implicit currency conversion; source workbook currency must be documented.'}
+                    },
+                    'diligence_check':{
+                        'record_id':'diligence-'+source_key,
+                        'payload':{'findings':dd_records,'open_count':int(len(dd_open)),
+                                   'high_critical_unresolved':int(len(dd_red))}
+                    },
+                    'model_assumption':{
+                        'record_id':'assumptions-'+source_key,
+                        'payload':{'company':company,'currency':'REVIEW_REQUIRED',
+                                   'assumptions':assumptions,'analyst_notes':notes}
+                    },
+                    'model_run':{
+                        'record_id':'model-run-'+source_key,
+                        'payload':{'engine':'PEVC','source_sha256':source_audit['SHA-256'],
+                                   'model_status':status,'quality_failures':fails,
+                                   'dcf_available':bool(dv),'lbo_moic':lbores.get('moic'),
+                                   'lbo_irr':lbores.get('irr')}
+                    },
+                    'valuation_output':{
+                        'record_id':'valuation-'+source_key,
+                        'payload':{'currency':'REVIEW_REQUIRED',
+                                   'enterprise_value':dv.get('enterprise_value') if dv else None,
+                                   'equity_value':dv.get('equity_value') if dv else None,
+                                   'comparable_medians':{'ev_revenue':compres.get('median_ev_revenue'),
+                                                         'ev_ebitda':compres.get('median_ev_ebitda')},
+                                   'valuation_status':'REVIEW_REQUIRED'}
+                    },
+                    'investment_memo':{
+                        'record_id':'memo-'+source_key,
+                        'status':'DRAFT',
+                        'payload':{'memo_text':memo_text,'source_sha256':source_audit['SHA-256'],
+                                   'version_policy':'Immutable version; create a new source fingerprint for changed inputs.'}
+                    },
+                }
+                saved=repository.save_review_package(entity_id,records)
+                st.success(f'PE/VC review package tersimpan secara atomik: {len(saved)} record dan audit event per record.')
             except Exception as exc:
                 st.error('Penyimpanan PE/VC belum berhasil. Periksa apakah migrasi PE/VC sudah diterapkan pada Preview branch dan runtime role memiliki grant yang diperlukan.')
                 st.exception(exc)
