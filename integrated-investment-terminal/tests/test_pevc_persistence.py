@@ -37,10 +37,6 @@ class PEVCRepositoryContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             repo.save_source_document("doc-1", "target-1", {"source": "example"}, status="VERIFIED")
 
-    def test_non_finite_payload_rejected(self):
-        with self.assertRaises(ValueError):
-            _json({"irr": float("nan")})
-
     def test_non_finite_model_values_normalize_to_null(self):
         self.assertEqual(_json({"irr": float("nan")}), '{"irr":null}')
 
