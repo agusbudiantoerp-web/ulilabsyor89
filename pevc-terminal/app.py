@@ -181,8 +181,8 @@ with tabs[7]:
     st.subheader('Neon tenant-scoped persistence')
     verified_context=globals().get('INTEGRATED_IDENTITY')
     if isinstance(verified_context,dict) and verified_context.get('principal') and os.environ.get('DATABASE_URL'):
-        st.caption('Identity scope is derived from the authenticated OIDC session. Source documents and model outputs remain REVIEW_REQUIRED until independently reviewed.')
-        if st.button('Save PE/VC review package to Neon',type='primary',key='pevc_persist_review_package'):
+        st.caption('Identity scope is derived from the authenticated OIDC session. The workbook SHA-256 and source metadata are stored; the binary workbook itself is not yet archived to object storage. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
+        if st.button('Persist PE/VC review metadata to Neon',type='primary',key='pevc_persist_review_package'):
             try:
                 from pevc_persistence import PEVCRepository
                 repository=PEVCRepository(verified_context['principal'])
