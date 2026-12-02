@@ -325,7 +325,9 @@ def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False):
                             cash += -u * px * (1 + fee) if sg > 0 else u * px * (1 - fee)
                             sh = u if sg > 0 else -u
         eq.append(cash + sh * c[i])
-    if sh:
+    # Do not force-liquidate an IDX long at the final close when ARB prevents a sell.
+    # Keep the position marked to the observed close; it is not a completed trade.
+    if sh and not (sh > 0 and limits and hit(len(c) - 1, False)):
         close(len(c) - 1); eq[-1] = cash
     return eq, trades, days_in / len(c), dl
 
@@ -647,9 +649,12 @@ def run_port(syms, sig, K, rk, stop, cap, fee, rules, i0=0, i1=None, px=None, sm
         if sect:
             for s in held:
                 k_ = sect.get(s, "Lainnya"); sdays[k_] = sdays.get(k_, 0) + 1
+    # Keep positions that cannot be sold at the final ARB-locked close.
+    # Their value remains in ending equity, but they are not counted as closed trades.
     for s in list(held):
-        sell(s, i1 - 1)
-    eq[-1] = cash
+        if not (rules and ar_hit(PX[s], i1 - 1, False)):
+            sell(s, i1 - 1)
+    eq[-1] = cash + sum(h[0] * PX[s][i1 - 1] for s, h in held.items())
     return eq, trades, npos, dl, contrib, buys, sdays
 
 
