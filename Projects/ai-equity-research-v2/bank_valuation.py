@@ -87,6 +87,7 @@ def calculate_bank_valuation(
         source_url=source_url,
         source_confirmed=source_confirmed,
         source_document_metadata=source_document_metadata,
+        core_fundamentals_attestation=data.get("core_fundamentals_attestation"),
     )
     book_equity = _finite(ratios.get("Total stockholders equity"))
     shares = _finite(ratios.get("Shares outstanding"))
