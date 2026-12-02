@@ -392,8 +392,7 @@ def payload(q):
     rets = {k: [PRICES[k][i] / PRICES[k][i - 1] - 1 for i in range(1, len(c))] for k in view}
 
     def corr(a, b):
-        ma, mb = sum(a) / len(a), sum(b) / len(b)
-        return sum((x - ma) * (y - mb) for x, y in zip(a, b)) / math.sqrt(sum((x - ma) ** 2 for x in a) * sum((y - mb) ** 2 for y in b))
+        return _correlation(a, b)
     mon = []
     for s in view:
         p = PRICES[s]
@@ -407,6 +406,19 @@ def payload(q):
                 rets=[(eq[i] / eq[i - 1] - 1) * 100 for i in range(1, len(eq))], fs=fs, ss=ss, grid=grid,
                 syms=view, corr=[[corr(rets[a], rets[b]) for b in view] for a in view], monitor=mon, screen=screen(grp),
                 trades=tl[-12:][::-1], all=tl)
+
+
+def _correlation(a, b):
+    """Pearson correlation; return None when either series has no variance."""
+    if len(a) != len(b) or len(a) < 2:
+        return None
+    ma, mb = sum(a) / len(a), sum(b) / len(b)
+    da = sum((x - ma) ** 2 for x in a)
+    db = sum((y - mb) ** 2 for y in b)
+    if da <= 0 or db <= 0:
+        return None
+    value = sum((x - ma) * (y - mb) for x, y in zip(a, b)) / math.sqrt(da * db)
+    return max(-1.0, min(1.0, value))
 
 
 def universe(q):
