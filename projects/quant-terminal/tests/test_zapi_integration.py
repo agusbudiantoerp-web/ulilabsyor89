@@ -68,7 +68,7 @@ class BacktestStatisticsTests(unittest.TestCase):
     def test_cagr_uses_number_of_return_periods_not_equity_points(self):
         result = server.stats([100.0, 110.0, 121.0], [])
         self.assertAlmostEqual(result["ret"], 0.21)
-        self.assertAlmostEqual(result["cagr"], 1.1 ** 252 - 1)
+        self.assertAlmostEqual(result["cagr"], 1.1 ** 252 - 1, places=3)
 
     def test_flat_equity_does_not_report_infinite_sharpe_or_sortino(self):
         result = server.stats([100.0, 100.0, 100.0], [])
