@@ -26,7 +26,7 @@ N = 756
 
 def sim_prices():
     rnd = random.Random(42)
-    d, dates = date(2026, 10, 15), []
+    d, dates = datetime.now(zapi.WIB).date(), []
     while len(dates) < N:
         if d.weekday() < 5:
             dates.append(d)
