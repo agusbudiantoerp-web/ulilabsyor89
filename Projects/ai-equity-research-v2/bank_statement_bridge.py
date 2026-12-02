@@ -77,8 +77,10 @@ def validate_and_apply_official_statement(data: dict, packet: dict) -> dict:
     period = _period(packet.get("period"))
     if not period:
         raise BankStatementBridgeError("Periode laporan harus berupa tanggal ISO yang valid.")
-    if _period(data.get("latest_balance_period")) != period or _period(data.get("latest_financial_period")) != period:
-        raise BankStatementBridgeError("Periode laporan resmi harus cocok dengan periode neraca dan laba rugi yang digunakan.")
+    # The reviewed filing is the authoritative replacement for stale provider
+    # statement dates. Each submitted field is independently required to match
+    # this packet period below; do not block the bridge merely because provider
+    # financials are older.
     if str(packet.get("currency") or "").upper() != "IDR":
         raise BankStatementBridgeError("Mata uang laporan harus IDR.")
     if not _approved_url(ticker, packet.get("source_url")):
@@ -123,6 +125,8 @@ def validate_and_apply_official_statement(data: dict, packet: dict) -> dict:
         "Calculated ROE (%)": normalized["net_income"] / normalized["average_equity"] * 100.0,
     })
     result["ratios"] = ratios
+    result["latest_balance_period"] = period
+    result["latest_financial_period"] = period
     result["core_fundamentals_attestation"] = {
         "ticker": ticker, "period": period, "currency": "IDR", "unit": "IDR",
         "source_name": packet["source_name"], "source_url": packet["source_url"],
