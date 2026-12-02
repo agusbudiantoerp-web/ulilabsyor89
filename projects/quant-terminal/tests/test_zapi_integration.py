@@ -171,6 +171,26 @@ class OptimizationNullSharpeTests(unittest.TestCase):
         self.assertIsNone(result["full"]["sh"])
 
 
+class IDXAutoRejectionTests(unittest.TestCase):
+    def test_ara_uses_price_tiers(self):
+        self.assertTrue(server.idx_limit_hit(100.0, 135.0, True))
+        self.assertTrue(server.idx_limit_hit(1000.0, 1250.0, True))
+        self.assertTrue(server.idx_limit_hit(6000.0, 7200.0, True))
+        self.assertFalse(server.idx_limit_hit(1000.0, 1070.0, True))
+
+    def test_arb_is_asymmetric_seven_percent_above_fourteen_rupiah(self):
+        self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False))
+        self.assertFalse(server.idx_limit_hit(1000.0, 850.0, True))
+        self.assertFalse(server.idx_limit_hit(1000.0, 950.0, False))
+
+    def test_low_price_stocks_use_one_rupiah_limit(self):
+        self.assertTrue(server.idx_limit_hit(10.0, 11.0, True))
+        self.assertTrue(server.idx_limit_hit(10.0, 9.0, False))
+        self.assertTrue(server.idx_limit_hit(14.0, 13.0, False))
+        self.assertFalse(server.idx_limit_hit(14.0, 12.0, False))
+        self.assertFalse(server.idx_limit_hit(15.0, 14.0, False))
+
+
 class BacktestTimingTests(unittest.TestCase):
     def test_backtest_uses_previous_bar_signal_not_same_bar_signal(self):
         prices = [100.0, 100.0, 110.0, 110.0]
