@@ -218,6 +218,20 @@ class BankValuationTests(unittest.TestCase):
             for row in result["checks"]
         ))
 
+    def test_rim_core_input_provenance_is_explicit_and_requires_review(self):
+        data = sample_bank()
+        data["data_source"] = "Yahoo Finance"
+        data["latest_balance_period"] = "2025-12-31"
+        data["latest_financial_period"] = "2025-12-31"
+        result = assess_bank_data(data)
+        self.assertEqual(result["core_input_provenance"]["provider"], "Yahoo Finance")
+        self.assertEqual(result["core_input_provenance"]["balance_sheet_period"], "2025-12-31")
+        self.assertTrue(any(
+            row["Check"] == "RIM core input provenance"
+            and row["Status"] == "REVIEW REQUIRED"
+            for row in result["checks"]
+        ))
+
     def test_fundamental_freshness_is_unknown_when_dates_are_missing(self):
         result = assess_bank_data(sample_bank())
         self.assertEqual(result["fundamental_freshness_status"], "UNKNOWN")
