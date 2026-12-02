@@ -1,6 +1,9 @@
 import os, datetime as dt
+import logging
 import streamlit as st, pandas as pd, numpy as np
 import data, uni, charts, pages_a as A, pages_b as B
+
+logger = logging.getLogger(__name__)
 
 st.set_page_config("Acquilla Capital Terminal", "▲", layout="wide")
 st.markdown("""<style>html{font-size:15px}.block-container{padding:.8rem 1.4rem;max-width:100%}
@@ -19,7 +22,9 @@ FN = {t: f for sec in SECTIONS.values() for t, f, _ in sec}
 def mk(fn):
     def run():
         try: fn(DF)
-        except Exception as e: st.error(f"Halaman gagal dimuat: {e}"); st.exception(e)
+        except Exception as exc:
+            logger.error("IDX page failed (%s).", type(exc).__name__)
+            st.error("Halaman gagal dimuat. Detail teknis tidak ditampilkan demi keamanan.")
     return run
 
 def header(PG=None):
