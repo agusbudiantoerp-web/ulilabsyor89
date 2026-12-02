@@ -241,16 +241,20 @@ def get_zapi(sym, levels, want_brk):
     book = _sorted_book({"bids": pairs(ob.get("bids") if isinstance(ob, dict) else None), "asks": pairs(ob.get("asks") if isinstance(ob, dict) else None)})
     gap = _zapi_trades(sym, st, st["first"])
     st["first"] = False
-    rows, groups = {}, {}
+    rows, groups, brk_error = {}, {}, None
     if want_brk:
-        bs = zapi.broker_summary(sym)
-        for side, idx in (("buyers", 0), ("sellers", 1)):
-            for r in (bs.get(side) or []) if isinstance(bs, dict) else []:
-                b = str(r.get("broker", "")).upper()
-                if b:
-                    rows.setdefault(b, [0, 0])[idx] += float(r.get("lots") or 0)
-        groups = zapi.brokers_groups()
-    return book, list(st["dq"]), rows, groups, gap
+        try:
+            bs = zapi.broker_summary(sym)
+            for side, idx in (("buyers", 0), ("sellers", 1)):
+                for r in (bs.get(side) or []) if isinstance(bs, dict) else []:
+                    b = str(r.get("broker", "")).upper()
+                    if b:
+                        rows.setdefault(b, [0, 0])[idx] += float(r.get("lots") or 0)
+            groups = zapi.brokers_groups()
+        except ZapiError as e:
+            # Broker summary is optional: preserve valid order book and tape if this endpoint fails.
+            rows, groups, brk_error = {}, {}, str(e)
+    return book, list(st["dq"]), rows, groups, gap, brk_error
 
 
 def get(sym, last, big=300, small=20, win=300, levels=10, source="auto", want_brk=False):
@@ -259,7 +263,7 @@ def get(sym, last, big=300, small=20, win=300, levels=10, source="auto", want_br
     small = min(small, big - 1)
     if source == "zapi":
         with ZLOCK:
-            book, trades, rows, zg, gap = get_zapi(sym, levels, want_brk)
+            book, trades, rows, zg, gap, brk_error = get_zapi(sym, levels, want_brk)
             groups = dict(zg)
             if os.path.isfile(GROUPS_FILE):
                 try:
@@ -271,7 +275,7 @@ def get(sym, last, big=300, small=20, win=300, levels=10, source="auto", want_br
         if bsum:
             bsum["partial"] = True  # sumber hanya memberi 10 broker net teratas per sisi
         last_t = trades[-1]["ts"] if trades else None
-        out.update(src="ZAPI", age=0.0, sym=sym, brk=bsum, big=big, small=small, win=win, phase=None, gap=gap,
+        out.update(src="ZAPI", age=0.0, sym=sym, brk=bsum, brk_error=brk_error, big=big, small=small, win=win, phase=None, gap=gap,
                    market_open=market_open_wib(), last_trade=time.strftime("%H:%M:%S", time.localtime(last_t)) if last_t else None,
                    quota=dict(used=zapi.usage().get("count", 0), budget=zapi.budget()))
         return out
