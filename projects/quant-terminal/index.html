@@ -270,7 +270,7 @@ function flowRender(d){
  const b=d.brk;
  if(b){tbl('fgrp',['Kelompok broker'+(sim?' (kode simulasi)':b.mapped?'':' (belum dipetakan)')+(b.partial?' — hanya 10 broker net teratas per sisi; klasifikasi lokal/asing versi Pluang':''),'Beli (lot)','Jual (lot)','Net (lot)'],b.groups.map(g=>[[g.g],[f2(g.buy,0)],[f2(g.sell,0)],[f2(g.net,0),cl(g.net)]]));
   const R=Math.max(b.buyers.length,b.sellers.length);tbl('fbrk',['Net beli teratas','Net lot','Net jual teratas','Net lot'],Array.from({length:R},(_,i)=>[[b.buyers[i]?b.buyers[i].b+' ('+b.buyers[i].g+')':''],[b.buyers[i]?f2(b.buyers[i].net,0):'','up'],[b.sellers[i]?b.sellers[i].b+' ('+b.sellers[i].g+')':''],[b.sellers[i]?f2(b.sellers[i].net,0):'','dn']]).concat([[['Konsentrasi 5 pembeli teratas'],[b.conc==null?'—':pc(b.conc)],[''],['']]]))}
- else{$('fgrp').innerHTML=`<tr><td style="color:var(--mu)">${d.src=='ZAPI'?'Klik <b>Muat broker</b> untuk mengambil broker summary (1 request tambahan).':'Broker summary tidak tersedia (tulis orderflow/live/&lt;SIMBOL&gt;_broker.csv).'}</td></tr>`;$('fbrk').innerHTML=''}
+ else{if(d.brk_error){$('fgrp').textContent='Broker summary gagal: '+d.brk_error}else{$('fgrp').innerHTML=`<tr><td style="color:var(--mu)">${d.src=='ZAPI'?'Klik <b>Muat broker</b> untuk mengambil broker summary (1 request tambahan).':'Broker summary tidak tersedia (tulis orderflow/live/&lt;SIMBOL&gt;_broker.csv).'}</td></tr>`}$('fbrk').innerHTML=''}
 
 }
 
