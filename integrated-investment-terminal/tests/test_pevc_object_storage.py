@@ -105,8 +105,15 @@ class PEVCSourceObjectStorageTests(unittest.TestCase):
             store.put_source(entity_id="deal-1", filename="large.xlsx", content=b"x" * (25 * 1024 * 1024 + 1))
 
     def test_identity_and_bucket_are_required(self):
-        with self.assertRaises(ValueError):
-            PEVCSourceObjectStore("subject-only", bucket="private", client=FakeS3())
+        for principal in (
+            "subject-only",
+            "http://issuer.example|subject",
+            "https://issuer.example|   ",
+            "https://bad issuer|subject",
+        ):
+            with self.subTest(principal=principal):
+                with self.assertRaises(ValueError):
+                    PEVCSourceObjectStore(principal, bucket="private", client=FakeS3())
         with self.assertRaises(RuntimeError):
             PEVCSourceObjectStore(PRINCIPAL_A, bucket="", client=FakeS3())
 
