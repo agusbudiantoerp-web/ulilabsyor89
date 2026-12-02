@@ -43,10 +43,12 @@ def _json(value: Mapping) -> str:
             return {str(key): normalize(nested) for key, nested in item.items()}
         if isinstance(item, (list, tuple)):
             return [normalize(nested) for nested in item]
+        if isinstance(item, bool):
+            return item
         if isinstance(item, numbers.Real):
             number = float(item)
             if not math.isfinite(number):
-                return None
+                raise ValueError("Payload PE/VC mengandung nilai numerik non-finite.")
             return int(item) if isinstance(item, numbers.Integral) else number
         return item
 
