@@ -52,7 +52,7 @@ jobs:
           python -m compileall -q time-series
           python -m compileall -q Projects/ai-equity-research-v2
 
-      - name: Test integrated engine access policy
+      - name: Test access policy and canonical data contracts
         working-directory: integrated-investment-terminal
         run: python -m unittest discover -s tests -p "test_*.py" -v
 
