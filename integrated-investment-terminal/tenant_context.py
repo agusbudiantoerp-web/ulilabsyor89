@@ -28,6 +28,27 @@ def build_integrated_identity(*, issuer: str, subject_id: str, role: str) -> dic
 
 
 
+def build_integrated_identity_from_resolved_identity(identity: dict) -> dict:
+    """Build engine context from the verified auth resolver result.
+
+    subject_id in resolve_streamlit_identity is already the canonical
+    issuer|sub role-mapping key. Use provider_subject here to avoid
+    accidentally prefixing the issuer twice.
+    """
+    if not isinstance(identity, dict):
+        raise TypeError("Identitas hasil autentikasi harus berupa mapping.")
+    issuer = identity.get("issuer", "")
+    provider_subject = identity.get("provider_subject", "")
+    role = identity.get("role", "")
+    if not provider_subject:
+        raise ValueError("OIDC provider_subject wajib tersedia.")
+    return build_integrated_identity(
+        issuer=issuer,
+        subject_id=provider_subject,
+        role=role,
+    )
+
+
 def configure_neon_storage_environment(secrets, environ=None) -> bool:
     """Copy server-side Streamlit secrets into boto3's standard env chain.
 
