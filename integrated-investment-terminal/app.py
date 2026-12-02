@@ -158,11 +158,26 @@ def run_engine(label: str, idx_page: str | None = None):
         source = path.read_text(encoding="utf-8-sig")
         tree = _remove_page_config(ast.parse(source, filename=str(path)))
         code = compile(tree, str(path), "exec")
+        # Pass a server-verified identity context to the isolated engine.
+        # Downstream tenant-aware repositories must use issuer|sub, never
+        # an owner identifier supplied by a widget, URL, or uploaded file.
+        oidc_issuer = str(get_claim(st.user, "iss", "") or "").strip().rstrip("/")
+        oidc_subject = str(identity.get("subject_id") or "").strip()
+        oidc_principal = (
+            f"{oidc_issuer}|{oidc_subject}"
+            if oidc_issuer.startswith("https://") and oidc_subject
+            else None
+        )
         namespace = {
             "__name__": "__main__",
             "__file__": str(path),
             "__package__": None,
             "__builtins__": __builtins__,
+            "INTEGRATED_IDENTITY": {
+                "subject_id": oidc_subject,
+                "role": str(identity.get("role") or ""),
+                "principal": oidc_principal,
+            },
         }
         exec(code, namespace, namespace)
     except Exception as exc:
