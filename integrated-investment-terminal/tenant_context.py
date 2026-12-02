@@ -63,6 +63,7 @@ def configure_neon_storage_environment(secrets, environ=None) -> bool:
         "AWS_SECRET_ACCESS_KEY",
         "AWS_ENDPOINT_URL_S3",
         "AWS_REGION",
+        "TSFA_OBJECT_STORAGE_BUCKET",
     )
     values = {}
     for key in keys:
@@ -76,4 +77,8 @@ def configure_neon_storage_environment(secrets, environ=None) -> bool:
     for key, value in values.items():
         target[key] = value
 
-    return len(values) == len(keys) and values.get("AWS_ENDPOINT_URL_S3", "").startswith("https://")
+    return (
+        len(values) == len(keys)
+        and values.get("AWS_ENDPOINT_URL_S3", "").startswith("https://")
+        and bool(values.get("TSFA_OBJECT_STORAGE_BUCKET"))
+    )
