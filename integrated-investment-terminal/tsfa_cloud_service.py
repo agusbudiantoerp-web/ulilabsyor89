@@ -4,8 +4,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from io import BytesIO
 import os
+import sys
+from pathlib import Path
 
 import pandas as pd
+
+_TSFA_ENGINE_DIR = Path(__file__).resolve().parents[1] / "time-series"
+if _TSFA_ENGINE_DIR.is_dir() and str(_TSFA_ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(_TSFA_ENGINE_DIR))
 
 from tsfa_object_storage import (
     NeonS3TSFAObjectStore,
