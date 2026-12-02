@@ -138,9 +138,10 @@ class PEVCRepository:
                         VALUES (%s,%s,%s,%s,%s,'CREATE',%s,'SUCCESS',now())""",
                         (self.owner_id, self.actor_id, entity, kind, rid, digest),
                     )
+        created_at_value = row[2] if created else row[5]
         return {"record_id": rid, "entity_id": entity, "kind": kind,
                 "status": status_value, "payload_sha256": digest,
-                "created_at": row[5].isoformat() if hasattr(row[5], "isoformat") else str(row[5])}
+                "created_at": created_at_value.isoformat() if hasattr(created_at_value, "isoformat") else str(created_at_value)}
 
     def save_review_package(self, entity_id: str, records: Mapping[str, Mapping]) -> list[dict]:
         """Persist a complete PE/VC review package atomically with audit events."""
