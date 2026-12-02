@@ -46,6 +46,14 @@ class BankStatementBridgeTests(unittest.TestCase):
         self.assertEqual(result["core_fundamentals_attestation"]["ticker"], "BBRI")
         self.assertEqual(data["ratios"], {})
 
+    def test_official_filing_replaces_older_provider_statement_periods(self):
+        data, packet = sample()
+        data["latest_balance_period"] = "2025-12-31"
+        data["latest_financial_period"] = "2025-12-31"
+        result = validate_and_apply_official_statement(data, packet)
+        self.assertEqual(result["latest_balance_period"], "2026-09-30")
+        self.assertEqual(result["latest_financial_period"], "2026-09-30")
+
     def test_rejects_wrong_issuer_domain(self):
         data, packet = sample()
         packet["source_url"] = "https://example.com/report.pdf"
