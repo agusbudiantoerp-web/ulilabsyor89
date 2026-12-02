@@ -38,6 +38,16 @@ Add this exact URI to the Google OAuth client's **Authorized redirect URIs**. Re
 
 The new app needs its own Streamlit Secrets configuration; existing app Secrets are not automatically copied.
 
+## Canonical data contract (initial release)
+
+The integration layer now defines validated, provenance-first interchange records in `contracts.py` for:
+- Financial metrics with entity, market, fiscal period, currency, accounting basis and source-page provenance.
+- Valuation snapshots with immutable owner identifier, model version, status, assumptions hash and input fingerprint.
+- Portfolio positions with owner, instrument, quantity, cost basis, currency, as-of timestamp and source fingerprint.
+- Model-run envelopes with engine/version, owner, timestamps, status and input/assumption/output fingerprints.
+
+All source timestamps must include a timezone; source documents require HTTPS provenance and a 64-character SHA-256 fingerprint. Numerical values must be finite. These contracts are validation boundaries only: they do not yet migrate PE/VC or TSFA records into Neon, and no engine database is silently shared. Engine-specific adapters, schema migrations, tenant/RLS policies and reconciliation tests must be implemented and reviewed before cross-engine persistence is enabled.
+
 ## Operational notes
 
 - IDX and TSFA market feeds depend on external data providers and network availability.
