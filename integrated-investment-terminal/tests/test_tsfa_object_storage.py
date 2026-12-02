@@ -6,6 +6,7 @@ from tsfa_object_storage import (
     owner_fingerprint,
     tsfa_object_key,
     NeonS3TSFAObjectStore,
+    TSFAObjectRepository,
 )
 
 PRINCIPAL_A = "https://accounts.example.com|subject-a"
@@ -99,6 +100,26 @@ class TSFAObjectStorageContractTests(unittest.TestCase):
         )
         self.assertTrue(store.exists(key))
         self.assertEqual(store.get(key), content)
+
+    def test_owner_bound_repository_round_trip_and_cross_tenant_denial(self):
+        manifest = self.manifest()
+        content = b"date,close\\n2026-01-01,100\\n"
+        store = NeonS3TSFAObjectStore("tsfa-datasets", client=FakeS3())
+        owner_repo = TSFAObjectRepository(
+            store, authenticated_principal=PRINCIPAL_A
+        )
+        key = owner_repo.save(manifest, content)
+        self.assertTrue(owner_repo.exists(manifest))
+        self.assertEqual(owner_repo.load(manifest), content)
+        self.assertIn(manifest.owner_fingerprint, key)
+
+        other_repo = TSFAObjectRepository(
+            store, authenticated_principal=PRINCIPAL_B
+        )
+        with self.assertRaises(PermissionError):
+            other_repo.load(manifest)
+        with self.assertRaises(PermissionError):
+            other_repo.exists(manifest)
 
     def test_neon_s3_adapter_rejects_bad_key_and_content_hash(self):
         store = NeonS3TSFAObjectStore("uploads", client=FakeS3())
