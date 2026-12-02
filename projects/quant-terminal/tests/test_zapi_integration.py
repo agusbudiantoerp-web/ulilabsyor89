@@ -64,6 +64,28 @@ class ZapiFreshnessTests(unittest.TestCase):
                 self.assertFalse(zapi._fresh(fp))
 
 
+class BacktestTimingTests(unittest.TestCase):
+    def test_backtest_uses_previous_bar_signal_not_same_bar_signal(self):
+        prices = [100.0, 100.0, 110.0, 110.0]
+        signals = [1, 0, 0, 0]
+        equity, trades, exposure, delayed = server.backtest(
+            prices, signals, 0, 10000.0
+        )
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["i0"], 1)
+        self.assertEqual(trades[0]["i1"], 2)
+        self.assertAlmostEqual(trades[0]["p0"], 100.0)
+        self.assertAlmostEqual(trades[0]["p1"], 110.0)
+        self.assertGreater(equity[-1], 10000.0)
+
+    def test_backtest_does_not_enter_on_first_bar_signal(self):
+        equity, trades, exposure, delayed = server.backtest(
+            [100.0, 101.0, 102.0], [1, 0, 0], 0, 10000.0
+        )
+        self.assertEqual(trades, [])
+        self.assertEqual(equity, [10000.0, 10000.0, 10000.0])
+
+
 class CorrelationValidationTests(unittest.TestCase):
     def test_correlation_returns_none_for_constant_series(self):
         self.assertIsNone(server._correlation([1.0, 1.0, 1.0], [2.0, 3.0, 4.0]))
