@@ -66,6 +66,22 @@ class PEVCSourceObjectStorageTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             other.get_source(saved["object_key"])
 
+    def test_download_rejects_owner_or_entity_metadata_mismatch(self):
+        client = FakeS3()
+        store = PEVCSourceObjectStore(PRINCIPAL_A, bucket="private", client=client)
+        saved = store.put_source(entity_id="deal-1", filename="memo.pdf", content=b"memo")
+        client.objects[saved["object_key"]]["Metadata"]["entity"] = "0" * 64
+        with self.assertRaises(IOError):
+            store.get_source(saved["object_key"])
+
+    def test_download_rejects_content_hash_mismatch_even_if_metadata_is_stale(self):
+        client = FakeS3()
+        store = PEVCSourceObjectStore(PRINCIPAL_A, bucket="private", client=client)
+        saved = store.put_source(entity_id="deal-1", filename="memo.pdf", content=b"memo")
+        client.objects[saved["object_key"]]["Body"] = b"tampered"
+        with self.assertRaises(IOError):
+            store.get_source(saved["object_key"])
+
     def test_rejects_unsupported_empty_and_oversized_documents(self):
         store = PEVCSourceObjectStore(PRINCIPAL_A, bucket="private", client=FakeS3())
         with self.assertRaises(ValueError):
