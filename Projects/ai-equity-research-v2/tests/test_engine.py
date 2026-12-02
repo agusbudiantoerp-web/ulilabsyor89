@@ -1,7 +1,7 @@
 import unittest
 from io import BytesIO
 import pandas as pd
-from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution, _safe_info, _safe_fast_info, _resolve_net_borrowing, _prepare_price_history
+from engine import normalize_ticker, calculate_dcf, dcf_sensitivity, _statement_value, is_financial_institution, _safe_info, _safe_fast_info, _resolve_net_borrowing, _prepare_price_history, _company_officers, _disclosed_major_shareholders
 from reports import make_excel_report, make_pdf_report
 from security import parse_allowed_chat_ids, is_authorized_chat
 
@@ -14,6 +14,31 @@ class EngineTests(unittest.TestCase):
         history = _prepare_price_history(source)
         self.assertEqual(history["Date"].iloc[-1], "2026-12-01")
         self.assertEqual(history["Close"].iloc[-1], 11.0)
+
+    def test_company_officers_uses_only_provider_supplied_roles(self):
+        result = _company_officers({
+            "companyOfficers": [
+                {"name": "Example Person", "title": "President Director", "age": 50},
+                {"name": "Another Person", "title": "Commissioner"},
+            ]
+        })
+        self.assertEqual(len(result), 2)
+        self.assertIn("Yahoo Finance companyOfficers", result["Provider"].iloc[0])
+
+    def test_disclosed_shareholders_filters_above_one_percent(self):
+        institutional = pd.DataFrame([
+            {"Holder": "Holder A", "% Out": 0.025, "Shares": 1000},
+            {"Holder": "Holder B", "% Out": 0.005, "Shares": 200},
+        ])
+        funds = pd.DataFrame([
+            {"Holder": "Fund C", "% Out": 1.5, "Shares": 500},
+        ])
+        result = _disclosed_major_shareholders(institutional, funds)
+        self.assertEqual(set(result["Shareholder"]), {"Holder A", "Fund C"})
+        self.assertAlmostEqual(
+            float(result.loc[result["Shareholder"] == "Holder A", "Ownership (%)"].iloc[0]),
+            2.5,
+        )
 
     def test_net_borrowing_uses_issuance_less_repayments(self):
         frame = pd.DataFrame(
