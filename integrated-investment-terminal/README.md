@@ -73,3 +73,16 @@ From this directory:
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+
+## Deployment verification (do this before changing code)
+
+The Integrated Investment Intelligence Terminal is a separate Streamlit app. Its deployment settings must match all three values below exactly:
+
+- **Repository:** `agusbudiantoerp-web/ulilabsyor89`
+- **Branch:** `feature/integrated-investment-terminal`
+- **Main file path:** `integrated-investment-terminal/app.py`
+
+If the page displays the legacy AI Equity Research V2 message `Akses dashboard dikunci: autentikasi OIDC belum dikonfigurasi.`, the request is reaching the standalone Equity Research V2 entrypoint (or a stale deployment), not this launcher's OIDC gate. This launcher uses the distinct message `Akses workspace dikunci: konfigurasi OIDC belum lengkap.` Check **Streamlit Community Cloud → app → Settings → General** and correct the repository, branch, and main file path. Do not try to fix an entrypoint mismatch by weakening authentication or copying secrets into GitHub.
+
+After correcting the deployment target, use **Manage app → Reboot** (or restart the app) and confirm the browser title is **Integrated Investment Intelligence Terminal**. The launcher must first show the OIDC login prompt; after successful authentication, its sidebar should show **WORKSPACE** and the four engines. Selecting AI Equity Research V2 then opens that source engine behind the same authenticated session.
