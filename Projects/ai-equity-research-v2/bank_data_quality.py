@@ -31,12 +31,76 @@ def _num(value):
         return None
 
 
+
+def _validate_core_fundamentals_attestation(data: dict, attestation: dict | None) -> tuple[bool, list[str]]:
+    """Validate that the exact RIM inputs are tied to a reviewed issuer filing.
+
+    Values in the attestation must already be normalized to absolute IDR, not
+    millions/billions. A legacy boolean flag is deliberately not accepted.
+    """
+    reasons = []
+    if not isinstance(attestation, dict):
+        return False, ["Structured core-fundamentals attestation is missing."]
+    ticker = str(data.get("ticker") or "").upper().replace(".JK", "").strip()
+    att_ticker = str(attestation.get("ticker") or "").upper().replace(".JK", "").strip()
+    if not ticker or att_ticker != ticker:
+        reasons.append("Attestation ticker does not match the valuation ticker.")
+    period = str(attestation.get("period") or "").strip()
+    try:
+        date.fromisoformat(period)
+    except (TypeError, ValueError):
+        reasons.append("Attestation period must be a valid ISO date.")
+    if period and (
+        str(data.get("latest_balance_period") or "")[:10] != period
+        or str(data.get("latest_financial_period") or "")[:10] != period
+    ):
+        reasons.append("Attestation period must match both RIM statement periods.")
+    if str(attestation.get("currency") or "").upper() != "IDR":
+        reasons.append("Core statement values must be normalized to IDR.")
+    if str(attestation.get("unit") or "").upper() != "IDR":
+        reasons.append("Core statement values must use normalized absolute IDR units.")
+    if not str(attestation.get("source_name") or "").strip():
+        reasons.append("Core filing source name is missing.")
+    parsed = urlsplit(str(attestation.get("source_url") or "").strip())
+    host = (parsed.hostname or "").lower().rstrip(".")
+    allowed = ISSUER_SOURCE_DOMAINS.get(ticker, ()) + REGULATOR_SOURCE_DOMAINS
+    if parsed.scheme.lower() != "https" or not any(
+        host == domain or host.endswith("." + domain) for domain in allowed
+    ) or parsed.username or parsed.password:
+        reasons.append("Core filing URL is not an approved HTTPS issuer/regulator URL.")
+    if attestation.get("analyst_confirmed") is not True:
+        reasons.append("Core filing has not been confirmed by an analyst.")
+    pages = attestation.get("pages") if isinstance(attestation.get("pages"), dict) else {}
+    required_pages = ("equity", "net_income", "shares", "average_equity")
+    if any(not isinstance(pages.get(key), int) or pages.get(key) < 1 for key in required_pages):
+        reasons.append("Each core value requires a positive source page reference.")
+    values = attestation.get("values") if isinstance(attestation.get("values"), dict) else {}
+    ratios = data.get("ratios") or {}
+    fields = {
+        "equity": ("Total stockholders equity", "equity_basis"),
+        "net_income": ("Net income attributable to parent", "earnings_basis"),
+        "shares": ("Shares outstanding", "shares_basis"),
+        "average_equity": ("Average stockholders equity", "average_equity_basis"),
+    }
+    for key, (data_key, basis_key) in fields.items():
+        att_value = _num(values.get(key))
+        used_value = _num(ratios.get(data_key))
+        if att_value is None or used_value is None or att_value <= 0 or used_value <= 0:
+            reasons.append(f"Missing or non-positive {key} value in filing or RIM inputs.")
+            continue
+        if abs(att_value / used_value - 1.0) > 0.005:
+            reasons.append(f"{key} value does not reconcile to the value used by RIM (tolerance 0.5%).")
+        if not str(attestation.get(basis_key) or "").strip():
+            reasons.append(f"Explicit accounting basis for {key} is missing.")
+    return not reasons, reasons
+
 def assess_bank_data(data: dict, manual_metrics: dict | None = None,
                      source_name: str | None = None,
                      source_period: str | None = None,
                      source_url: str | None = None,
                      source_confirmed: bool = False,
-                     source_document_metadata: dict | None = None) -> dict:
+                     source_document_metadata: dict | None = None,
+                     core_fundamentals_attestation: dict | None = None) -> dict:
     ratios = data.get("ratios") or {}
     equity = _num(ratios.get("Total stockholders equity"))
     net_income = _num(ratios.get("Net income attributable to parent"))
@@ -167,7 +231,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         )
     )
 
-    # The filing period must be a real ISO date and must match the periods
+    core_fundamentals_verified, core_attestation_reasons = _validate_core_fundamentals_attestation(\n        data, core_fundamentals_attestation or data.get("core_fundamentals_attestation")\n    )\n\n    # The filing period must be a real ISO date and must match the periods
     # from which the app obtained the bank's balance sheet and income statement.
     # Make the provenance of the RIM balance-sheet / earnings inputs explicit.
     # These values are still provider-sourced unless an official statement bridge
@@ -184,7 +248,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
     checks.append({
         "Check": "RIM core input provenance",
         "Value": core_input_provenance["provider"],
-        "Status": "PASS" if data.get("core_fundamentals_official") is True else "REVIEW REQUIRED",
+        "Status": "PASS" if core_fundamentals_verified else "REVIEW REQUIRED",
         "Detail": (
             "Book equity, net income and shares used by RIM are provider fields. "
             "An official ratios PDF does not verify these core valuation inputs; "
@@ -355,7 +419,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         "document_provenance": document_provenance,
         "source_confirmed": bool(source_confirmed),
         "source_period_matches_financials": period_matches,
-        "core_input_provenance": core_input_provenance,
+        "core_input_provenance": core_input_provenance,\n        "core_fundamentals_attestation_valid": core_fundamentals_verified,\n        "core_fundamentals_attestation_reasons": core_attestation_reasons,
         "source_url_valid_https": source_url_ok,
         "source_url_official": source_url_official,
         "notes": notes,
