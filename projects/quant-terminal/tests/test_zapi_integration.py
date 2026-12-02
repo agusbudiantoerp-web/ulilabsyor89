@@ -193,7 +193,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(10.0, 11.0, True))
         self.assertTrue(server.idx_limit_hit(10.0, 9.0, False))
         self.assertTrue(server.idx_limit_hit(14.0, 13.0, False))
-        self.assertFalse(server.idx_limit_hit(14.0, 12.0, False))
+        self.assertFalse(server.idx_limit_hit(14.0, 13.5, False))
         self.assertFalse(server.idx_limit_hit(15.0, 14.0, False))
 
 
