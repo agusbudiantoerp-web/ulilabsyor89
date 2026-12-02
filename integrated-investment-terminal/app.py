@@ -24,7 +24,10 @@ from auth import (  # noqa: E402
     resolve_streamlit_identity,
 )
 from access_policy import engines_for_role  # noqa: E402
-from tenant_context import build_integrated_identity  # noqa: E402
+from tenant_context import (  # noqa: E402
+    build_integrated_identity,
+    configure_neon_storage_environment,
+)
 
 st.set_page_config(
     page_title="Integrated Investment Intelligence Terminal",
@@ -99,6 +102,10 @@ if previous_identity != current_identity:
         del st.session_state[state_key]
     st.session_state["_integrated_auth_subject"] = identity["subject_id"]
     st.session_state["_integrated_auth_role"] = identity["role"]
+
+# Load S3 credentials only from server-side Streamlit Secrets. boto3
+# consumes the standard AWS_* environment variables; no values are logged.
+neon_storage_configured = configure_neon_storage_environment(st.secrets)
 
 try:
     audit_login_once(st, identity)
