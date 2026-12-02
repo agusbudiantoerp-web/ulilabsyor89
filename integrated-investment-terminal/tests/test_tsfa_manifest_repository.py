@@ -67,7 +67,12 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
         statements=self.connections[0].statements
         self.assertIn("set_config('app.current_owner_id'",statements[0][0])
         self.assertTrue(any("INSERT INTO tsfa_dataset_manifests" in s for s,p in statements))
-        self.assertTrue(any("INSERT INTO tsfa_dataset_heads" in s for s,p in statements))
+        head_upserts = [s for s, _ in statements if "INSERT INTO tsfa_dataset_heads" in s]
+        self.assertEqual(len(head_upserts), 1)
+        self.assertIn(
+            "WHERE tsfa_dataset_heads.active_version < EXCLUDED.active_version",
+            head_upserts[0],
+        )
         self.assertTrue(any("INSERT INTO tsfa_dataset_events" in s for s,p in statements))
         self.assertTrue(self.connections[0].closed)
 
