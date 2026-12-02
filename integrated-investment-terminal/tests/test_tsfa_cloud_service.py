@@ -54,9 +54,9 @@ class TSFACloudServiceTests(unittest.TestCase):
     def test_rollback_does_not_move_pointer_when_target_object_is_missing(self):
         store, manifests = FakeStore(), FakeManifests()
         service=TSFACloudDatasetService(PRINCIPAL,store=store,manifests=manifests)
-        csv1=b"Date,Close,Volume\\n2026-01-01,100,1000\\n2026-01-02,101,1100\\n"
+        csv1=b"Date,Close,Volume\n2026-01-01,100,1000\n2026-01-02,101,1100\n"
         first=service.save_csv(market="indonesia",ticker="BBCA",content=csv1,filename="one.csv")
-        csv2=b"Date,Close,Volume\\n2026-01-01,100,1000\\n2026-01-02,102,1100\\n"
+        csv2=b"Date,Close,Volume\n2026-01-01,100,1000\n2026-01-02,102,1100\n"
         second=service.save_csv(market="indonesia",ticker="BBCA",content=csv2,filename="two.csv")
         key=manifests.rows[("indonesia","BBCA",first["version_id"])]["object_key"]
         del store.objects[key]
