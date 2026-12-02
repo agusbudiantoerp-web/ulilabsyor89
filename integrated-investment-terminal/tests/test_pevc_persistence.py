@@ -25,14 +25,14 @@ class _FakeCursor:
     def execute(self, query, params=None):
         sql = " ".join(query.split())
         if sql.startswith("INSERT INTO pevc_source_documents"):
-            _, record_id, _, _, _, digest, _, _ = params
+            _, record_id, entity_id, status, _, digest, source, _ = params
             if record_id in self.connection.records:
                 self.result = None
             else:
-                row = (record_id, digest, "2026-12-03T00:00:00+00:00")
+                row = (record_id, entity_id, status, digest, source, "2026-12-03T00:00:00+00:00")
                 self.connection.records[record_id] = row
-                self.result = row
-        elif sql.startswith("SELECT record_id, payload_sha256, created_at FROM pevc_source_documents"):
+                self.result = (record_id, digest, row[5])
+        elif sql.startswith("SELECT record_id, entity_id, status, payload_sha256, source_fingerprint, created_at FROM pevc_source_documents"):
             self.result = self.connection.records.get(params[1])
         elif sql.startswith("INSERT INTO pevc_audit_events"):
             self.connection.audit_events += 1
@@ -125,6 +125,20 @@ class PEVCRepositoryContractTests(unittest.TestCase):
         repo.save_source_document("doc-1", "target-1", {"amount": 10})
         with self.assertRaises(RuntimeError):
             repo.save_source_document("doc-1", "target-1", {"amount": 20})
+        self.assertEqual(connection.audit_events, 1)
+
+    def test_identical_payload_with_conflicting_entity_or_status_is_rejected(self):
+        connection = _FakeConnection()
+        repo = PEVCRepository(
+            "https://issuer.example|subject-123",
+            connect=lambda: connection,
+        )
+        repo.save_source_document("doc-1", "target-1", {"amount": 10})
+        with self.assertRaises(RuntimeError):
+            repo.save_source_document("doc-1", "target-2", {"amount": 10})
+        with self.assertRaises(RuntimeError):
+            repo.save("source_document", "doc-1", {"amount": 10},
+                      entity_id="target-1", status="DRAFT")
         self.assertEqual(connection.audit_events, 1)
 
     def test_payload_fingerprint_is_deterministic(self):
