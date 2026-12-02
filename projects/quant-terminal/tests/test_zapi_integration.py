@@ -49,6 +49,40 @@ class ZapiFreshnessTests(unittest.TestCase):
                 self.assertFalse(zapi._fresh(fp))
 
 
+class HistoryMergeTests(unittest.TestCase):
+    def test_backfill_merges_new_dates_and_preserves_existing_dates(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write("Date,Close,Volume\\n")
+                f.write("2026-01-02,100,1000\\n")
+                f.write("2026-01-05,105,1200\\n")
+            count = zapi._write_history(fp, [
+                ("2026-01-05", 106, 1300),
+                ("2026-01-06", 107, 1400),
+            ])
+            with open(fp, encoding="utf-8") as f:
+                rows = f.read().splitlines()
+            self.assertEqual(count, 3)
+            self.assertEqual(rows, [
+                "Date,Close,Volume",
+                "2026-01-02,100.0,1000.0",
+                "2026-01-05,106.0,1300.0",
+                "2026-01-06,107.0,1400.0",
+            ])
+
+    def test_backfill_refuses_unrecognized_existing_csv_without_changing_it(self):
+        with tempfile.TemporaryDirectory() as td:
+            fp = os.path.join(td, "BBCA.JK.csv")
+            original = "timestamp,price\\n2026-01-02,100\\n"
+            with open(fp, "w", encoding="utf-8") as f:
+                f.write(original)
+            with self.assertRaises(zapi.ZapiError):
+                zapi._write_history(fp, [("2026-01-03", 101, 1100)])
+            with open(fp, encoding="utf-8") as f:
+                self.assertEqual(f.read(), original)
+
+
 class LiveMarketSnapshotTests(unittest.TestCase):
     def test_market_summary_sends_one_multi_symbol_request(self):
         expected = {"items": [{"code": "BBCA", "lastPrice": 9000}]}
