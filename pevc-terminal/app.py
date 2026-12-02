@@ -271,7 +271,7 @@ with tabs[7]:
                     st.info('Belum ada workbook yang terarsip untuk deal ini.')
             except Exception as exc:
                 st.error('Pengambilan arsip workbook gagal; periksa migrasi, akses Neon, dan private object storage.')
-                st.exception(exc)
+                logger.error("Application operation failed (%s).", type(exc).__name__)
     else:
         st.info('Persistence belum aktif: dibutuhkan OIDC terverifikasi, Neon runtime DATABASE_URL, serta kredensial server-side private S3 (endpoint HTTPS, region, dan bucket). Jangan memasukkan owner ID atau credential secara manual.')
 with st.expander('Input data preview'):
