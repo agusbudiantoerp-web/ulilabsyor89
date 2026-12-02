@@ -84,6 +84,11 @@ class BankValuationAdapterTests(unittest.TestCase):
         snapshot = bank_rim_to_snapshot(result, **self.kwargs)
         self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
 
+    def test_preserves_insufficient_data_as_distinct_status(self):
+        result = dict(self.result, data_quality_status="INSUFFICIENT DATA")
+        snapshot = bank_rim_to_snapshot(result, **self.kwargs)
+        self.assertEqual(snapshot.status, "INSUFFICIENT_DATA")
+
     def test_rejects_unavailable_or_wrong_model_results(self):
         with self.assertRaises(ValueError):
             bank_rim_to_snapshot(dict(self.result, available=False), **self.kwargs)
