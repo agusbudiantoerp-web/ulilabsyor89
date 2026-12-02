@@ -276,7 +276,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
 
     # Rp1-Rp10 use nominal Rp1 ARA/ARB. This band is present in the 2026
     # IDX II-A transition tables; historical board metadata is not available.
-    if prev_close <= 10 and day >= date(2026, 9, 28):
+    if prev_close <= 10 and day >= date(2026, 10, 19):
         boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
         return current_close >= boundary if upper else current_close <= boundary
 
@@ -296,10 +296,8 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
         arb_pct = .07
     elif day < date(2023, 9, 4):
         arb_pct = .15
-    elif day < date(2025, 4, 8):
-        arb_pct = None  # symmetric ARA/ARB, effective 4 Sep 2023
     elif day < date(2026, 10, 19):
-        arb_pct = .15  # restored effective 8 Apr 2025
+        arb_pct = None  # symmetric ARA/ARB from 4 Sep 2023
     else:
         arb_pct = .07  # temporary asymmetric limit, effective 19 Oct-31 Dec 2026
 
