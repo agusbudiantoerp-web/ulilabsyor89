@@ -342,7 +342,7 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         and period_matches
         and source_url_official
         and source_confirmed is True
-        and data.get("core_fundamentals_official") is True
+        and core_fundamentals_verified
     )
     all_ratios = all(entered.get(field) is not None for field in BANK_RATIO_FIELDS)
     core_ok = not missing and equity is not None and equity > 0
@@ -362,8 +362,11 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         notes.append("Missing required fields: " + ", ".join(missing))
     if not source_ok:
         notes.append("To mark VERIFIED, provide a valid HTTPS filing URL, source name, an ISO reporting date matching both app financial statement periods, confirm that you personally checked the filing, and reconcile book equity, net income and shares to that same official filing.")
-    if data.get("core_fundamentals_official") is not True:
-        notes.append("RIM core inputs (book equity, net income and shares) have not been reconciled to the official filing; VERIFIED is blocked even when operating ratios are sourced officially.")
+    if not core_fundamentals_verified:
+        notes.append(
+            "RIM core inputs have not passed structured filing attestation; VERIFIED is blocked. "
+            + " ".join(core_attestation_reasons)
+        )
     if source_period_value and not period_matches:
         notes.append("The analyst filing period does not match both the balance-sheet and income-statement periods used by the model; VERIFIED is blocked.")
     if balance_period and financial_period and balance_period != financial_period:
@@ -426,7 +429,9 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         "document_provenance": document_provenance,
         "source_confirmed": bool(source_confirmed),
         "source_period_matches_financials": period_matches,
-        "core_input_provenance": core_input_provenance,\n        "core_fundamentals_attestation_valid": core_fundamentals_verified,\n        "core_fundamentals_attestation_reasons": core_attestation_reasons,
+        "core_input_provenance": core_input_provenance,
+        "core_fundamentals_attestation_valid": core_fundamentals_verified,
+        "core_fundamentals_attestation_reasons": core_attestation_reasons,\n        "core_fundamentals_attestation_valid": core_fundamentals_verified,\n        "core_fundamentals_attestation_reasons": core_attestation_reasons,
         "source_url_valid_https": source_url_ok,
         "source_url_official": source_url_official,
         "notes": notes,
