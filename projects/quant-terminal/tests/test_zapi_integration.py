@@ -215,6 +215,22 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 20)))
         self.assertTrue(server.idx_limit_hit(11.0, 10.0, False, date(2026, 10, 20)))
 
+    def test_backtest_slice_uses_global_trade_date_offset(self):
+        cases = [
+            (date(2022, 5, 2), 1, 0),   # 10% decline exceeds the then 7% ARB
+            (date(2023, 7, 3), 0, 1),   # 10% decline is below the temporary 15% ARB
+        ]
+        for trade_day, expected_delayed, expected_trades in cases:
+            dates = [date(2022, 5, 1), date(2022, 5, 2), trade_day]
+            with patch.object(server, "DATES", dates):
+                _, trades, _, delayed = server.backtest(
+                    [1000.0, 1000.0, 900.0], [1, 0, 0], 0, 100000.0,
+                    fee=0.0, lot=100, ticks=False, limits=True, date_offset=0
+                )
+            self.assertEqual(delayed, expected_delayed)
+            self.assertEqual(len(trades), expected_trades)
+
+
     def test_historical_rules_do_not_guess_before_supported_period_or_low_price_board(self):
         self.assertFalse(server.idx_limit_hit(1000.0, 900.0, False, date(2020, 3, 9)))
         self.assertTrue(server.idx_limit_hit(1000.0, 900.0, False, date(2020, 3, 10)))
