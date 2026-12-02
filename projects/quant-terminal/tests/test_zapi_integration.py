@@ -197,6 +197,30 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertFalse(server.idx_limit_hit(15.0, 14.0, False))
 
 
+class FinalDayArbExecutionTests(unittest.TestCase):
+    def test_single_asset_backtest_does_not_force_sell_at_final_arb_close(self):
+        equity, trades, _, delayed = server.backtest(
+            [1000.0, 1000.0, 930.0], [1, 0, 0], 0, 100000.0,
+            fee=0.0, lot=100, ticks=False, limits=True
+        )
+        self.assertEqual(trades, [])
+        self.assertEqual(delayed, 1)
+        self.assertAlmostEqual(equity[-1], 93000.0)
+
+    def test_portfolio_does_not_force_sell_at_final_arb_close(self):
+        dates = [date(2026, 12, 1), date(2026, 12, 2), date(2026, 12, 3)]
+        prices = {"A": [1000.0, 1000.0, 930.0]}
+        signals = {"A": [1, 0, 0]}
+        with patch.object(server, "DATES", dates):
+            equity, trades, positions, delayed, *_ = server.run_port(
+                ["A"], signals, 1, lambda symbol, index: 1.0,
+                0, 100000.0, 0.0, True, i0=0, i1=3, px=prices
+            )
+        self.assertEqual(trades, [])
+        self.assertEqual(delayed, 1)
+        self.assertAlmostEqual(equity[-1], 93000.0)
+
+
 class BacktestTimingTests(unittest.TestCase):
     def test_backtest_uses_previous_bar_signal_not_same_bar_signal(self):
         prices = [100.0, 100.0, 110.0, 110.0]
