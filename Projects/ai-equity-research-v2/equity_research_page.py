@@ -372,10 +372,9 @@ def render_equity_research():
                     if not bridge_sha:
                         raise ValueError("SHA-256 dokumen belum tersedia. Unduh atau unggah laporan resmi terlebih dahulu.")
                     # Validate against current statement dates before persisting the staged packet.
-                    from equity_research import analyze_equity as _bridge_analyze_equity
                     bridge_data = st.session_state.get("equity_result")
                     if not bridge_data or str(bridge_data.get("ticker", "")).upper().replace(".JK", "") != packet["ticker"]:
-                        bridge_data = _bridge_analyze_equity(symbol, period, market=market)
+                        bridge_data = analyze_equity(symbol, period, market=market)
                     validate_and_apply_official_statement(bridge_data, packet)
                     st.session_state["bank_core_statement_packet"] = packet
                     st.success("Packet laporan resmi lolos validasi struktur dan siap diterapkan saat Analyze stock dijalankan.")
