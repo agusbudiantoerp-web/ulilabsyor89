@@ -405,6 +405,20 @@ def render_equity_research():
                     fx_source_date=fx_source_date
                 )
 
+                # Apply a reviewed official statement packet only after strict validation.
+                # Raw PDF candidates remain review-only and are never fed into RIM.
+                if is_bank(result):
+                    official_packet = st.session_state.get("bank_core_statement_packet")
+                    if official_packet:
+                        try:
+                            from bank_statement_bridge import validate_and_apply_official_statement
+                            result = validate_and_apply_official_statement(result, official_packet)
+                            st.session_state["bank_core_statement_bridge_status"] = "APPLIED"
+                        except Exception as bridge_error:
+                            st.session_state["bank_core_statement_bridge_status"] = "REJECTED"
+                            st.session_state["bank_core_statement_bridge_error"] = str(bridge_error)
+                            st.warning(f"Official statement bridge tidak diterapkan: {bridge_error}")
+
                 bank_valuation = (
                     calculate_bank_valuation(
                         result,
