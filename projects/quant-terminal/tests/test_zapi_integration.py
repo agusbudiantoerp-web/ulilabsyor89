@@ -64,6 +64,20 @@ class ZapiFreshnessTests(unittest.TestCase):
                 self.assertFalse(zapi._fresh(fp))
 
 
+class CorrelationValidationTests(unittest.TestCase):
+    def test_correlation_returns_none_for_constant_series(self):
+        self.assertIsNone(server._correlation([1.0, 1.0, 1.0], [2.0, 3.0, 4.0]))
+        self.assertIsNone(server._correlation([1.0, 2.0], [5.0, 5.0]))
+
+    def test_correlation_returns_none_for_mismatched_or_short_series(self):
+        self.assertIsNone(server._correlation([1.0, 2.0], [1.0]))
+        self.assertIsNone(server._correlation([1.0], [1.0]))
+
+    def test_correlation_is_bounded_and_handles_perfect_relationships(self):
+        self.assertAlmostEqual(server._correlation([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]), 1.0)
+        self.assertAlmostEqual(server._correlation([1.0, 2.0, 3.0], [6.0, 4.0, 2.0]), -1.0)
+
+
 class CsvLoaderValidationTests(unittest.TestCase):
     def test_loader_skips_invalid_rows_sorts_dates_and_keeps_latest_duplicate(self):
         with tempfile.TemporaryDirectory() as td:
