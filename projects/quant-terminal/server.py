@@ -58,35 +58,71 @@ DROPPED = []  # saham yang disingkirkan saat memuat CSV karena riwayat jauh lebi
 
 def csv_prices():
     global DROPPED
-    files = glob.glob(os.path.join(DATA_DIR, "*.csv"))
+    files = sorted(glob.glob(os.path.join(DATA_DIR, "*.csv")))
     if not files:
+        DROPPED = []
         return None
-    series, vols, groups = {}, {}, {"Global": [], "IDX": []}
+    series, vols, groups, dropped = {}, {}, {"Global": [], "IDX": []}, []
     for fp in files:
         name = os.path.basename(fp)[:-4].upper()
         sym, g = name.replace(".JK", ""), ("IDX" if name.endswith(".JK") else "Global")
-        rows = [r for r in csv.DictReader(open(fp)) if r.get("Close") not in (None, "", "null")]
-        series[sym] = {r["Date"][:10]: float(r["Close"]) for r in rows}
-        if rows and rows[0].get("Volume"):
-            vols[sym] = {r["Date"][:10]: float(r["Volume"] or 0) for r in rows}
+        parsed, volume = {}, {}
+        try:
+            with open(fp, newline="", encoding="utf-8-sig") as handle:
+                reader = csv.DictReader(handle)
+                fields = {str(x).strip().lower() for x in (reader.fieldnames or [])}
+                if not {"date", "close"}.issubset(fields):
+                    raise ValueError("kolom Date/Close tidak ditemukan")
+                # Resolve original header spelling while accepting harmless case/space differences.
+                headers = {str(x).strip().lower(): x for x in reader.fieldnames}
+                for row in reader:
+                    raw_date = str(row.get(headers["date"], "") or "").strip()[:10]
+                    raw_close = str(row.get(headers["close"], "") or "").strip().replace(",", "")
+                    try:
+                        day = date.fromisoformat(raw_date)
+                        close = float(raw_close)
+                    except (TypeError, ValueError):
+                        continue
+                    if not math.isfinite(close) or close <= 0:
+                        continue
+                    parsed[day.isoformat()] = close
+                    if "volume" in headers:
+                        raw_volume = str(row.get(headers["volume"], "") or "").strip().replace(",", "")
+                        try:
+                            amount = float(raw_volume) if raw_volume else 0.0
+                        except ValueError:
+                            amount = 0.0
+                        if math.isfinite(amount) and amount >= 0:
+                            volume[day.isoformat()] = amount
+            if not parsed:
+                raise ValueError("tidak ada baris Date/Close yang valid")
+        except (OSError, UnicodeError, csv.Error, ValueError) as exc:
+            dropped.append(f"{sym} ({exc})")
+            continue
+        series[sym] = parsed
+        if volume:
+            vols[sym] = volume
         groups[g].append(sym)
-    mx = max(len(v) for v in series.values())
-    short = [k for k, v in series.items() if len(v) < .9 * mx]  # IPO baru / riwayat pendek mengecilkan irisan tanggal untuk semua saham
+
+    mx = max((len(v) for v in series.values()), default=0)
+    short = [k for k, v in series.items() if len(v) < .9 * mx]
     for k in short:
         series.pop(k); vols.pop(k, None)
-        for l in groups.values():
-            if k in l:
-                l.remove(k)
-    DROPPED = sorted(short)
-    if short:
-        print("Saham dibuang karena riwayat jauh lebih pendek dari yang lain:", ", ".join(sorted(short)))
+        for members in groups.values():
+            if k in members:
+                members.remove(k)
+    dropped.extend(f"{k} (riwayat jauh lebih pendek)" for k in short)
+    DROPPED = sorted(dropped)
+    if DROPPED:
+        print("CSV diabaikan atau saham dikeluarkan:", "; ".join(DROPPED))
     if not series:
         return None
     common = sorted(set.intersection(*[set(v) for v in series.values()]))
     if len(common) < 300:
-        print("PERINGATAN: irisan tanggal antar CSV < 300 bar, pakai data simulasi."); return None
+        print("PERINGATAN: irisan tanggal antar CSV < 300 bar, pakai data simulasi.")
+        return None
     return ([date.fromisoformat(x) for x in common], {k: [v[x] for x in common] for k, v in series.items()},
-            {k: [v[x] for x in common] for k, v in vols.items()}, groups, "CSV")
+            {k: [v.get(x, 0.0) for x in common] for k, v in vols.items()}, groups, "CSV")
 
 
 DATES, PRICES, VOL, GROUPS, SRC = csv_prices() or sim_prices()
