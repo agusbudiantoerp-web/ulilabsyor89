@@ -68,7 +68,8 @@ class BacktestStatisticsTests(unittest.TestCase):
     def test_cagr_uses_number_of_return_periods_not_equity_points(self):
         result = server.stats([100.0, 110.0, 121.0], [])
         self.assertAlmostEqual(result["ret"], 0.21)
-        self.assertAlmostEqual(result["cagr"], 1.1 ** 252 - 1, places=3)
+        expected = 1.1 ** 252 - 1
+        self.assertLess(abs(result["cagr"] - expected) / expected, 1e-12)
 
     def test_flat_equity_does_not_report_infinite_sharpe_or_sortino(self):
         result = server.stats([100.0, 100.0, 100.0], [])
@@ -81,6 +82,13 @@ class BacktestStatisticsTests(unittest.TestCase):
             self.assertIsNone(result["ret"])
             self.assertIsNone(result["cagr"])
             self.assertIsNone(result["mdd"])
+
+
+class WalkForwardScoreTests(unittest.TestCase):
+    def test_unavailable_sharpe_ranks_below_finite_scores(self):
+        self.assertEqual(server._sharpe_score(None), float("-inf"))
+        self.assertEqual(server._sharpe_score(float("nan")), float("-inf"))
+        self.assertEqual(server._sharpe_score(1.25), 1.25)
 
 
 class BacktestTimingTests(unittest.TestCase):
