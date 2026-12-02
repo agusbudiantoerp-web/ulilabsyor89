@@ -171,11 +171,19 @@ def extract_core_statement_candidates_from_pdf_text(
         if not compact:
             continue
         for field, patterns in specs.items():
-            if field in candidates or not any(re.search(pattern, compact, re.I) for pattern in patterns):
+            if field in candidates:
+                continue
+            label_match = next(
+                (match for pattern in patterns
+                 for match in [re.search(pattern, compact, re.I)] if match),
+                None,
+            )
+            if not label_match:
                 continue
             # Preserve the token exactly: commas/dots can be decimal or grouping
             # separators and must not be interpreted without the document's unit.
-            number = re.search(r"(?<![A-Za-z])\(?-?\d[\d., ]*\d\)?|(?<![A-Za-z])\(?-?\d\)?", compact)
+            tail = compact[label_match.end():]
+            number = re.search(r"(?<![A-Za-z])\(?-?\d[\d., ]*\d\)?|(?<![A-Za-z])\(?-?\d\)?", tail)
             if number:
                 candidates[field] = {
                     "raw_value": number.group(0).strip(),
@@ -390,6 +398,10 @@ def extract_official_bank_filing(ticker: str) -> dict:
             source_name=config["source_name"], period=config["period"],
             document_sha256=sha256(content).hexdigest(),
             roe_definition_mode=("bri_q3_2026" if key == "BBRI" else "bca_q3_2026" if key == "BBCA" else "explicit"))
+    result["core_statement_review"] = extract_core_statement_candidates_from_pdf_text(
+        text, source_url=final_url, source_name=config["source_name"],
+        period=config["period"], document_sha256=sha256(content).hexdigest(),
+    )
     result.update({"ticker": key, "issuer": config["issuer"], "document_title": config["title"],
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
         "pages_read": len(reader.pages),
