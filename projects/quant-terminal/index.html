@@ -42,7 +42,7 @@ th:first-child,td:first-child{text-align:left}.up{color:var(--up)}.dn{color:var(
 <main>
 <section id="kpi"></section>
 <div class="p c8"><h2>Equity curve &amp; drawdown <span style="color:var(--ac)">— strategi</span> <span class="up">— buy &amp; hold</span></h2><canvas id="eq" style="height:330px"></canvas></div>
-<div class="p c4"><h2>Market monitor &amp; sinyal (grup aset terpilih)</h2><table id="mon"></table></div>
+<div class="p c4"><h2>Market monitor &amp; sinyal (grup aset terpilih) <span id="mktlive" style="font-weight:400;color:var(--mu)"></span></h2><table id="mon"></table></div>
 <div class="p c5"><h2>Return bulanan (%)</h2><canvas id="mo" style="height:150px"></canvas></div>
 <div class="p c3"><h2>Metrik risiko</h2><table id="risk"></table></div>
 <div class="p c4"><h2>Distribusi P&amp;L harian (%)</h2><canvas id="hist" style="height:150px"></canvas></div>
@@ -272,9 +272,31 @@ function flowRender(d){
 
 }
 
-let ZT=null,ZRUN=false;
+let ZT=null,ZRUN=false,ZAPI_READY=false,ZMARKET_BUSY=false;
+async function zMarket(){
+ const base=LAST.run;if(!base||base.ccy!=='Rp'||!ZAPI_READY||ZMARKET_BUSY)return;
+ const codes=[...new Set(base.monitor.map(m=>m.s).filter(s=>s!=='IHSG'))].slice(0,20);if(!codes.length)return;
+ ZMARKET_BUSY=true;
+ try{
+  const r=await sfetch('/api/zapi/market?codes='+encodeURIComponent(codes.join(',')));
+  if(r.status===403){$('mktlive').textContent='· token ditolak';return}
+  const d=await r.json();if(d.error)throw new Error(d.error);
+  const by=new Map((d.items||[]).map(x=>[String(x.code||'').toUpperCase(),x]));
+  const num=x=>{if(x==null||x==='')return null;const v=Number(String(x).replace(/,/g,''));return Number.isFinite(v)?v:null};
+  const rows=base.monitor.map(m=>{
+   const q=by.get(m.s);if(!q)return [[m.s],[f2(m.last,0)],[f2(m.pct)+'%',cl(m.pct)],[f2(m.hi,0)],[f2(m.lo,0)],[m.sig,m.sig==='LONG'?'up':m.sig==='SHORT'?'dn':'']];
+   const last=num(q.lastPrice),prev=num(q.previousClose),hi=num(q.high),lo=num(q.low),pct=last!=null&&prev?((last/prev)-1)*100:m.pct;
+   return [[m.s],[f2(last==null?m.last:last,0)],[f2(pct)+'%',cl(pct)],[f2(hi==null?m.hi:hi,0)],[f2(lo==null?m.lo:lo,0)],[m.sig,m.sig==='LONG'?'up':m.sig==='SHORT'?'dn':'']];
+  });
+  tbl('mon',['Simbol','Last','Chg%','High','Low','Sinyal (hist.)'],rows);
+  $('mktlive').innerHTML='<span style="color:var(--up)">● QUOTE ZAPI/PLUANG</span> <span style="color:var(--mu)">diterima '+new Date(d.received_at).toLocaleTimeString('id-ID')+' · refresh 60 dtk · cache upstream ±30 dtk</span>';
+ }catch(e){$('mktlive').innerHTML='<span style="color:var(--dn)">● quote live gagal: '+String(e.message||e).replace(/[<>&]/g,'')+'</span>'}
+ finally{ZMARKET_BUSY=false}
+}
 async function zStatus(){let d;try{d=await (await fetch('/api/zapi/status')).json()}catch(e){$('zmsg').textContent='server tidak terjangkau';return}
  if(!d||!d.sync)return;
+ ZAPI_READY=!!d.key;
+ if(ZAPI_READY&&LAST.run&&LAST.run.ccy==='Rp')zMarket();
  const S=d.sync;
  $('zst').innerHTML=d.key?`<span style="color:var(--up)">● API key terdeteksi ${d.hint}</span>`:'<span style="color:var(--dn)">○ API key belum diisi</span> <span style="color:var(--mu);font-weight:400">— buat file zapi_key.txt di folder aplikasi (isi: key Anda saja), lalu restart server</span>';
  kp('zkpi',[['Kuota lokal terpakai (perkiraan)',d.used+' / '+d.budget,d.used>=d.budget*.9?'dn':''],['Bulan',d.month,''],['Sumber data terminal',d.src=='CSV'?'CSV (data riil)':'SIMULASI',d.src=='CSV'?'up':'dn'],['Berkas saham di data/',d.n_files,''],['Biaya unduh riwayat',d.cost_backfill+' request',''],['Biaya pembaruan harian',d.cost_daily+' request','']]);
@@ -387,7 +409,8 @@ async function run(){
   x.fillStyle='#7384a8';x.textAlign='right';x.fillText(f2(m,1)+'%',L-6,y0+dh);x.fillText('0%',L-6,y0+8);
   x.textAlign='center';[0,.25,.5,.75,1].forEach(t=>x.fillText(d.dates[Math.min(n-1,Math.round(t*(n-1)))],L+t*W,h-3))}
  // monitor
- tbl('mon',['Simbol','Last','Chg%','Hi(5d)','Lo(5d)','Sinyal'],d.monitor.map(m=>[[m.s],[f2(m.last,m.s=='IHSG'?2:dec)],[f2(m.pct)+'%',cl(m.pct)],[f2(m.hi,m.s=='IHSG'?2:dec)],[f2(m.lo,m.s=='IHSG'?2:dec)],[m.sig,m.sig=='LONG'?'up':m.sig=='SHORT'?'dn':'']]));
+ tbl('mon',['Simbol','Last','Chg%','Hi(5d)','Lo(5d)','Sinyal (hist.)'],d.monitor.map(m=>[[m.s],[f2(m.last,m.s=='IHSG'?2:dec)],[f2(m.pct)+'%',cl(m.pct)],[f2(m.hi,m.s=='IHSG'?2:dec)],[f2(m.lo,m.s=='IHSG'?2:dec)],[m.sig,m.sig=='LONG'?'up':m.sig=='SHORT'?'dn':'']]));
+ zMarket();
  // monthly
  {const ys=[...new Set(Object.keys(d.month).map(k=>k.split('-')[0]))],mm=['J','F','M','A','M','J','J','A','S','O','N','D'];
   heat('mo',ys.map(y=>mm.map((_,i)=>d.month[y+'-'+(i+1)]??null)),ys,mm,v=>rg(v,8),v=>f2(v,1))}
@@ -411,5 +434,5 @@ function scr(c){if(c)CC=c;const idx=CC=='Rp',R=SC.filter(r=>(!$('fq').checked||r
  const H=[['s','Simbol'],['lq','LQ45'],['last','Last'],['m1','1M'],['m3','3M'],['rsi','RSI14'],['h52','vs High 52w'],['vr','Vol ×20d'],['val',idx?'Nilai/hari (Rp M)':'Nilai/hari ($ jt)'],['up','Uptrend'],['brk','Breakout']];
  $('scr').innerHTML='<tr>'+H.map(h=>`<th style="cursor:pointer" onclick="sk='${h[0]}';sd=-sd;scr()">${h[1]}</th>`).join('')+'</tr>'+R.map(r=>`<tr><td>${r.s}</td><td>${r.lq?'✓':''}</td><td>${f2(r.last,idx?0:2)}</td><td class="${cl(r.m1)}">${pc(r.m1)}</td><td class="${cl(r.m3)}">${pc(r.m3)}</td><td class="${r.rsi>70?'dn':r.rsi<30?'up':''}">${f2(r.rsi,0)}</td><td>${pc(r.h52)}</td><td class="${r.vr>=1.5?'up':''}">${r.vr==null?'—':f2(r.vr)}</td><td>${r.val==null?'—':f2(r.val/(idx?1e9:1e6),0)}</td><td class="up">${r.up?'●':''}</td><td class="up">${r.brk?'▲':''}</td></tr>`).join('')}
 function pick(){const i=G.IDX.includes($('asset').value);$('cap').value=i?100000000:100000;$('fee').value=i?0.2:0.05;$('mode').value=i?'lo':'ls';$('rules').checked=i;run()}
-addEventListener('resize',()=>{run();renderExps()});run().then(loadExps);zStatus();
+addEventListener('resize',()=>{run();renderExps()});run().then(loadExps);zStatus();setInterval(()=>{if(LAST.run)zMarket()},60000);
 </script></body></html>
