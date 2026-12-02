@@ -3,6 +3,63 @@ import unittest
 from pevc_persistence import PEVCRepository, _fingerprint, _json
 
 
+class _FakeTransaction:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+
+class _FakeCursor:
+    def __init__(self, connection):
+        self.connection = connection
+        self.result = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def execute(self, query, params=None):
+        sql = " ".join(query.split())
+        if sql.startswith("INSERT INTO pevc_source_documents"):
+            _, record_id, _, _, _, digest, _, _ = params
+            if record_id in self.connection.records:
+                self.result = None
+            else:
+                row = (record_id, digest, "2026-12-03T00:00:00+00:00")
+                self.connection.records[record_id] = row
+                self.result = row
+        elif sql.startswith("SELECT record_id, payload_sha256, created_at FROM pevc_source_documents"):
+            self.result = self.connection.records.get(params[1])
+        elif sql.startswith("INSERT INTO pevc_audit_events"):
+            self.connection.audit_events += 1
+            self.result = None
+        else:
+            self.result = None
+
+    def fetchone(self):
+        return self.result
+
+
+class _FakeConnection:
+    def __init__(self):
+        self.records = {}
+        self.audit_events = 0
+        self._cursor = _FakeCursor(self)
+
+    def transaction(self):
+        return _FakeTransaction()
+
+    def cursor(self):
+        return self._cursor
+
+    def close(self):
+        pass
+
+
 class PEVCRepositoryContractTests(unittest.TestCase):
     def test_principal_is_hashed_for_owner_scope(self):
         repo = PEVCRepository("https://issuer.example|subject-123", connect=lambda: None)
@@ -46,6 +103,29 @@ class PEVCRepositoryContractTests(unittest.TestCase):
     def test_boolean_payload_values_remain_booleans(self):
         self.assertEqual(_json({"is_verified": True, "is_rejected": False}),
                          '{"is_rejected":false,"is_verified":true}')
+
+    def test_identical_retry_does_not_emit_duplicate_create_audit(self):
+        connection = _FakeConnection()
+        repo = PEVCRepository(
+            "https://issuer.example|subject-123",
+            connect=lambda: connection,
+        )
+        first = repo.save_source_document("doc-1", "target-1", {"amount": 10})
+        retry = repo.save_source_document("doc-1", "target-1", {"amount": 10})
+        self.assertEqual(first["payload_sha256"], retry["payload_sha256"])
+        self.assertEqual(len(connection.records), 1)
+        self.assertEqual(connection.audit_events, 1)
+
+    def test_conflicting_retry_is_rejected_without_audit_event(self):
+        connection = _FakeConnection()
+        repo = PEVCRepository(
+            "https://issuer.example|subject-123",
+            connect=lambda: connection,
+        )
+        repo.save_source_document("doc-1", "target-1", {"amount": 10})
+        with self.assertRaises(RuntimeError):
+            repo.save_source_document("doc-1", "target-1", {"amount": 20})
+        self.assertEqual(connection.audit_events, 1)
 
     def test_payload_fingerprint_is_deterministic(self):
         self.assertEqual(_json({"b": 2, "a": 1}), _json({"a": 1, "b": 2}))
