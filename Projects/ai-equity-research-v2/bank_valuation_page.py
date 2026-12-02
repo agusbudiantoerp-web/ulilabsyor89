@@ -130,6 +130,27 @@ def render_bank_valuation() -> None:
             f"Method: {provenance.get('extraction_method') or 'N/A'}"
         )
 
+    core_provenance = quality.get("core_input_provenance") or {}
+    if core_provenance:
+        st.markdown("#### RIM core input provenance")
+        st.warning(
+            "RIM saat ini menggunakan input fundamental dari provider data pasar. "
+            "PDF rasio operasional bank tidak otomatis memvalidasi book equity, laba bersih, "
+            "atau jumlah saham yang menjadi dasar nilai intrinsik."
+        )
+        st.dataframe(
+            [
+                {"Input": "Data provider", "Current basis": core_provenance.get("provider", "Not supplied")},
+                {"Input": "Balance-sheet period", "Current basis": core_provenance.get("balance_sheet_period", "Not supplied")},
+                {"Input": "Income-statement period", "Current basis": core_provenance.get("income_statement_period", "Not supplied")},
+                {"Input": "Book equity", "Current basis": core_provenance.get("equity_basis", "Not supplied")},
+                {"Input": "Net income", "Current basis": core_provenance.get("earnings_basis", "Not supplied")},
+                {"Input": "Shares outstanding", "Current basis": core_provenance.get("shares_basis", "Not supplied")},
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+
     checks = quality.get("checks") or []
     if checks:
         st.markdown("#### Fundamental consistency checks")
