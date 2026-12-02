@@ -89,6 +89,26 @@ class BankValuationAdapterTests(unittest.TestCase):
         snapshot = bank_rim_to_snapshot(result, **self.kwargs)
         self.assertEqual(snapshot.status, "INSUFFICIENT_DATA")
 
+    def test_verified_snapshot_requires_nonempty_passed_checks(self):
+        result = dict(
+            self.result,
+            data_quality_status="VERIFIED",
+            data_quality=self._verified_quality_evidence(),
+        )
+        result["data_quality"]["checks"] = []
+        snapshot = bank_rim_to_snapshot(result, **self.kwargs)
+        self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
+
+    def test_verified_snapshot_rejects_non_numeric_required_bank_metrics(self):
+        result = dict(
+            self.result,
+            data_quality_status="VERIFIED",
+            data_quality=self._verified_quality_evidence(),
+        )
+        result["data_quality"]["metrics"]["NIM (%)"] = "not reported"
+        snapshot = bank_rim_to_snapshot(result, **self.kwargs)
+        self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
+
     def test_rejects_unavailable_or_wrong_model_results(self):
         with self.assertRaises(ValueError):
             bank_rim_to_snapshot(dict(self.result, available=False), **self.kwargs)
