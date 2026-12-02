@@ -596,10 +596,10 @@ def run_port(syms, sig, K, rk, stop, cap, fee, rules, i0=0, i1=None, px=None, sm
 
     for i in range(i0 + 1, i1):
         for s in list(blocked):
-            if sig[s][i] != 1:
+            if sig[s][i - 1] != 1:
                 blocked.discard(s)
         for s in list(held):
-            c, sg = PX[s], sig[s][i]
+            c, sg = PX[s], sig[s][i - 1]
             stopped = bool(stop and c[i] / held[s][1] - 1 <= -stop / 100)
             if stopped or (sg is not None and sg != 1):
                 if rules and ar_hit(c, i, False):
@@ -611,12 +611,12 @@ def run_port(syms, sig, K, rk, stop, cap, fee, rules, i0=0, i1=None, px=None, sm
         if slots > 0:
             cands = []
             for s in syms:
-                if s not in held and s not in blocked and sig[s][i] == 1:
+                if s not in held and s not in blocked and sig[s][i - 1] == 1:
                     if rules and ar_hit(PX[s], i, True):
                         dl += 1  # ARA: tidak bisa beli
                     else:
                         cands.append(s)
-            cands.sort(key=lambda s: -rk(s, i))
+            cands.sort(key=lambda s: -rk(s, i - 1))
             cnt, chosen = {}, []
             if smax and sect:
                 for s in held:
