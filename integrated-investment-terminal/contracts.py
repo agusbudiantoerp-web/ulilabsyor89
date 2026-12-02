@@ -122,6 +122,8 @@ class ValuationSnapshot:
     assumptions_hash: str
     input_fingerprint: str
     warnings: tuple[str, ...] = ()
+    equity_value_per_share: str | int | float | Decimal | None = None
+    current_price_per_share: str | int | float | Decimal | None = None
 
     def __post_init__(self) -> None:
         for field in ("snapshot_id", "owner_id", "entity_id", "model_name", "model_version"):
@@ -131,7 +133,7 @@ class ValuationSnapshot:
         if self.status not in RECORD_STATUSES:
             raise ValueError("status valuasi tidak dikenal.")
         object.__setattr__(self, "as_of", _iso_datetime(self.as_of, "as_of"))
-        for field in ("enterprise_value", "equity_value"):
+        for field in ("enterprise_value", "equity_value", "equity_value_per_share", "current_price_per_share"):
             value = getattr(self, field)
             if value is not None:
                 object.__setattr__(self, field, _finite_decimal(value, field))
