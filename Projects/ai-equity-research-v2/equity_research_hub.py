@@ -138,6 +138,43 @@ def render_equity_research_hub(
         for warning in data.get("data_quality_warnings") or []:
             st.warning(warning)
 
+        st.divider()
+        st.markdown("#### Company profile & business")
+        profile = data.get("company_profile") or {}
+        profile_left, profile_right = st.columns([2, 1])
+        with profile_left:
+            summary = profile.get("business_summary")
+            if summary:
+                st.write(summary)
+            else:
+                st.info("Deskripsi kegiatan usaha belum tersedia dari metadata provider. Gunakan profil dan laporan tahunan resmi emiten.")
+        with profile_right:
+            st.write({
+                "Website": profile.get("website") or "N/A",
+                "Phone": profile.get("phone") or "N/A",
+                "Address": profile.get("address") or "N/A",
+                "Full-time employees": profile.get("full_time_employees") or "N/A",
+                "Founded": profile.get("founded_year") or "N/A",
+                "Profile source": profile.get("source") or "N/A",
+            })
+
+        st.markdown("#### Board of directors & commissioners")
+        officers = data.get("company_officers")
+        _show_frame(officers, "Daftar direksi/pejabat perusahaan")
+        st.caption(
+            "Jabatan yang ditampilkan mengikuti metadata provider dan belum tentu "
+            "mencakup seluruh Direksi serta Dewan Komisaris. Cocokkan nama, jabatan, "
+            "dan masa jabatan dengan situs resmi emiten/laporan tahunan terbaru."
+        )
+
+        st.markdown("#### Disclosed shareholders above 1%")
+        shareholders = data.get("major_shareholders")
+        _show_frame(shareholders, "Pemegang saham di atas 1%")
+        st.warning(
+            data.get("ownership_data_note")
+            or "Data kepemilikan provider tidak menggantikan daftar pemegang saham resmi emiten."
+        )
+
     # 2. Fundamental Analysis
     with tabs[1]:
         st.subheader("Financial statements and key ratios")
