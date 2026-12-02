@@ -235,3 +235,45 @@ class NeonS3TSFAObjectStore:
             if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
                 return False
             raise
+
+
+
+class TSFAObjectRepository:
+    """Owner-bound repository facade; construct only from verified OIDC claims."""
+
+    def __init__(self, store: TSFAObjectStore, *, authenticated_principal: str):
+        self._store = store
+        self._owner = owner_fingerprint(authenticated_principal)
+
+    def _owned_key(self, manifest: TSFAObjectManifest) -> str:
+        if not isinstance(manifest, TSFAObjectManifest):
+            raise TypeError("Manifest TSFA tidak valid.")
+        if manifest.owner_fingerprint != self._owner:
+            raise PermissionError("Akses lintas-tenant TSFA ditolak.")
+        return tsfa_object_key(manifest)
+
+    def save(self, manifest: TSFAObjectManifest, content: bytes) -> str:
+        key = self._owned_key(manifest)
+        if not isinstance(content, bytes):
+            raise TypeError("Dataset TSFA harus berupa bytes.")
+        if len(content) != manifest.byte_length:
+            raise ValueError("Ukuran dataset tidak cocok dengan manifest.")
+        digest = hashlib.sha256(content).hexdigest()
+        if digest != manifest.content_sha256:
+            raise ValueError("Hash dataset tidak cocok dengan manifest.")
+        self._store.put_immutable(
+            key, content, content_type=manifest.content_type, sha256=digest
+        )
+        return key
+
+    def load(self, manifest: TSFAObjectManifest) -> bytes:
+        key = self._owned_key(manifest)
+        content = self._store.get(key)
+        if len(content) != manifest.byte_length:
+            raise IOError("Ukuran dataset TSFA hasil unduhan tidak cocok.")
+        if hashlib.sha256(content).hexdigest() != manifest.content_sha256:
+            raise IOError("Hash dataset TSFA hasil unduhan tidak cocok.")
+        return content
+
+    def exists(self, manifest: TSFAObjectManifest) -> bool:
+        return self._store.exists(self._owned_key(manifest))
