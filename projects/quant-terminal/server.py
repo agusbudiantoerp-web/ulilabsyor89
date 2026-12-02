@@ -271,13 +271,13 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if day < date(2020, 3, 10) or day > date(2026, 12, 31):
+    if day < date(2020, 3, 13) or day > date(2026, 12, 31):
         return False
     if prev_close <= 0 or current_close <= 0:
         return False
 
     # Minimum-price rule: Rp1-Rp10 use a nominal Rp1 limit from 28 Sep 2026.
-    if day >= date(2026, 9, 28) and prev_close <= 10:
+    if day >= date(2026, 10, 20) and prev_close <= 10:
         boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
         return current_close >= boundary if upper else current_close <= boundary
 
@@ -288,17 +288,15 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
         return current_close <= max(1.0, prev_close - 1.0)
 
     # Standard-board securities below Rp50 were not eligible before 28 Sep 2026.
-    if day < date(2026, 9, 28) and prev_close < 50:
+    if day < date(2026, 10, 20) and prev_close < 50:
         return False
 
     ara_pct = next(value for ceiling, value in AR_BANDS if prev_close <= ceiling)
-    if day < date(2020, 3, 13):
-        arb_pct = .10
-    elif day < date(2023, 6, 5):
+    if day < date(2023, 6, 5):
         arb_pct = .07
     elif day < date(2023, 9, 4):
         arb_pct = .15
-    elif day < date(2026, 9, 28):
+    elif day < date(2026, 10, 20):
         arb_pct = None  # symmetric ARA/ARB
     elif day < date(2026, 10, 19):
         arb_pct = .15
