@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timezone
 from contextlib import contextmanager
 
 from tsfa_manifest_repository import TSFAManifestRepository
@@ -26,7 +27,7 @@ class FakeCursor:
             inserted = self.connection.manifest_insert_params
             values = (
                 inserted[4], inserted[5], inserted[6], inserted[7],
-                int(inserted[8]), inserted[9], __import__("json").loads(inserted[10]),
+                int(inserted[8]), datetime.fromisoformat(inserted[9]).astimezone(timezone.utc), __import__("json").loads(inserted[10]),
             )
             self._row = self.connection.existing_override or values
         elif "SELECT object_key FROM tsfa_dataset_manifests" in sql:
@@ -80,7 +81,7 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
         connection.conflict=True
         connection.existing_override=(
             key, manifest.content_sha256, manifest.byte_length, manifest.content_type,
-            int(manifest.schema_version), manifest.created_at, {}
+            int(manifest.schema_version), datetime.fromisoformat(manifest.created_at).astimezone(timezone.utc), {}
         )
         self.repo._connect=lambda: connection
         self.repo.publish(manifest,key,"V0001",{})
