@@ -437,6 +437,30 @@ class BankValuationTests(unittest.TestCase):
         self.assertEqual(result["fundamental_freshness_status"], "STALE")
         self.assertEqual(result["status"], "REVIEW REQUIRED")
 
+    def test_future_fundamental_period_is_not_marked_current(self):
+        data = sample_bank()
+        data["latest_price_date"] = "2026-06-30"
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-09-30"
+        result = assess_bank_data(data)
+        self.assertEqual(result["fundamental_freshness_status"], "FUTURE")
+        self.assertEqual(result["price_fundamental_gap_days"], -92)
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+
+    def test_balance_sheet_and_income_statement_period_mismatch_requires_review(self):
+        data = sample_bank()
+        data["latest_price_date"] = "2026-11-27"
+        data["latest_balance_period"] = "2026-09-30"
+        data["latest_financial_period"] = "2026-06-30"
+        result = assess_bank_data(data)
+        self.assertEqual(result["fundamental_freshness_status"], "PERIOD MISMATCH")
+        self.assertEqual(result["status"], "REVIEW REQUIRED")
+        self.assertTrue(any(
+            row["Check"] == "Balance sheet vs income statement reporting period"
+            and row["Status"] == "REVIEW REQUIRED"
+            for row in result["checks"]
+        ))
+
 
 if __name__ == "__main__":
     unittest.main()
