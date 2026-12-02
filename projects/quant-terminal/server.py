@@ -271,7 +271,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     day = trade_date or date.today()
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
-    if prev_close <= 0 or current_close <= 0:
+    if day > date(2026, 12, 31) or prev_close <= 0 or current_close <= 0:
         return False
 
     # Rp1-Rp10 use nominal Rp1 ARA/ARB. This band is present in the 2026
@@ -329,7 +329,10 @@ def backtest(c, sig, stop, cap, fee=0.0, lot=0, ticks=False, limits=False, date_
     def hit(i, upd):  # close hari i terkunci ARA (upd=True) / ARB (upd=False)? -> order tidak bisa dieksekusi
         if not limits:
             return False
-        return idx_limit_hit(c[i - 1], c[i], upd, DATES[date_offset + i] if date_offset + i < len(DATES) else None)
+        day_index = date_offset + i
+        if day_index >= len(DATES):
+            return False
+        return idx_limit_hit(c[i - 1], c[i], upd, DATES[day_index])
 
     dl = 0  # jumlah hari order tertunda karena ARA/ARB
     for i in range(1, len(c)):
@@ -610,7 +613,9 @@ def walkforward(q):
 
 
 def ar_hit(c, i, upd):
-    return idx_limit_hit(c[i - 1], c[i], upd, DATES[i] if i < len(DATES) else None)
+    if i <= 0 or i >= len(DATES) or i >= len(c):
+        return False
+    return idx_limit_hit(c[i - 1], c[i], upd, DATES[i])
 
 
 def make_rank(kind, syms, px=None):
