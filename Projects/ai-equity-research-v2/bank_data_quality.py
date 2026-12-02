@@ -196,19 +196,37 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         (period for period in (balance_period, financial_period) if period),
         default=None,
     )
+    # Keep the gap signed: a financial reporting period after the market
+    # price date is not "fresh" data and must never pass the freshness gate.
     price_fundamental_gap_days = (
-        abs((price_period - fundamental_period).days)
+        (price_period - fundamental_period).days
         if price_period and fundamental_period else None
     )
+    if balance_period and financial_period and balance_period != financial_period:
+        checks.append({
+            "Check": "Balance sheet vs income statement reporting period",
+            "Value": f"{balance_period.isoformat()} vs {financial_period.isoformat()}",
+            "Status": "REVIEW REQUIRED",
+            "Detail": "RIM inputs must be drawn from aligned reporting periods; investigate mixed-quarter financials.",
+        })
     if price_fundamental_gap_days is not None:
+        if price_fundamental_gap_days < 0:
+            gap_status = "REVIEW REQUIRED"
+            gap_detail = "The financial reporting period is later than the market price date; verify the dates and data snapshot."
+        elif price_fundamental_gap_days > 150:
+            gap_status = "REVIEW REQUIRED"
+            gap_detail = "Gap is measured in calendar days; more than 150 days requires review."
+        else:
+            gap_status = "PASS"
+            gap_detail = "Gap is measured in calendar days."
         checks.append({
             "Check": "Market price vs fundamental reporting-period gap",
             "Value": price_fundamental_gap_days,
-            "Status": "REVIEW REQUIRED" if price_fundamental_gap_days > 150 else "PASS",
+            "Status": gap_status,
             "Detail": (
                 f"Price date={price_period.isoformat()}; "
                 f"latest balance/income period={fundamental_period.isoformat()}; "
-                "gap is measured in calendar days. More than 150 days requires review."
+                f"{gap_detail}"
             ),
         })
 
@@ -251,7 +269,17 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         notes.append("To mark VERIFIED, provide a valid HTTPS filing URL, source name, an ISO reporting date matching both app financial statement periods, and confirm that you personally checked the filing.")
     if source_period_value and not period_matches:
         notes.append("The analyst filing period does not match both the balance-sheet and income-statement periods used by the model; VERIFIED is blocked.")
-    if price_fundamental_gap_days is not None and price_fundamental_gap_days > 150:
+    if balance_period and financial_period and balance_period != financial_period:
+        notes.append(
+            "Balance-sheet and income-statement reporting periods do not match; "
+            "refresh or reconcile the statements before relying on RIM."
+        )
+    if price_fundamental_gap_days is not None and price_fundamental_gap_days < 0:
+        notes.append(
+            "Fundamental reporting period is later than the market price date; "
+            "check the reporting dates and data snapshot before relying on valuation."
+        )
+    elif price_fundamental_gap_days is not None and price_fundamental_gap_days > 150:
         notes.append(
             f"Fundamental data is stale relative to market price: "
             f"{price_fundamental_gap_days} calendar days between price date and "
@@ -273,7 +301,9 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         notes.append("Source/period entered by analyst; verify the cited filing before treating inputs as authoritative.")
 
     freshness_status = (
-        "STALE" if price_fundamental_gap_days is not None and price_fundamental_gap_days > 150
+        "PERIOD MISMATCH" if balance_period and financial_period and balance_period != financial_period
+        else "FUTURE" if price_fundamental_gap_days is not None and price_fundamental_gap_days < 0
+        else "STALE" if price_fundamental_gap_days is not None and price_fundamental_gap_days > 150
         else "CURRENT" if price_fundamental_gap_days is not None
         else "UNKNOWN"
     )
