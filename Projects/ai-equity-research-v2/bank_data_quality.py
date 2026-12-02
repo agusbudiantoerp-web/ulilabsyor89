@@ -85,10 +85,13 @@ def _validate_core_fundamentals_attestation(data: dict, attestation: dict | None
     for key, (data_key, basis_key) in fields.items():
         att_value = _num(values.get(key))
         used_value = _num(ratios.get(data_key))
-        if att_value is None or used_value is None or att_value <= 0 or used_value <= 0:
-            reasons.append(f"Missing or non-positive {key} value in filing or RIM inputs.")
+        must_be_positive = key in {"equity", "shares", "average_equity"}
+        if (att_value is None or used_value is None
+                or (must_be_positive and (att_value <= 0 or used_value <= 0))):
+            reasons.append(f"Missing or invalid {key} value in filing or RIM inputs.")
             continue
-        if abs(att_value / used_value - 1.0) > 0.005:
+        scale = max(abs(att_value), abs(used_value), 1.0)
+        if abs(att_value - used_value) / scale > 0.005:
             reasons.append(f"{key} value does not reconcile to the value used by RIM (tolerance 0.5%).")
         if not str(attestation.get(basis_key) or "").strip():
             reasons.append(f"Explicit accounting basis for {key} is missing.")
