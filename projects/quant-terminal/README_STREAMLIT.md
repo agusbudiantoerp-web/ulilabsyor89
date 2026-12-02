@@ -7,7 +7,7 @@ It does not replace the GitHub Pages portfolio or the original browser terminal.
 
 - Multi-symbol IDX quote snapshot via Zapi `finance:pluang/summary`.
 - Selected-symbol order book and running trades via the existing `orderflow.py` + Zapi Pluang client.
-- The UI refreshes every 60 seconds by default. Zapi's documented upstream caches are about 30 seconds for multi-quote and 15 seconds for order book/running trades.
+- The UI refreshes every 300 seconds (5 minutes) by default. Zapi's documented upstream caches are about 30 seconds for multi-quote and 15 seconds for order book/running trades.
 - Historical daily backfill is available separately for backtests.
 
 The app intentionally does **not** fall back to simulated prices when the live API fails. It shows an error instead, so simulated values cannot be mistaken for market data.
@@ -35,7 +35,7 @@ py -3.11 -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r projects/quant-terminal/requirements-streamlit.txt
 $env:ZAPI_KEY = "your-real-zapi-key"
-$env:ZAPI_BUDGET = "500"
+$env:ZAPI_BUDGET = "250"
 streamlit run projects/quant-terminal/streamlit_app.py
 ```
 
