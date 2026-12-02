@@ -21,9 +21,14 @@ class FakeCursor:
         self.connection.statements.append(self.last)
         if "INSERT INTO tsfa_dataset_manifests" in sql:
             self.connection.manifest_insert_params = params
-        if "SELECT object_key, content_sha256, byte_length" in sql:
+            self._row = None if self.connection.conflict else (params[3],)
+        elif "SELECT object_key, content_sha256, byte_length, content_type" in sql:
             inserted = self.connection.manifest_insert_params
-            self._row = (inserted[4], inserted[5], inserted[6])
+            values = (
+                inserted[4], inserted[5], inserted[6], inserted[7],
+                inserted[8], inserted[9], __import__("json").loads(inserted[10]),
+            )
+            self._row = self.connection.existing_override or values
         elif "SELECT object_key FROM tsfa_dataset_manifests" in sql:
             self._row = ("tsfa/object-key",)
         elif "SELECT m.version_id" in sql:
@@ -35,7 +40,9 @@ class FakeCursor:
 
 
 class FakeConnection:
-    def __init__(self): self.statements=[]; self.closed=False; self.manifest_insert_params=None
+    def __init__(self):
+        self.statements=[]; self.closed=False; self.manifest_insert_params=None
+        self.conflict=False; self.existing_override=None
     @contextmanager
     def transaction(self): yield self
     def cursor(self): return FakeCursor(self)
@@ -62,6 +69,38 @@ class TSFAManifestRepositoryTests(unittest.TestCase):
         self.assertTrue(any("INSERT INTO tsfa_dataset_heads" in s for s,p in statements))
         self.assertTrue(any("INSERT INTO tsfa_dataset_events" in s for s,p in statements))
         self.assertTrue(self.connections[0].closed)
+
+    def test_publish_idempotent_retry_does_not_append_duplicate_event(self):
+        content=b"date,close\\n2026-01-01,100\\n"
+        manifest=build_tsfa_manifest(authenticated_principal=PRINCIPAL,
+            market="Indonesia",ticker="BBCA",content=content,
+            content_type="text/csv",created_at=STAMP)
+        key=f"tsfa/v1/owners/{manifest.owner_fingerprint}/datasets/indonesia/BBCA/{manifest.content_sha256}.csv"
+        connection=FakeConnection()
+        connection.conflict=True
+        connection.existing_override=(
+            key, manifest.content_sha256, manifest.byte_length, manifest.content_type,
+            manifest.schema_version, manifest.created_at, {}
+        )
+        self.repo._connect=lambda: connection
+        self.repo.publish(manifest,key,"V0001",{})
+        self.assertFalse(any("INSERT INTO tsfa_dataset_events" in sql for sql, _ in connection.statements))
+
+    def test_publish_rejects_conflicting_immutable_metadata(self):
+        content=b"date,close\\n2026-01-01,100\\n"
+        manifest=build_tsfa_manifest(authenticated_principal=PRINCIPAL,
+            market="Indonesia",ticker="BBCA",content=content,
+            content_type="text/csv",created_at=STAMP)
+        key=f"tsfa/v1/owners/{manifest.owner_fingerprint}/datasets/indonesia/BBCA/{manifest.content_sha256}.csv"
+        connection=FakeConnection()
+        connection.conflict=True
+        connection.existing_override=(
+            key, manifest.content_sha256, manifest.byte_length, "application/json",
+            manifest.schema_version, manifest.created_at, {}
+        )
+        self.repo._connect=lambda: connection
+        with self.assertRaises(RuntimeError):
+            self.repo.publish(manifest,key,"V0001",{})
 
     def test_publish_rejects_cross_tenant_manifest_and_wrong_key(self):
         other="https://accounts.example.com|other-owner"
