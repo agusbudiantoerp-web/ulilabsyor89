@@ -6,6 +6,7 @@ No provider field is promoted to VERIFIED merely because it is populated.
 from __future__ import annotations
 
 import math
+import re
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -61,6 +62,8 @@ def _validate_core_fundamentals_attestation(data: dict, attestation: dict | None
         reasons.append("Core statement values must use normalized absolute IDR units.")
     if not str(attestation.get("source_name") or "").strip():
         reasons.append("Core filing source name is missing.")
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", str(attestation.get("document_sha256") or "").strip()):
+        reasons.append("Core filing document SHA-256 must be a 64-character hexadecimal digest.")
     parsed = urlsplit(str(attestation.get("source_url") or "").strip())
     host = (parsed.hostname or "").lower().rstrip(".")
     allowed = ISSUER_SOURCE_DOMAINS.get(ticker, ()) + REGULATOR_SOURCE_DOMAINS
@@ -95,6 +98,14 @@ def _validate_core_fundamentals_attestation(data: dict, attestation: dict | None
             reasons.append(f"{key} value does not reconcile to the value used by RIM (tolerance 0.5%).")
         if not str(attestation.get(basis_key) or "").strip():
             reasons.append(f"Explicit accounting basis for {key} is missing.")
+    calculated_roe = _num(ratios.get("Calculated ROE (%)"))
+    att_values = attestation.get("values") if isinstance(attestation.get("values"), dict) else {}
+    att_net_income = _num(att_values.get("net_income"))
+    att_average_equity = _num(att_values.get("average_equity"))
+    if calculated_roe is None or att_net_income is None or att_average_equity is None or att_average_equity <= 0:
+        reasons.append("Calculated ROE is missing or cannot be reconciled to attested earnings and average equity.")
+    elif abs(calculated_roe - (att_net_income / att_average_equity * 100.0)) > 0.05:
+        reasons.append("Calculated ROE does not reconcile to attested net income and average equity.")
     return not reasons, reasons
 
 def assess_bank_data(data: dict, manual_metrics: dict | None = None,
@@ -248,9 +259,21 @@ def assess_bank_data(data: dict, manual_metrics: dict | None = None,
         "provider": str(data.get("data_source") or "Provider not identified"),
         "balance_sheet_period": str(data.get("latest_balance_period") or "Not supplied")[:10],
         "income_statement_period": str(data.get("latest_financial_period") or "Not supplied")[:10],
-        "equity_basis": "Total stockholders equity (provider field; parent-attributable basis requires filing reconciliation)",
-        "earnings_basis": "Net income attributable to parent (provider field; reporting-period / YTD basis requires reconciliation)",
-        "shares_basis": "Shares outstanding (provider field; diluted / treasury-share basis requires reconciliation)",
+        "equity_basis": (
+            str((core_fundamentals_attestation or data.get("core_fundamentals_attestation") or {}).get("equity_basis"))
+            if core_fundamentals_verified else
+            "Total stockholders equity (provider field; parent-attributable basis requires filing reconciliation)"
+        ),
+        "earnings_basis": (
+            str((core_fundamentals_attestation or data.get("core_fundamentals_attestation") or {}).get("earnings_basis"))
+            if core_fundamentals_verified else
+            "Net income attributable to parent (provider field; reporting-period / YTD basis requires reconciliation)"
+        ),
+        "shares_basis": (
+            str((core_fundamentals_attestation or data.get("core_fundamentals_attestation") or {}).get("shares_basis"))
+            if core_fundamentals_verified else
+            "Shares outstanding (provider field; diluted / treasury-share basis requires reconciliation)"
+        ),
     }
     checks.append({
         "Check": "RIM core input provenance",
