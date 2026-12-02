@@ -461,9 +461,9 @@ def universe(q):
         return {"error": "Tidak ada saham yang memenuhi syarat (strategi breakout/OBV butuh Volume)."}
     k, n = len(rows), len(DATES)
     port, bport = [sum(e[i] for e in curves) / k for i in range(n)], [sum(e[i] for e in bhs) / k for i in range(n)]
-    sh = sorted(r["sharpe"] for r in rows)
+    sh = sorted(r["sharpe"] for r in rows if r["sharpe"] is not None and math.isfinite(r["sharpe"]))
     bench = [cap * x / PRICES["IHSG"][0] for x in PRICES["IHSG"]] if grp == "IDX" and "IHSG" in PRICES else None
-    return dict(ccy="Rp" if grp == "IDX" else "$", src=SRC, n=k, prof=sum(r["ret"] > 0 for r in rows) / k, med=sh[k // 2],
+    return dict(ccy="Rp" if grp == "IDX" else "$", src=SRC, n=k, prof=sum(r["ret"] > 0 for r in rows) / k, med=sh[k // 2] if sh else None,
                 beat=sum(r["ret"] > r["bh"] for r in rows) / k, port=port, bport=bport, bench=bench, ps=stats(port, []),
                 pb=stats(bport, []), rows=rows, dl=sum(r["dl"] for r in rows), trades=sum(r["n"] for r in rows), rules=rules)
 
@@ -712,7 +712,7 @@ def pwf(q):
             for K in Ks:
                 e, t = run(k, K, cap, lo, start)[:2]
                 sh = stats(e, t)["sharpe"]
-                if best is None or sh > best[0]:
+                if best is None or _sharpe_score(sh) > _sharpe_score(best[0]):
                     best = (sh, k, K)
         sh_is, k, K = best
         e, t, _, dl = run(k, K, cur, start - 1, start + test)[:4]
@@ -725,11 +725,14 @@ def pwf(q):
                           oosR=e[-1] / e[0] - 1, n=len(t), dl=dl))
         start += test
     bh = [cap * sum(PRICES[s][i] / PRICES[s][o0 - 1] for s in syms) / len(syms) for i in range(o0 - 1, o0 - 1 + len(oos))]
-    fb = max(((stats(*run(k, K, cap, 0, n)[:2])["sharpe"], k, K) for k in combos for K in Ks))
-    sa, mis = stats(oos, trs), sum(f["isS"] for f in folds) / len(folds)
+    fb = max(((stats(*run(k, K, cap, 0, n)[:2])["sharpe"], k, K) for k in combos for K in Ks),
+             key=lambda item: _sharpe_score(item[0]))
+    sa = stats(oos, trs)
+    valid_is = [f["isS"] for f in folds if f["isS"] is not None and math.isfinite(f["isS"])]
+    mis = sum(valid_is) / len(valid_is) if valid_is else None
     return dict(ccy="Rp" if grp == "IDX" else "$", src=SRC, gl=gl, nsym=len(syms), folds=folds, eq=oos, bh=bh, vl=vl[:-1],
                 dates=[d.isoformat() for d in DATES[o0 - 1:o0 - 1 + len(oos)]], so=sa, sb=stats(bh, []), mean_is=mis,
-                eff=sa["sharpe"] / mis if mis > .1 else None, pos=sum(f["oosR"] > 0 for f in folds) / len(folds),
+                eff=sa["sharpe"] / mis if sa["sharpe"] is not None and mis is not None and mis > .1 else None, pos=sum(f["oosR"] > 0 for f in folds) / len(folds),
                 distinct=len({(f["a"], f["b"], f["st"], f["K"]) for f in folds}), ostop=ostop,
                 full=dict(sh=fb[0], a=fb[1][0], b=fb[1][1], st=fb[1][2], K=fb[2]))
 
@@ -911,12 +914,12 @@ def mwf(q):
                          uniq=d["distinct"], chg=ch, folds=len(F)))
     if not rows:
         return {"error": "Tidak ada saham yang bisa diproses."}
-    med = lambda a: sorted(a)[len(a) // 2] if a else None
+    med = lambda a: (lambda v: sorted(v)[len(v) // 2] if v else None)([x for x in a if x is not None and math.isfinite(x)])
     top = sorted(freq.items(), key=lambda kv: -kv[1])[:8]
     return dict(ccy="Rp" if grp == "IDX" else "$", src=SRC, gl=gl, n=len(rows), nf=nf, rows=rows, fs=fs, ss=ss,
                 counts=[[freq.get((a, b), 0) for b in ss] for a in fs], stops=sorted(sfreq.items()), ostop=g("ostop", 0) == 1,
                 top=[dict(a=k[0], b=k[1], n=c, share=c / nf) for k, c in top], medOOS=med([r["oosS"] for r in rows]),
-                medIS=med([r["isS"] for r in rows]), pos=sum(r["oosS"] > 0 for r in rows) / len(rows),
+                medIS=med([r["isS"] for r in rows]), pos=sum(r["oosS"] is not None and r["oosS"] > 0 for r in rows) / len(rows),
                 beat=sum(r["oosR"] > r["bhR"] for r in rows) / len(rows), medEff=med([r["eff"] for r in rows if r["eff"] is not None]),
                 chg=sum(chg) / len(chg), modal=top[0][1] / nf)
 
@@ -963,7 +966,7 @@ def compare(q):
         return {"error": "Tidak ada strategi yang bisa dijalankan pada aset ini."}
     sb = stats(bhc, [])
     for r in rows:  # kriteria dasar (patokan kasar, bukan jaminan)
-        r["crit"] = [r["ret"] > sb["ret"], r["sharpe"] > .5, (r["pf"] or 0) > 1.3, r["n"] >= 30]
+        r["crit"] = [r["ret"] > sb["ret"], r["sharpe"] is not None and r["sharpe"] > .5, (r["pf"] or 0) > 1.3, r["n"] >= 30]
         r["score"] = sum(r["crit"])
     return dict(ccy="Rp" if P["grp"] == "IDX" else "$", src=SRC, asset=asset, wf=wfm, ftf=ftf, dates=dates, bh=[round(x / bhc[0] * 100, 2) for x in bhc],
                 bs=dict(ret=sb["ret"], cagr=sb["cagr"], sharpe=sb["sharpe"], sortino=sb["sortino"], mdd=sb["mdd"]), rows=rows)
