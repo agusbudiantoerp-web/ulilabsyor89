@@ -298,12 +298,12 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     # Temporary asymmetric 7% ARB effective 19 Oct 2026.
     elif day < date(2026, 10, 20):
         arb_pct = .07
-    # Rp11-Rp14 ARB becomes nominal Rp1 effective 20 Oct 2026.
-    elif prev_close <= 14:
+    # Rp11-Rp14 nominal Rp1 ARB is a temporary provision through 31 Dec 2026.
+    elif date(2026, 10, 20) <= day <= date(2026, 12, 31) and prev_close <= 14:
         if upper:
             return current_close / prev_close - 1 >= .35 * .99
         return current_close <= max(1.0, prev_close - 1.0) + .01
-    # Symmetric price-band ARB from 1 Jan 2027 as announced by IDX.
+    # IDX announced symmetric price-band ARB from 1 Jan 2027.
     elif day >= date(2027, 1, 1):
         arb_pct = None
     else:
