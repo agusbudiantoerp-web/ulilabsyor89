@@ -41,7 +41,7 @@ def _finite(value):
 def _period(value):
     try:
         return date.fromisoformat(str(value or "").strip()[:10]).isoformat()
-    except ValueError:
+    except (TypeError, ValueError):
         return None
 
 
