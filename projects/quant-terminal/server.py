@@ -275,8 +275,8 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     if prev_close <= 0 or current_close <= 0:
         return False
 
-    # Rp1-Rp10 nominal Rp1 ARA/ARB, effective 19 Oct-31 Dec 2026.
-    if date(2026, 10, 19) <= day <= date(2026, 12, 31) and prev_close <= 10:
+    # Rp1-Rp10 nominal Rp1 ARA/ARB, effective 28 Sep-31 Dec 2026.
+    if date(2026, 9, 28) <= day <= date(2026, 12, 31) and prev_close <= 10:
         boundary = prev_close + 1.0 if upper else max(1.0, prev_close - 1.0)
         return current_close >= boundary if upper else current_close <= boundary
 
