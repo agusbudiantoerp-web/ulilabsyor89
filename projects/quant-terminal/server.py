@@ -503,6 +503,11 @@ def common(q):
     return P
 
 
+def _sharpe_score(value):
+    """Comparable optimization score; unavailable Sharpe ranks below every finite score."""
+    return float(value) if value is not None and math.isfinite(float(value)) else -math.inf
+
+
 def walkforward(q):
     """Rolling/anchored walk-forward: optimasi grid di jendela training, uji parameter terbaik di jendela test berikutnya."""
     P = common(q); g = P["g"]; asset, strat, cap = P["asset"], P["strat"], P["cap"]
@@ -526,7 +531,7 @@ def walkforward(q):
         for k in combos:
             eq, tr, _, _ = bt(lo, start, k, cap)
             sh = stats(eq, tr)["sharpe"]
-            if best is None or sh > best[0]:
+            if best is None or _sharpe_score(sh) > _sharpe_score(best[0]):
                 best = (sh, k)
         sh_is, k = best
         eq, tr, _, dl = bt(start - 1, start + test, k, cur)  # posisi dimulai flat di awal jendela test
@@ -541,12 +546,16 @@ def walkforward(q):
     if not folds:
         return {"error": "Data tidak cukup untuk satu fold pun."}
     bh = [cap * c[i] / c[o0 - 1] for i in range(o0 - 1, o0 - 1 + len(oos))]
-    full = max(((stats(*bt(0, n, k, cap)[:2])["sharpe"], k) for k in combos))
+    full = max(((stats(*bt(0, n, k, cap)[:2])["sharpe"], k) for k in combos),
+               key=lambda item: _sharpe_score(item[0]))
     fr = stats(*bt(0, n, full[1], cap)[:2])
-    sa, mis = stats(oos, trs), sum(f["isS"] for f in folds) / len(folds)
+    sa = stats(oos, trs)
+    valid_is = [f["isS"] for f in folds if f["isS"] is not None and math.isfinite(f["isS"])]
+    mis = sum(valid_is) / len(valid_is) if valid_is else None
     return dict(ccy="Rp" if P["grp"] == "IDX" else "$", src=SRC, gl=gl, folds=folds, eq=oos, bh=bh, vl=vl[:-1],
                 dates=[d.isoformat() for d in DATES[o0 - 1:o0 - 1 + len(oos)]], so=sa, sb=stats(bh, []), mean_is=mis,
-                eff=sa["sharpe"] / mis if mis > .1 else None, pos=sum(f["oosR"] > 0 for f in folds) / len(folds),
+                eff=sa["sharpe"] / mis if sa["sharpe"] is not None and mis is not None and mis > .1 else None,
+                pos=sum(f["oosR"] > 0 for f in folds) / len(folds),
                 distinct=len({(f["a"], f["b"], f["st"]) for f in folds}), ostop=ostop,
                 full=dict(sh=full[0], a=full[1][0], b=full[1][1], st=full[1][2], ret=fr["ret"]))
 
