@@ -7,6 +7,22 @@ from pathlib import Path
 
 import streamlit as st
 
+ROOT = Path(__file__).resolve().parents[1]
+APP_DIR = Path(__file__).resolve().parent
+EQUITY_APP_DIR = ROOT / "Projects" / "ai-equity-research-v2"
+if str(EQUITY_APP_DIR) not in sys.path:
+    sys.path.insert(0, str(EQUITY_APP_DIR))
+
+from auth import (  # noqa: E402
+    audit_login_once,
+    get_claim,
+    logout,
+    oidc_is_configured,
+    oidc_provider_name,
+    resolve_streamlit_identity,
+)
+from access_policy import engines_for_role  # noqa: E402
+
 st.set_page_config(
     page_title="Integrated Investment Intelligence Terminal",
     page_icon="◈",
@@ -14,8 +30,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-ROOT = Path(__file__).resolve().parents[1]
-APP_DIR = Path(__file__).resolve().parent
 SOURCES = {
     "IDX Terminal": APP_DIR / "idx_terminal" / "app.py",
     "PE/VC Investment Engine": ROOT / "pevc-terminal" / "app.py",
@@ -45,6 +59,49 @@ background:linear-gradient(120deg,rgba(30,55,85,.35),rgba(15,20,30,.18));margin-
 .eyebrow{font-size:.75rem;letter-spacing:.16em;color:#7da7d9;font-weight:700}
 </style>
 """, unsafe_allow_html=True)
+
+# Protect every engine behind the same verified OIDC identity boundary.
+if not oidc_is_configured(st.secrets):
+    st.error("Akses workspace dikunci: konfigurasi OIDC belum lengkap.")
+    st.info("Administrator harus mengatur [auth] dan [auth_roles] pada Streamlit Secrets. Jangan menyimpan credential di GitHub.")
+    st.stop()
+
+if not st.user.is_logged_in:
+    st.info("Silakan login menggunakan akun organisasi yang sudah diberi role.")
+    if st.button("Login dengan OIDC", type="primary"):
+        st.login(oidc_provider_name(st.secrets))
+    st.stop()
+
+try:
+    identity = resolve_streamlit_identity(st.user, st.secrets)
+except PermissionError as exc:
+    st.error("Akses ditolak: " + str(exc))
+    subject = str(get_claim(st.user, "sub", "") or "").strip()
+    issuer = str(get_claim(st.user, "iss", "") or "").strip().rstrip("/")
+    principal = f"{issuer}|{subject}" if issuer and subject else ""
+    if principal:
+        st.caption("Principal identifier (issuer|sub) untuk administrator:")
+        st.code(principal)
+    if st.button("Logout"):
+        st.logout()
+    st.stop()
+
+previous_identity = (
+    st.session_state.get("_integrated_auth_subject"),
+    st.session_state.get("_integrated_auth_role"),
+)
+current_identity = (identity["subject_id"], identity["role"])
+if previous_identity != current_identity:
+    for state_key in list(st.session_state.keys()):
+        del st.session_state[state_key]
+    st.session_state["_integrated_auth_subject"] = identity["subject_id"]
+    st.session_state["_integrated_auth_role"] = identity["role"]
+
+try:
+    audit_login_once(st, identity)
+except Exception:
+    st.error("Akses ditolak: audit login gagal dicatat.")
+    st.stop()
 
 def _remove_page_config(tree):
     class PageConfigRemover(ast.NodeTransformer):
@@ -129,9 +186,10 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
+available_engines = engines_for_role(identity["role"])
 engine = st.sidebar.radio(
     "WORKSPACE",
-    ["Overview", "IDX Terminal", "PE/VC Investment Engine", "TSFA Dual Market", "AI Equity Research V2"],
+    available_engines,
     index=0,
     key="integrated_workspace",
 )
@@ -141,6 +199,12 @@ if engine == "IDX Terminal":
     idx_page = st.sidebar.selectbox("MENU IDX TERMINAL", IDX_MENU, index=0, key="integrated_idx_menu")
 
 st.sidebar.divider()
+st.sidebar.caption(f"Signed in: {identity['email'] or identity['subject_id']}")
+st.sidebar.caption(f"Role: {identity['role']}")
+if identity["role"] != "admin":
+    st.sidebar.caption("IDX / PE/VC / TSFA dibatasi untuk admin sampai RBAC per-engine tersedia.")
+if st.sidebar.button("Logout", use_container_width=True):
+    logout(st, identity)
 st.sidebar.caption("Independent integration layer. Original source applications are kept in their existing folders and are not edited.")
 st.sidebar.caption("Market data and model outputs must be independently verified before investment decisions.")
 
