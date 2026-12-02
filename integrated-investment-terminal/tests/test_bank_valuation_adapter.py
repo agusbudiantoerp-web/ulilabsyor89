@@ -36,10 +36,50 @@ class BankValuationAdapterTests(unittest.TestCase):
         self.assertEqual(snapshot.current_price_per_share, "9500")
         self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
 
-    def test_only_verified_quality_can_produce_verified_snapshot(self):
+    def _verified_quality_evidence(self):
+        return {
+            "status": "VERIFIED",
+            "core_fundamentals_attestation_valid": True,
+            "source_url_valid_https": True,
+            "source_url_official": True,
+            "source_confirmed": True,
+            "source_period_matches_financials": True,
+            "fundamental_freshness_status": "CURRENT",
+            "missing_fields": [],
+            "document_provenance": {"sha256": "a" * 64},
+            "metrics": {
+                "NPL gross (%)": 2.1,
+                "CAR (%)": 24.0,
+                "LDR (%)": 85.0,
+                "NIM (%)": 5.5,
+                "Official reported ROE (%)": 18.0,
+            },
+            "checks": [{"Check": "Core filing reconciliation", "Status": "PASS"}],
+        }
+
+    def test_status_label_alone_cannot_produce_verified_snapshot(self):
         result = dict(self.result, data_quality_status="VERIFIED")
         snapshot = bank_rim_to_snapshot(result, **self.kwargs)
+        self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
+
+    def test_verified_snapshot_requires_complete_filing_evidence(self):
+        result = dict(
+            self.result,
+            data_quality_status="VERIFIED",
+            data_quality=self._verified_quality_evidence(),
+        )
+        snapshot = bank_rim_to_snapshot(result, **self.kwargs)
         self.assertEqual(snapshot.status, "VERIFIED")
+
+        result["data_quality"]["core_fundamentals_attestation_valid"] = False
+        snapshot = bank_rim_to_snapshot(result, **self.kwargs)
+        self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
+
+        result["data_quality"]["core_fundamentals_attestation_valid"] = True
+        result["data_quality"]["fundamental_freshness_status"] = "STALE"
+        snapshot = bank_rim_to_snapshot(result, **self.kwargs)
+        self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
+
         result["data_quality_status"] = "INSUFFICIENT DATA"
         snapshot = bank_rim_to_snapshot(result, **self.kwargs)
         self.assertEqual(snapshot.status, "REVIEW_REQUIRED")
