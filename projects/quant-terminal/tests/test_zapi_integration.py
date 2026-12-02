@@ -216,10 +216,10 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2026, 10, 19)))
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 10, 20)))
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 12, 31)))
-        self.assertFalse(server.idx_limit_hit(1000.0, 850.0, False, date(2027, 1, 1)))
-        self.assertFalse(server.idx_limit_hit(1000.0, 650.0, False, date(2027, 1, 1)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2027, 1, 1)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 650.0, False, date(2027, 1, 1)))
         self.assertFalse(server.idx_limit_hit(1000.0, 750.0, False, date(2027, 1, 1)))
-        self.assertFalse(server.idx_limit_hit(10.0, 9.0, False, date(2027, 1, 1)))
+        self.assertTrue(server.idx_limit_hit(10.0, 9.0, False, date(2027, 1, 1)))
         self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 19)))
         self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 20)))
         self.assertTrue(server.idx_limit_hit(11.0, 10.0, False, date(2026, 10, 20)))
@@ -247,7 +247,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2020, 3, 13)))
         self.assertFalse(server.idx_limit_hit(1000.0, 900.0, False, date(2019, 12, 2)))
         self.assertFalse(server.idx_limit_hit(20.0, 18.0, False, date(2025, 5, 2)))
-        self.assertFalse(server.idx_limit_hit(1000.0, 900.0, False, date(2027, 1, 1)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 900.0, False, date(2027, 1, 1)))
 
 
 class FinalDayArbExecutionTests(unittest.TestCase):
