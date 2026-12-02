@@ -80,11 +80,12 @@ def bank_rim_to_snapshot(
     if not isinstance(input_payload, Mapping) or not input_payload:
         raise ValueError("Input model diperlukan untuk membuat fingerprint.")
     quality = str(result.get("data_quality_status") or "").strip().upper()
-    status = (
-        "VERIFIED"
-        if quality == "VERIFIED" and _verified_bank_provenance(result)
-        else "REVIEW_REQUIRED"
-    )
+    if quality == "VERIFIED" and _verified_bank_provenance(result):
+        status = "VERIFIED"
+    elif quality in {"INSUFFICIENT DATA", "INSUFFICIENT_DATA"}:
+        status = "INSUFFICIENT_DATA"
+    else:
+        status = "REVIEW_REQUIRED"
     warnings = [str(item) for item in (result.get("warnings") or [])]
     if status != "VERIFIED":
         warnings.append(
