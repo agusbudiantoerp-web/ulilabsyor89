@@ -116,8 +116,18 @@ class TSFACloudDatasetService:
         return self.manifests.list_versions(market, ticker)
 
     def rollback(self, market: str, ticker: str, version_id: str) -> tuple[dict, bytes]:
+        # Verify the target object before moving the active pointer. A missing
+        # or corrupt object must never make the currently active dataset unusable.
+        candidates = self.manifests.list_versions(market, ticker)
+        target = next(
+            (row for row in candidates if row.get("version_id") == version_id),
+            None,
+        )
+        if not target:
+            raise FileNotFoundError("Versi TSFA tidak ditemukan untuk tenant ini.")
+        content = self._load_row(target)
         self.manifests.activate_version(market, ticker, version_id)
         active = self.manifests.get_active(market, ticker)
-        if not active:
-            raise RuntimeError("Pointer versi aktif TSFA tidak ditemukan setelah rollback.")
-        return active, self._load_row(active)
+        if not active or active.get("version_id") != version_id:
+            raise RuntimeError("Pointer versi aktif TSFA tidak berhasil diverifikasi setelah rollback.")
+        return active, content
