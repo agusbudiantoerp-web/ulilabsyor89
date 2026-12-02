@@ -271,7 +271,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     if isinstance(day, str):
         day = date.fromisoformat(day[:10])
     # The latest temporary provisions are documented only through 31 Dec 2026.
-    if day < date(2020, 3, 13) or day > date(2026, 12, 31):
+    if day < date(2020, 3, 10) or day > date(2026, 12, 31):
         return False
 
     # Minimum price floor and Rp1-Rp10 nominal rejection introduced 28 Sep 2026.
@@ -295,6 +295,8 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
         arb_pct = .07
     elif day >= date(2026, 9, 28):
         arb_pct = .15
+    elif day < date(2020, 3, 13):
+        arb_pct = .10
     elif day < date(2023, 6, 5):
         arb_pct = .07
     elif day < date(2023, 9, 4):
