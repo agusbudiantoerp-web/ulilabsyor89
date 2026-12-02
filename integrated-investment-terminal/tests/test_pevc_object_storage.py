@@ -90,6 +90,11 @@ class PEVCSourceObjectStorageTests(unittest.TestCase):
         with self.assertRaises(IOError):
             store.get_source(saved["object_key"])
 
+    def test_rejects_missing_entity_id(self):
+        store = PEVCSourceObjectStore(PRINCIPAL_A, bucket="private", client=FakeS3())
+        with self.assertRaises(ValueError):
+            store.put_source(entity_id=" ", filename="memo.pdf", content=b"memo")
+
     def test_rejects_unsupported_empty_and_oversized_documents(self):
         store = PEVCSourceObjectStore(PRINCIPAL_A, bucket="private", client=FakeS3())
         with self.assertRaises(ValueError):
