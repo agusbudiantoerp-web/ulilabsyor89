@@ -203,7 +203,7 @@ def make_institutional_word_report(
     r.font.size = Pt(29)
     r.font.color.rgb = RGBColor.from_string(DARK)
     p = doc.add_paragraph()
-    r = p.add_run(f"{ticker}  |  {data.get('sector', 'Sector not supplied')}  |  {data.get('industry', 'Industry not supplied')}")
+    r = p.add_run(f"{ticker}  |  {data.get('exchange', data.get('market', 'Exchange not supplied'))}  |  {data.get('sector', 'Sector not supplied')}  |  {data.get('industry', 'Industry not supplied')}")
     r.font.size = Pt(11)
     r.font.color.rgb = RGBColor.from_string(GREY)
     _body(doc, f"Research date (UTC): {_text(data.get('as_of'))}    •    Price date: {_text(data.get('latest_price_date'))}", color=GREY, size=8)
@@ -326,6 +326,11 @@ def make_institutional_word_report(
                 "fx_source_date"
             }]
             _table(doc, ["DCF metric", "Engine output"], rows)
+            assumptions = dcf.get("assumptions") or {}
+            if assumptions:
+                _heading(doc, "DCF model assumptions", 2)
+                _table(doc, ["Assumption", "Engine setting"], [(k.replace("_", " ").title(), v) for k, v in assumptions.items()])
+            _body(doc, f"PV terminal value as share of enterprise value: {_text(dcf.get('terminal_value_share_pct'))}%.", italic=True, color=GREY, size=8)
             forecast = _records(dcf.get("forecast"))
             if forecast:
                 _heading(doc, "FCFF forecast", 2)
@@ -372,11 +377,32 @@ def make_institutional_word_report(
             for warning in result.get("model_warnings") or []:
                 _body(doc, f"{scenario_name} review: {_text(warning)}", color="9A5B16")
 
+    if scenario_result and scenario_result.get("available"):
+        sensitivity = scenario_result.get("sensitivity") or {}
+        if sensitivity.get("available"):
+            _heading(doc, "WACC and terminal-growth sensitivity", 2)
+            growth_values = sensitivity.get("terminal_growth_values") or []
+            sensitivity_rows = []
+            for row in sensitivity.get("sensitivity") or []:
+                sensitivity_rows.append([row.get("wacc")] + [cell.get("value_per_share") if cell.get("available") else "N/M" for cell in row.get("values", [])])
+            if sensitivity_rows:
+                _table(doc, ["WACC"] + [f"Terminal growth {g:.1%}" for g in growth_values], sensitivity_rows, font_size=7)
+            _body(doc, _text(sensitivity.get("note")), italic=True, color=GREY, size=8)
+
     context = (scenario_result or {}).get("research_context") or {}
+    _heading(doc, "Industry context and competitive position")
+    _body(doc, f"Sector classification: {_text(data.get('sector'))}. Industry classification: {_text(data.get('industry'))}.")
+    _body(doc, "Industry structure, market share, peer benchmarking, competitive moat and management assessment were not supplied as structured outputs by the existing engine. No peer facts or competitive claims are invented in this report.", italic=True, color=GREY, size=8)
     _heading(doc, "Investment thesis, catalysts and risks")
     _body(doc, f"Analyst catalysts: {_text(context.get('catalysts'), 'Not supplied by the existing engine / analyst input')}")
     _body(doc, f"Key risks: {_text(context.get('risks'), 'Not supplied by the existing engine / analyst input')}")
     _body(doc, f"Analyst note: {_text(context.get('analyst_note'), 'No analyst note supplied')}")
+    _heading(doc, "Risk assessment")
+    risks = context.get("risks")
+    _body(doc, _text(risks, "No analyst-entered risk register was supplied. Company-specific risk probability and impact remain unassessed."))
+    _body(doc, "A quantified probability-impact risk matrix was not returned by the existing engine; this report does not fabricate risk scores.", italic=True, color=GREY, size=8)
+    _heading(doc, "ESG assessment")
+    _body(doc, "Environmental, social and governance scores, controversies, emissions metrics and governance indicators were not supplied by the existing engine for this report run. ESG status: NOT ASSESSED.", italic=True, color=GREY, size=8)
     _heading(doc, "Sources, methodology and disclosures")
     source_rows = [
         ("Market data provider", _text(data.get("data_source"))),
@@ -391,6 +417,20 @@ def make_institutional_word_report(
         _body(doc, f"{key}: {_text(value)}", size=8)
     _body(doc, "Methodology: all financial metrics and valuation outputs in this document are passed through from the existing AI Equity Research engine. This Word renderer formats those outputs only; it does not recalculate or override model assumptions.", size=8)
     _body(doc, "Important disclosure: this document is for research and information purposes only and is not investment advice, an offer, or a solicitation. Data may be delayed, incomplete, or provider-derived. Verify issuer filings, reporting periods, assumptions, and data quality before making an investment decision.", italic=True, color=GREY, size=8)
+    doc.add_page_break()
+    _heading(doc, "Appendix | valuation terminology")
+    glossary = [
+        ("Enterprise value (EV)", "Value of operating assets attributable to debt and equity capital providers."),
+        ("Equity value", "Residual value attributable to common equity after relevant claims and adjustments."),
+        ("FCFF", "Free cash flow to the firm; cash flow available to debt and equity providers."),
+        ("WACC", "Weighted average cost of capital used as a discount rate in enterprise DCF."),
+        ("Terminal value", "Estimated value beyond the explicit forecast horizon."),
+        ("Residual income", "Net income in excess of the required return on beginning book equity."),
+        ("Cost of equity", "Required return demanded by common equity investors."),
+        ("RIM", "Residual Income Model; equity valuation based on book value plus discounted residual income."),
+    ]
+    _table(doc, ["Term", "Definition"], glossary, widths=[1.7, 4.8], font_size=8)
+    _body(doc, "Appendix note: glossary definitions are general methodology descriptions, not company-specific findings.", italic=True, color=GREY, size=8)
 
     output = BytesIO()
     doc.save(output)
