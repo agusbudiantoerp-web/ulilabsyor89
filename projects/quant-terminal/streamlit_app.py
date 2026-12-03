@@ -120,7 +120,13 @@ with tabs[0]:
     if not watchlist:
         st.info("Pilih minimal satu saham pada sidebar.")
     else:
-        if refresh_quotes or "qt_yahoo_snapshot" not in st.session_state or st.session_state.get("qt_watchlist") != watchlist:
+        if os.environ.get("QT_DISABLE_LIVE") == "1":
+            st.session_state["qt_watchlist"] = list(watchlist)
+            st.session_state["qt_yahoo_snapshot"] = {
+                "ok": False, "rows": [], "errors": [],
+                "error": "Live provider dinonaktifkan pada pengujian otomatis.",
+            }
+        elif refresh_quotes or "qt_yahoo_snapshot" not in st.session_state or st.session_state.get("qt_watchlist") != watchlist:
             if refresh_quotes:
                 with engine._YAHOO_CACHE_LOCK:
                     engine._YAHOO_CACHE.clear()
