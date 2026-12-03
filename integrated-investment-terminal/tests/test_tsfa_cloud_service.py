@@ -29,7 +29,11 @@ class FakeManifests:
         version=self.active.get((market,ticker))
         return self.rows.get((market,ticker,version)) if version else None
     def list_versions(self,market,ticker):
-        return [v for (m,t,_),v in self.rows.items() if (m,t)==(market,ticker)]
+        active = self.active.get((market, ticker))
+        return [
+            {**row, "is_active": row["version_id"] == active}
+            for (m,t,_),row in self.rows.items() if (m,t)==(market,ticker)
+        ]
     def activate_version(self,market,ticker,version_id):
         if (market,ticker,version_id) not in self.rows: raise FileNotFoundError()
         self.active[(market,ticker)]=version_id
