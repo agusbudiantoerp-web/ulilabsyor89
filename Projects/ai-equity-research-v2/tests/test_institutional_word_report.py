@@ -65,11 +65,11 @@ def test_word_report_generates_valid_docx_for_non_bank():
     full_text = text + "\\n" + table_text
 
     assert "EQUITY RESEARCH" in full_text
-    assert "Executive summary" in full_text
-    assert "Industry context and competitive position" in full_text
-    assert "Risk assessment" in full_text
-    assert "ESG assessment" in full_text
-    assert "Appendix | valuation terminology" in full_text
+    assert "EXECUTIVE SUMMARY" in full_text
+    assert "INDUSTRY CONTEXT AND COMPETITIVE POSITION" in full_text
+    assert "RISK ASSESSMENT" in full_text
+    assert "ESG ASSESSMENT" in full_text
+    assert "APPENDIX | VALUATION TERMINOLOGY" in full_text
 
 
 def test_word_report_handles_bank_rim_unavailable_without_falling_back_to_dcf():
@@ -94,6 +94,6 @@ def test_word_report_handles_bank_rim_unavailable_without_falling_back_to_dcf():
         for cell in row.cells
     )
 
-    assert "Bank valuation | residual income model" in full_text
+    assert "BANK VALUATION | RESIDUAL INCOME MODEL" in full_text
     assert "INSUFFICIENT DATA" in full_text
     assert "No FCFF DCF is substituted" in full_text
