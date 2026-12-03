@@ -302,7 +302,7 @@ def idx_limit_hit(prev_close, current_close, upper, trade_date=None):
     elif day <= date(2026, 12, 31):
         arb_pct = .07  # temporary asymmetric ARB 7% through 31 Dec
     else:
-        arb_pct = .07  # base schedule from 1 Jan 2027: 7% ARB above Rp14
+        arb_pct = ara_pct  # symmetric ARB by price tier from 1 Jan 2027
 
     if upper:
         return current_close >= t_dn(prev_close * (1 + ara_pct))
