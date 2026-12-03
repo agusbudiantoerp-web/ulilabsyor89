@@ -1228,7 +1228,12 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/api/health":
             self._send(json.dumps({"ok": True, "service": "quant-terminal-api", "source": SRC,
+                                   "checked_at": datetime.now(zapi.WIB).isoformat(),
+                                   "yahoo_market_endpoint": "/api/yahoo/market",
+                                   "yahoo_provider": "Yahoo Finance chart API",
                                    "zapi_key_configured": bool(zapi.api_key()),
+                                   "api_access_token_configured": bool(os.environ.get("QT_API_ACCESS_TOKEN")),
+                                   "allowed_origin_configured": bool(os.environ.get("QT_ALLOWED_ORIGIN")),
                                    "data_dir": DATA_DIR}).encode())
             return
         if u.path == "/api/yahoo/market":
