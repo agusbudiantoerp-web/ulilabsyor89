@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS public.pevc_source_documents (
   owner_id text NOT NULL CHECK (owner_id ~ '^[0-9a-f]{64}$'),
   record_id text NOT NULL,
   entity_id text NOT NULL,
-  status text NOT NULL DEFAULT 'REVIEW_REQUIRED',
+  status text NOT NULL DEFAULT 'REVIEW_REQUIRED' CHECK (status IN ('DRAFT','REVIEW_REQUIRED','REJECTED')),
   payload jsonb NOT NULL,
   payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
   source_fingerprint text NOT NULL CHECK (source_fingerprint ~ '^[0-9a-f]{64}$'),
@@ -28,9 +28,9 @@ CREATE TABLE IF NOT EXISTS public.pevc_audit_events (
   record_kind text NOT NULL CHECK (record_kind IN
     ('source_document','diligence_check','model_assumption','model_run','valuation_output','investment_memo')),
   record_id text NOT NULL,
-  operation text NOT NULL,
+  operation text NOT NULL CHECK (operation IN ('CREATE')),
   payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[0-9a-f]{64}$'),
-  outcome text NOT NULL,
+  outcome text NOT NULL CHECK (outcome IN ('SUCCESS')),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
