@@ -45,18 +45,28 @@ jobs:
               summary.append("Backend health: HTTP 200; service ready")
               summary.append("CORS origin: " + (cors or "MISSING"))
               if cors != origin:
-                  summary.append("WARNING: CORS origin does not match GitHub Pages")
+                  raise RuntimeError("CORS origin mismatch: expected " + origin + ", received " + (cors or "missing"))
               status, headers, body = request("/api/yahoo/market?codes=BBCA,BBRI,ACES")
               result = json.loads(body.decode("utf-8"))
               rows = result.get("rows") or []
               summary.append("Yahoo endpoint: HTTP " + str(status))
               summary.append("Yahoo quote rows: " + str(len(rows)) + "/3")
+              usable = []
               for row in rows:
-                  summary.append("- " + str(row.get("code")) + ": " + str(row.get("last")) + " | candle=" + str(row.get("last_at")) + " | age_min=" + str(row.get("age_minutes")) + " | status=" + str(row.get("status")))
+                  code = str(row.get("code") or "")
+                  last = row.get("last")
+                  valid_price = isinstance(last, (int, float)) and last > 0
+                  valid_time = bool(row.get("last_at"))
+                  valid_status = bool(row.get("status"))
+                  if code in ("BBCA", "BBRI", "ACES") and valid_price and valid_time and valid_status:
+                      usable.append(code)
+                  summary.append("- " + code + ": " + str(last) + " | candle=" + str(row.get("last_at")) + " | age_min=" + str(row.get("age_minutes")) + " | status=" + str(row.get("status")))
+              if not usable:
+                  summary.append("BLOCKED: no quote row has a positive price, candle timestamp and status")
               for err in result.get("errors", []):
                   summary.append("- " + str(err.get("code")) + " ERROR: " + str(err.get("error")))
               summary.append("Yahoo provider notice: " + str(result.get("delay_notice", "not supplied")))
-              if not rows:
+              if not usable:
                   summary.append("BLOCKED: backend is up, but Yahoo Finance returned no usable quotes")
           except Exception as exc:
               summary.append("BACKEND UNAVAILABLE: " + type(exc).__name__ + ": " + str(exc))
