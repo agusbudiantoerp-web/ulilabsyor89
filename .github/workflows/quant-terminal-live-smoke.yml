@@ -50,22 +50,26 @@ jobs:
               result = json.loads(body.decode("utf-8"))
               rows = result.get("rows") or []
               summary.append("Yahoo endpoint: HTTP " + str(status))
+              summary.append("Yahoo response ok: " + str(result.get("ok")))
               summary.append("Yahoo quote rows: " + str(len(rows)) + "/3")
-              usable = []
+              expected = {"BBCA", "BBRI", "ACES"}
+              usable = set()
               for row in rows:
-                  code = str(row.get("code") or "")
+                  code = str(row.get("code") or "").upper()
                   last = row.get("last")
                   valid_price = isinstance(last, (int, float)) and last > 0
                   valid_time = bool(row.get("last_at"))
-                  valid_status = bool(row.get("status"))
-                  if code in ("BBCA", "BBRI", "ACES") and valid_price and valid_time and valid_status:
-                      usable.append(code)
-                  summary.append("- " + code + ": " + str(last) + " | candle=" + str(row.get("last_at")) + " | age_min=" + str(row.get("age_minutes")) + " | status=" + str(row.get("status")))
+                  quote_status = str(row.get("status") or "").upper()
+                  valid_status = quote_status in ("LIVE", "DELAYED", "CLOSED")
+                  if code in expected and valid_price and valid_time and valid_status:
+                      usable.add(code)
+                  summary.append("- " + code + ": " + str(last) + " | candle=" + str(row.get("last_at")) + " | age_min=" + str(row.get("age_minutes")) + " | status=" + quote_status)
               for err in result.get("errors", []):
                   summary.append("- " + str(err.get("code")) + " ERROR: " + str(err.get("error")))
               summary.append("Yahoo provider notice: " + str(result.get("delay_notice", "not supplied")))
-              if not usable:
-                  summary.append("BLOCKED: backend is up, but Yahoo Finance returned no usable quotes")
+              missing = sorted(expected - usable)
+              if not result.get("ok") or missing or len(rows) != 3:
+                  summary.append("BLOCKED: quote validation incomplete; missing/invalid symbols: " + (", ".join(missing) or "unexpected row count"))
           except Exception as exc:
               summary.append("BACKEND UNAVAILABLE: " + type(exc).__name__ + ": " + str(exc))
               summary.append("Action required: activate the existing Quant Terminal API Blueprint after Render billing is configured, review its plan, and approve the deployment; GitHub Pages alone cannot run server.py.")
