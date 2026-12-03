@@ -588,6 +588,7 @@ class StreamlitReleaseTests(unittest.TestCase):
             app = f.read()
         self.assertIn("Intraday Yahoo Finance feed terpisah", app)
         self.assertNotIn("engine.sim_prices()", app)
+        self.assertIn("Market monitor dan screener disembunyikan karena engine masih memakai harga simulasi/hardcoded", app)
 
     def test_frontend_has_no_render_backend_endpoint(self):
         config_path = os.path.join(ROOT, "qt-api-config.js")
