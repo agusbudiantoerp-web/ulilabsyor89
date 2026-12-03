@@ -18,6 +18,7 @@ from tsfa_object_storage import (
     TSFAObjectManifest,
     TSFAObjectRepository,
     build_tsfa_manifest,
+    owner_fingerprint,
 )
 from tsfa_manifest_repository import TSFAManifestRepository
 
@@ -30,6 +31,7 @@ class TSFACloudDatasetService:
                 raise RuntimeError("TSFA_OBJECT_STORAGE_BUCKET belum dikonfigurasi.")
             store = NeonS3TSFAObjectStore(bucket)
         self._principal = str(authenticated_principal)
+        self._owner_fingerprint = owner_fingerprint(authenticated_principal)
         self.objects = TSFAObjectRepository(
             store, authenticated_principal=authenticated_principal
         )
@@ -114,6 +116,48 @@ class TSFACloudDatasetService:
 
     def list_versions(self, market: str, ticker: str) -> list[dict]:
         return self.manifests.list_versions(market, ticker)
+
+    def reconcile(self, market: str, ticker: str) -> dict:
+        """Read-only comparison of tenant-scoped object keys and manifest rows.
+
+        This method never deletes objects, inserts manifests, or changes the
+        active-version pointer. It reports discrepancies for reviewed repair.
+        """
+        normalized_market = str(market or "").strip().lower()
+        normalized_ticker = str(ticker or "").strip().upper()
+        rows = self.manifests.list_versions(normalized_market, normalized_ticker)
+        referenced = {str(row["object_key"]) for row in rows}
+        schema_versions = {str(row["schema_version"]) for row in rows}
+        if not schema_versions:
+            schema_versions = {"1"}
+        listed = set()
+        for schema_version in schema_versions:
+            if not schema_version.isdigit() or int(schema_version) < 1:
+                raise ValueError("Schema version manifest TSFA tidak valid.")
+            prefix = (
+                f"tsfa/v{schema_version}/owners/{self._owner_fingerprint}"
+                f"/datasets/{normalized_market}/{normalized_ticker}/"
+            )
+            listed.update(self.objects.list_keys(prefix))
+        missing_objects = sorted(referenced - listed)
+        orphan_objects = sorted(listed - referenced)
+        active_rows = [row for row in rows if row.get("is_active")]
+        active_missing = sorted(
+            str(row["object_key"]) for row in active_rows
+            if str(row["object_key"]) in missing_objects
+        )
+        return {
+            "status": "RECONCILED" if not missing_objects and not orphan_objects else "DISCREPANCIES_FOUND",
+            "market": normalized_market,
+            "ticker": normalized_ticker,
+            "manifest_count": len(rows),
+            "object_count": len(listed),
+            "missing_object_keys": missing_objects,
+            "orphan_object_keys": orphan_objects,
+            "active_pointer_missing_object_keys": active_missing,
+            "active_pointer_without_manifest": bool(rows) and not active_rows,
+            "mutations_performed": False,
+        }
 
     def rollback(self, market: str, ticker: str, version_id: str) -> tuple[dict, bytes]:
         # Verify the target object before moving the active pointer. A missing
