@@ -1,26 +1,43 @@
 # Quant Terminal — backend live di cloud
 
-## Penyebab belum live
-GitHub Pages hanya meng-host HTML/CSS/JavaScript. Versi Pages menjalankan mesin analitik Python melalui Pyodide di browser, sehingga backtest dapat berjalan, tetapi tidak ada server tepercaya untuk menyimpan ZAPI_KEY, sinkronisasi CSV permanen, atau menjalankan polling Zapi di latar belakang. Order-flow Zapi dan snapshot live sebelumnya memang dinonaktifkan pada mode website.
+## Status saat ini
+Frontend GitHub Pages sudah diarahkan ke backend berikut:
+
+`https://ulilabsyor89-quant-terminal-api.onrender.com`
+
+Pada pemeriksaan GitHub Actions terakhir (3 Desember 2026), alamat tersebut mengembalikan **HTTP 404** untuk `/api/health`. Artinya service Render dengan nama/domain tersebut belum tersedia atau belum berhasil di-deploy. Kode frontend dan file Blueprint di GitHub **tidak otomatis membuat service Render**.
 
 ## Arsitektur
-- Frontend asli tetap di GitHub Pages.
+- Frontend asli tetap di GitHub Pages: `https://agusbudiantoerp-web.github.io/ulilabsyor89/projects/quant-terminal/`.
 - Backend Python berjalan sebagai layanan web terpisah di Render.
-- ZAPI_KEY dan QT_API_ACCESS_TOKEN disimpan sebagai environment secrets di Render, bukan di GitHub atau browser.
-- CSV historis disimpan pada persistent disk /var/data.
-- CORS dibatasi ke origin GitHub Pages; endpoint live juga memerlukan access token.
+- Yahoo Finance diakses oleh backend melalui endpoint `/api/yahoo/market`; browser tidak mengakses Yahoo langsung.
+- `ZAPI_KEY` dan `QT_API_ACCESS_TOKEN` disimpan sebagai environment variables di Render, bukan di GitHub atau browser.
+- CSV historis dan catatan pemakaian Zapi disimpan pada persistent disk `/var/data`.
 
-## Aktivasi backend (memerlukan tindakan pemilik akun)
-1. Di Render pilih New lalu Blueprint, hubungkan repository agusbudiantoerp-web/ulilabsyor89, dan pilih projects/quant-terminal/render.yaml.
-2. Blueprint meminta ZAPI_KEY secara privat. Isi dari dashboard Zapi langsung di Render; jangan kirim ke ChatGPT atau commit ke repo.
-3. Deploy service ulilabsyor89-quant-terminal-api. Render membuat QT_API_ACCESS_TOKEN otomatis. Simpan token tersebut secara privat; saat halaman web pertama kali meminta token, masukkan token itu. Token disimpan hanya pada session browser.
-4. Pastikan URL layanan sesuai https://ulilabsyor89-quant-terminal-api.onrender.com. Bila Render memberi nama domain berbeda, perbarui QT_API_BASE pada qt-api-config.js dan commit.
-5. Uji https://quant-terminal-api.onrender.com/api/health. Setelah ok:true, buka Quant Terminal di GitHub Pages, masukkan token akses backend, lalu uji koneksi Zapi.
-6. Jalankan backfill historis dari panel Zapi. Persistent disk menjaga CSV di antara restart.
+## Aktivasi backend (memerlukan tindakan pemilik akun Render)
+1. Buka https://dashboard.render.com/blueprints lalu pilih **New Blueprint Instance**.
+2. Hubungkan repository `agusbudiantoerp-web/ulilabsyor89`.
+3. Pilih Blueprint `projects/quant-terminal/render.yaml`.
+4. Periksa service yang akan dibuat: `ulilabsyor89-quant-terminal-api`, region Singapore, plan Starter, persistent disk 1 GB.
+5. Isi `ZAPI_KEY` langsung di formulir Render bila integrasi Zapi ingin digunakan. Jangan kirim API key melalui chat dan jangan commit ke repository.
+6. Klik **Apply** dan tunggu deployment selesai. Render akan membuat `QT_API_ACCESS_TOKEN` otomatis.
+7. Pastikan domain service sama dengan `https://ulilabsyor89-quant-terminal-api.onrender.com`. Jika Render memberikan domain berbeda, ubah `QT_API_BASE` pada `projects/quant-terminal/qt-api-config.js` sesuai domain yang ditampilkan Render, lalu commit.
+8. Uji endpoint berikut sampai mengembalikan JSON dengan `"ok": true` dan `"service": "quant-terminal-api"`:
+   - https://ulilabsyor89-quant-terminal-api.onrender.com/api/health
+9. Uji Yahoo Finance:
+   - https://ulilabsyor89-quant-terminal-api.onrender.com/api/yahoo/market?codes=BBCA,BBRI,ACES
+   - Respons harus berisi `"ok": true` dan setidaknya satu item di `rows`.
+10. Buka Quant Terminal di GitHub Pages. Untuk fitur Zapi, ambil `QT_API_ACCESS_TOKEN` dari Environment service Render dan masukkan saat terminal meminta token. Token hanya disimpan di session browser.
+11. Jalankan backfill historis dari panel Zapi jika ingin mengisi persistent disk dengan data historis. Data lokal dari komputer tidak otomatis dipindahkan ke cloud.
+
+## Pemeriksaan otomatis
+Workflow `.github/workflows/quant-terminal-live-smoke.yml` memeriksa endpoint health dan mencoba mengambil kuotasi BBCA, BBRI, dan ACES. Workflow akan gagal bila backend tidak tersedia atau Yahoo tidak mengembalikan bar yang dapat digunakan. Kegagalan ini disengaja agar status "live" tidak dinyatakan berhasil tanpa bukti.
 
 ## Batasan dan biaya
-- Blueprint menggunakan Render Starter dan persistent disk 1 GB (berbayar). Ini diperlukan untuk layanan selalu aktif dan penyimpanan persisten; jangan menganggap konfigurasi ini sudah ter-deploy hanya karena file ada di GitHub.
-- Zapi adalah agregator pihak ketiga, bukan feed resmi IDX. Polling 15–300 detik bukan streaming tick-by-tick.
-- Token akses backend dibagikan hanya kepada pengguna yang berhak. CORS bukan autentikasi; endpoint live memakai token rahasia server-side.
-- Data historis lokal yang sebelumnya tersimpan di komputer tidak otomatis berpindah ke cloud. Lakukan backfill dari Zapi atau migrasikan data secara terpisah.
-- Jangan commit API key, zapi_key.txt, zapi_usage.json, atau token akses ke GitHub.
+- GitHub Pages hanya menyajikan file statis; tidak menjalankan `server.py`.
+- Blueprint menggunakan Render Starter dan persistent disk 1 GB yang berbayar. Biaya mengikuti tarif Render saat aktivasi.
+- Yahoo Finance bukan jaminan feed 1–3 menit untuk saham IDX. Aplikasi menampilkan waktu candle, umur data, dan metadata keterlambatan yang tersedia.
+- Zapi adalah agregator pihak ketiga, bukan feed resmi IDX. Polling bukan streaming tick-by-tick.
+- Endpoint Yahoo bersifat publik-read pada backend; endpoint yang memakai kuota Zapi memerlukan token akses.
+- CORS dibatasi ke origin GitHub Pages. CORS bukan autentikasi.
+- Jangan commit API key, `zapi_key.txt`, `zapi_usage.json`, atau token akses ke GitHub.
