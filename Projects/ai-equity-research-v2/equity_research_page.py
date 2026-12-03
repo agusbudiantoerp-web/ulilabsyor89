@@ -7,6 +7,7 @@ from engine import is_bank
 from bank_valuation import calculate_bank_valuation
 from multistage_adapter import calculate_multistage_dcf
 from reports import make_excel_report, make_pdf_report
+from institutional_word_report import make_institutional_word_report
 from scenario_ui import render_scenario_analysis
 from dcf_sensitivity import run_dcf_sensitivity
 from historical_ui import render_historical_analysis
@@ -962,7 +963,7 @@ def render_equity_research():
         with tab5:
             render_historical_analysis(symbol, market)
     
-        col1, col2 = st.columns(2)
+        col1, col2, col3 = st.columns(3)
     
         col1.download_button(
             "Download Excel report",
@@ -980,6 +981,18 @@ def render_equity_research():
             mime="application/pdf",
             use_container_width=True,
             on_click=lambda: _audit_equity_export("pdf", data["ticker"]),
+        )
+
+        col3.download_button(
+            "Download Word report",
+            make_institutional_word_report(
+                data, dcf, multistage_dcf=multistage_dcf,
+                scenario_result=scenario_result, bank_valuation=bank_valuation,
+            ),
+            file_name=f"{data['ticker'].replace('.', '_')}_institutional_research.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            use_container_width=True,
+            on_click=lambda: _audit_equity_export("docx", data["ticker"]),
         )
     
     else:
