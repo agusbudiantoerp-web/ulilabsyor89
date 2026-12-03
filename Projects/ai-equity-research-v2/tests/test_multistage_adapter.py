@@ -74,15 +74,20 @@ class MultiStageAdapterFXTests(unittest.TestCase):
 
     @patch("multistage_adapter.project_multistage_dcf")
     def test_material_normalized_ebitda_difference_requires_review(self, mock_dcf):
+        # A material Normalized EBITDA gap is a model-review warning, not a
+        # critical source/period integrity failure. The engine may return an
+        # indicative valuation, but it must be clearly marked REVIEW REQUIRED.
+        mock_dcf.return_value = {"available": True}
         data = self.sample_data()
         data["ratios"]["Normalized EBITDA"] = 150.0
 
         result = calculate_multistage_dcf(data, {})
 
-        self.assertFalse(result["available"])
-        self.assertIn("Requires Manual Review", result["reason"])
+        self.assertTrue(result["available"])
+        self.assertEqual(result["review_status"], "REVIEW REQUIRED")
         self.assertTrue(result["warnings"])
-        mock_dcf.assert_not_called()
+        self.assertIn("Normalized EBITDA berbeda", result["warnings"][0])
+        mock_dcf.assert_called_once()
 
     @patch("multistage_adapter.project_multistage_dcf")
     def test_engine_warning_is_informational_not_blocking(self, mock_dcf):
