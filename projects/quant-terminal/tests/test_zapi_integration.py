@@ -205,7 +205,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertFalse(server.idx_limit_hit(11.0, 10.0, False, date(2026, 9, 28)))
 
     def test_historical_arb_regimes_use_trade_date(self):
-        # Standard-board timeline: 7% -> 15% -> symmetric -> 15% -> 7% -> symmetric.
+        # Standard-board timeline: 7% -> 15% -> symmetric -> 15% -> 7%.
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2022, 5, 2)))
         self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2022, 5, 2)))
         self.assertFalse(server.idx_limit_hit(1000.0, 950.0, False, date(2022, 5, 2)))
@@ -223,7 +223,7 @@ class IDXAutoRejectionTests(unittest.TestCase):
         self.assertTrue(server.idx_limit_hit(1000.0, 930.0, False, date(2026, 12, 31)))
         self.assertTrue(server.idx_limit_hit(1000.0, 850.0, False, date(2027, 1, 1)))
         self.assertTrue(server.idx_limit_hit(1000.0, 650.0, False, date(2027, 1, 1)))
-        self.assertFalse(server.idx_limit_hit(1000.0, 750.0, False, date(2027, 1, 1)))
+        self.assertTrue(server.idx_limit_hit(1000.0, 750.0, False, date(2027, 1, 1)))
         self.assertTrue(server.idx_limit_hit(10.0, 9.0, False, date(2027, 1, 1)))
         self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 19)))
         self.assertFalse(server.idx_limit_hit(11.0, 10.2, False, date(2026, 10, 20)))
