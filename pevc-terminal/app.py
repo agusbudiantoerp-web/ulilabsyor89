@@ -1,5 +1,5 @@
 import logging
-import os, tempfile, hashlib, json
+import os, tempfile, hashlib
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -248,14 +248,13 @@ with tabs[7]:
                         'record_id':'pending-investment_memo',
                         'status':'DRAFT',
                         'payload':{'memo_text':memo_text,'source_sha256':source_audit['SHA-256'],
-                                   'version_policy':'Immutable version; create a new source fingerprint for changed inputs.'}
+                                   'version_policy':'Immutable model-run version; changed assumptions, diligence or outputs create a new package fingerprint.'}
                     },
                 }
                 package_key=review_package_fingerprint(entity_id,records)
                 for kind, record in records.items():
                     if kind != 'source_document':
                         record['record_id']=f'{kind}-{package_key}'
-                records['investment_memo']['payload']['version_policy']='Immutable model-run version; changed assumptions, diligence or outputs create a new package fingerprint.'
                 saved=repository.save_review_package(entity_id,records)
                 st.success(f'Workbook terarsip privat dan paket PE/VC tersimpan secara atomik: {len(saved)} record, plus audit event per record.')
             except Exception as exc:
