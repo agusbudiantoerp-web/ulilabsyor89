@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: Probe deployed backend and Yahoo Finance endpoint
         env:
-          BACKEND_URL: https://quant-terminal-api.onrender.com
+          BACKEND_URL: https://ulilabsyor89-quant-terminal-api.onrender.com
           ALLOWED_ORIGIN: https://agusbudiantoerp-web.github.io
         run: |
           python - <<'PY'
