@@ -68,7 +68,7 @@ jobs:
                   summary.append("BLOCKED: backend is up, but Yahoo Finance returned no usable quotes")
           except Exception as exc:
               summary.append("BACKEND UNAVAILABLE: " + type(exc).__name__ + ": " + str(exc))
-              summary.append("Action required: create/deploy the Render Blueprint from projects/quant-terminal/render.yaml; GitHub Pages alone cannot run server.py.")
+              summary.append("Action required: activate the existing Quant Terminal API Blueprint after Render billing is configured, review its plan, and approve the deployment; GitHub Pages alone cannot run server.py.")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
               f.write("# Quant Terminal live backend check\n\n")
               f.write("\n".join("- " + line for line in summary))
