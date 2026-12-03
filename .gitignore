@@ -34,3 +34,9 @@ patch_*.py
 /time-series/TSFA_TEST_UPLOAD_V2.xlsx
 /time-series/tsfa_portfolio_engine_pre_percent_fix.py
 /time-series/tsfa_portfolio_engine_pre_format_backup.py
+
+# Quant Terminal local secrets, usage counters, experiments and private market history
+/projects/quant-terminal/zapi_key.txt
+/projects/quant-terminal/zapi_usage.json
+/projects/quant-terminal/experiments.json
+/projects/quant-terminal/data/
