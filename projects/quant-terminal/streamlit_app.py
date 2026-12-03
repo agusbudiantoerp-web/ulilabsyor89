@@ -86,6 +86,7 @@ def show_table(rows, title=None):
         st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
 
 def qbase():
+    engine.CTX.tf=int(trend_filter)
     return qmake(asset,strategy,int(fast),int(slow),float(stop),float(capital),float(fee),float(vm),mode,rules,int(trend_filter))
 
 st.title("📈 QUANT TERMINAL")
@@ -391,9 +392,10 @@ with tabs[10]:
             sync=st.session_state["qt_zapi_sync"]
             if sync.get("error"): st.error(sync["error"])
             else: st.success("Sync job started. Refresh this panel to inspect status; completed files are loaded by the engine.")
-        if st.button("Fetch live Zapi price snapshot",disabled=not status.get("key")):
-            codes=st.multiselect("Choose symbols for snapshot",IDX_SYMBOLS,default=[x for x in DEFAULT_WATCH[:5] if x in IDX_SYMBOLS],key="zapi_snapshot_symbols")
-            if codes: st.session_state["qt_zapi_snapshot"]=engine.zapi_market({"codes":[",".join(codes)]})
+        codes=st.multiselect("Choose symbols for snapshot",IDX_SYMBOLS,default=[x for x in DEFAULT_WATCH[:5] if x in IDX_SYMBOLS],key="zapi_snapshot_symbols")
+        if st.button("Fetch live Zapi price snapshot",disabled=not status.get("key") or not codes):
+            with st.spinner("Fetching provider market summary…"):
+                st.session_state["qt_zapi_snapshot"]=engine.zapi_market({"codes":[",".join(codes)]})
         snapz=st.session_state.get("qt_zapi_snapshot")
         if snapz:
             if show_error(snapz): pass
