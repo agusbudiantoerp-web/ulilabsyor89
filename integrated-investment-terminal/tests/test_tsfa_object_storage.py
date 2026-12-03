@@ -51,6 +51,18 @@ class FakeS3:
             raise FakeS3Error("NotFound", 404)
         return {"Metadata": item["Metadata"]}
 
+    def list_objects_v2(self, **kwargs):
+        prefix = kwargs["Prefix"]
+        keys = sorted(key for key in self.objects if key.startswith(prefix))
+        start = int(kwargs.get("ContinuationToken", "0"))
+        page = keys[start:start + 2]
+        next_index = start + len(page)
+        return {
+            "Contents": [{"Key": key} for key in page],
+            "IsTruncated": next_index < len(keys),
+            "NextContinuationToken": str(next_index) if next_index < len(keys) else None,
+        }
+
     def get_object(self, **kwargs):
         item = self.objects.get(kwargs["Key"])
         if item is None:
@@ -134,6 +146,28 @@ class TSFAObjectStorageContractTests(unittest.TestCase):
         client.objects[key]["Metadata"]["sha256"] = "0" * 64
         with self.assertRaises(IOError):
             store.get(key)
+
+    def test_list_keys_is_prefix_scoped_and_paginates(self):
+        client = FakeS3()
+        store = NeonS3TSFAObjectStore("tsfa-datasets", client=client)
+        keys = []
+        for content in (b"one", b"two", b"three"):
+            manifest = self.manifest(content=content)
+            key = tsfa_object_key(manifest)
+            client.objects[key] = {"Body": content, "Metadata": {"sha256": manifest.content_sha256}}
+            keys.append(key)
+        prefix = keys[0].rsplit("/", 1)[0] + "/"
+        self.assertEqual(store.list_keys(prefix), sorted(keys))
+        with self.assertRaises(ValueError):
+            store.list_keys("tsfa/../../")
+
+    def test_owner_bound_list_keys_rejects_other_tenant_prefix(self):
+        store = NeonS3TSFAObjectStore("tsfa-datasets", client=FakeS3())
+        repo = TSFAObjectRepository(store, authenticated_principal=PRINCIPAL_A)
+        other = owner_fingerprint(PRINCIPAL_B)
+        prefix = f"tsfa/v1/owners/{other}/datasets/indonesia/BBCA/"
+        with self.assertRaises(PermissionError):
+            repo.list_keys(prefix)
 
     def test_neon_s3_adapter_rejects_bad_key_and_content_hash(self):
         store = NeonS3TSFAObjectStore("uploads", client=FakeS3())
