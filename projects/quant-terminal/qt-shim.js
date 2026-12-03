@@ -3,7 +3,7 @@
   if (!location.pathname.endsWith("/") && !/\.html?$/.test(location.pathname)) { location.replace(location.pathname + "/" + location.search + location.hash); return; }
   const realFetch = window.fetch.bind(window);
   const API_BASE = String(window.QT_API_BASE || "").replace(/\/$/, "");
-  const LIVE_ROUTES = (path, query) => (path.startsWith("/api/zapi/")) ||
+  const LIVE_ROUTES = (path, query) => path === "/api/yahoo/market" || (path.startsWith("/api/zapi/")) ||
     (path === "/api/orderflow" && new URLSearchParams(query).get("src") === "zapi");
   function apiAccessToken() {
     let token = "";
@@ -84,7 +84,7 @@
     // Route Zapi calls to the trusted cloud Python service, never to browser Pyodide.
     if (API_BASE && LIVE_ROUTES(path, query)) {
       const headers = new Headers(o.headers || {});
-      if (path !== "/api/zapi/status") {
+      if (path !== "/api/zapi/status" && path !== "/api/yahoo/market") {
         const accessToken = apiAccessToken();
         if (!accessToken) return Promise.resolve(new Response(JSON.stringify({error:"Token akses backend belum diisi."}), {status:401, headers:{"Content-Type":"application/json"}}));
         headers.set("X-QT-Token", accessToken);
