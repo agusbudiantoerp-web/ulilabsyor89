@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: quant-terminal-api
+    name: ulilabsyor89-quant-terminal-api
     runtime: python
     plan: starter
     region: singapore
