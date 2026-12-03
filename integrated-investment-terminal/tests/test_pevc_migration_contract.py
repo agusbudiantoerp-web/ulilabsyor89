@@ -39,7 +39,7 @@ class PEVCMigrationContractTests(unittest.TestCase):
             "EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t)",
             self.sql,
         )
-        self.assertRegex(self.sql, r"FOREACH\\s+t\\s+IN\\s+ARRAY")
+        self.assertRegex(self.sql, r"FOREACH\s+t\s+IN\s+ARRAY")
 
     def test_owner_policy_checks_both_reads_and_writes(self):
         self.assertIn("FOR ALL TO ai_equity_preview_runtime", self.sql)
