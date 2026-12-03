@@ -1,0 +1,53 @@
+name: Quant Terminal Streamlit smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "projects/quant-terminal/**"
+      - ".github/workflows/quant-terminal-streamlit-smoke.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "projects/quant-terminal/**"
+      - ".github/workflows/quant-terminal-streamlit-smoke.yml"
+  workflow_dispatch:
+
+jobs:
+  streamlit-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: projects/quant-terminal
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Streamlit application dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+      - name: Compile Python modules
+        run: python -m compileall -q .
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
+      - name: Start Streamlit and check health endpoint
+        env:
+          STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+        run: |
+          streamlit run streamlit_app.py --server.headless true --server.address 127.0.0.1 --server.port 8501 > /tmp/quant-terminal-streamlit.log 2>&1 &
+          APP_PID=$!
+          for attempt in $(seq 1 40); do
+            if curl --silent --fail http://127.0.0.1:8501/_stcore/health; then
+              echo "Streamlit health check passed."
+              kill "$APP_PID" || true
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/quant-terminal-streamlit.log
+          kill "$APP_PID" || true
+          echo "Streamlit did not become healthy within 80 seconds."
+          exit 1
