@@ -154,7 +154,7 @@ if main_result:
 else:
     st.info("Atur instrumen dan parameter pada sidebar, lalu klik **Run backtest**. Hasil utama akan muncul di sini.")
 
-tabs=st.tabs(["Market & Screener","Strategy Comparison","Universe Backtest","Walk-forward","Portfolio","Portfolio WF","Multi-stock WF","Monte Carlo","Stress Test","Order Flow","Zapi Data","System & Data"])
+tabs=st.tabs(["Market & Screener","Strategy Comparison","Universe Backtest","Walk-forward","Portfolio","Portfolio WF","Multi-stock WF","Monte Carlo","Stress Test","Order Flow","Zapi Data","System & Data","Yahoo History"])
 
 # 1. Market monitor and screener
 with tabs[0]:
@@ -417,3 +417,33 @@ with tabs[11]:
 
 st.divider()
 st.caption(f"Ulilabsyor · Quant Terminal · WIB {datetime.now(WIB).strftime('%Y-%m-%d %H:%M:%S')} · Streamlit Community Cloud")
+# 13. Yahoo Finance historical data acquisition — no paid Zapi API key.
+with tabs[12]:
+    st.subheader("Yahoo Finance — historical market data")
+    st.caption("Unduh OHLCV harian dari Yahoo Finance untuk memperbarui dataset backtest. Tidak memerlukan ZAPI_KEY.")
+    yahoo_universe = engine.GROUPS.get("IDX", []) + engine.GROUPS.get("Global", [])
+    yahoo_default = [x for x in DEFAULT_WATCH if x in yahoo_universe][:10]
+    yahoo_codes = st.multiselect("Pilih saham / aset", yahoo_universe, default=yahoo_default, max_selections=30, key="yahoo_history_symbols")
+    yahoo_period = st.selectbox("Rentang historis", ["1y", "2y", "5y", "10y", "max"], index=2, key="yahoo_history_period")
+    st.info("Interval yang diunduh: 1 hari (daily). Fitur ini fokus pada riwayat harian untuk backtest.")
+    if st.button("⬇ Unduh / perbarui data historis Yahoo", type="primary", disabled=not yahoo_codes):
+        with st.spinner("Mengambil data OHLCV dari Yahoo Finance dan memperbarui dataset engine…"):
+            st.session_state["qt_yahoo_history_result"] = engine.yahoo_history_sync({"codes": [",".join(yahoo_codes)], "period": [yahoo_period]})
+        if st.session_state["qt_yahoo_history_result"].get("ok"):
+            st.rerun()
+    history_result = st.session_state.get("qt_yahoo_history_result")
+    if history_result:
+        if not history_result.get("ok"):
+            st.error(history_result.get("error", "Yahoo Finance tidak mengembalikan data."))
+        else:
+            metric_row([("Symbols downloaded", str(len(history_result.get("rows", [])))), ("Historical source after reload", str(history_result.get("engine_source_after_reload"))), ("Engine bars", str(history_result.get("engine_bars_after_reload"))), ("Period", history_result.get("period", "—"))])
+            show_table(history_result.get("rows", []), "Yahoo Finance download summary")
+            if history_result.get("errors"):
+                show_table(history_result["errors"], "Symbols with provider errors")
+            if history_result.get("engine_source_after_reload") == "CSV":
+                st.success("Dataset CSV berhasil dimuat ulang. Backtest berikutnya menggunakan data historis yang tersedia.")
+            else:
+                st.warning("File berhasil diunduh, tetapi engine belum dapat membentuk dataset bersama minimal 300 bar. Periksa jumlah simbol/periode, lalu unduh rentang lebih panjang atau pilih simbol dengan riwayat yang sebanding.")
+            st.caption(history_result.get("note", ""))
+    st.caption("Yahoo Finance bukan feed bursa resmi dan dapat mengalami keterlambatan, pembatasan request, atau perubahan endpoint.")
+
