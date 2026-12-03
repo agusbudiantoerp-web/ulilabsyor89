@@ -43,7 +43,7 @@ th:first-child,td:first-child{text-align:left}.up{color:var(--up)}.dn{color:var(
 <main>
 <section id="kpi"></section>
 <div class="p c8"><h2>Equity curve &amp; drawdown <span style="color:var(--ac)">— strategi</span> <span class="up">— buy &amp; hold</span></h2><canvas id="eq" style="height:330px"></canvas></div>
-<div class="p c4"><h2>Market monitor &amp; sinyal (grup aset terpilih) <button onclick="refreshYahooMonitor()" style="float:right;padding:3px 8px;font-size:10px">Segarkan harga</button></h2><div id="mon-live-status" style="color:var(--mu);font-size:10px;margin-bottom:6px">Menunggu data harga Yahoo Finance…</div><div style="overflow-x:auto"><table id="mon"></table></div><div id="mon-live-errors" style="color:var(--dn);font-size:10px;margin-top:5px"></div></div>
+<div class="p c4"><h2>Market monitor &amp; sinyal (grup aset terpilih) <button onclick="openStreamlitTerminal()" style="float:right;padding:3px 8px;font-size:10px">Buka Streamlit app</button></h2><div id="mon-live-status" style="color:var(--mu);font-size:10px;margin-bottom:6px">Menunggu data harga Yahoo Finance…</div><div style="overflow-x:auto"><table id="mon"></table></div><div id="mon-live-errors" style="color:var(--dn);font-size:10px;margin-top:5px"></div></div>
 <div class="p c5"><h2>Return bulanan (%)</h2><canvas id="mo" style="height:150px"></canvas></div>
 <div class="p c3"><h2>Metrik risiko</h2><table id="risk"></table></div>
 <div class="p c4"><h2>Distribusi P&amp;L harian (%)</h2><canvas id="hist" style="height:150px"></canvas></div>
@@ -395,59 +395,18 @@ function renderYahooUnavailable(message) {
   if (errors) errors.textContent = 'Nilai harga historis/simulasi sengaja tidak ditampilkan sebagai harga terkini.';
 }
 
-async function refreshYahooMonitor() {
-  if (YAHOO_REFRESH_BUSY || !LAST.run || !G || !G.IDX) return;
-  YAHOO_REFRESH_BUSY = true;
+function refreshYahooMonitor() {
+  if (!LAST.run) return;
+  renderYahooUnavailable('Harga intraday dipindahkan ke aplikasi Streamlit. Gunakan tombol Buka Streamlit app untuk membuka aplikasi mandiri.');
   const status = document.getElementById('mon-live-status');
-  const errors = document.getElementById('mon-live-errors');
-  if (status) status.textContent = 'Mengambil harga Yahoo Finance…';
-  try {
-    const codes = (LAST.run.monitor || []).map(x => x.s).filter(x => x !== 'IHSG' && (G.IDX || []).includes(x));
-    if (!codes.length) {
-      renderYahooUnavailable('Tidak ada simbol IDX pada watchlist.');
-      return;
-    }
-    const healthResponse = await fetch('/api/health', {cache:'no-store'});
-    if (!healthResponse.ok) throw new Error('Backend cloud tidak merespons (HTTP '+healthResponse.status+').');
-    const health = await healthResponse.json();
-    if (!health.ok || health.service !== 'quant-terminal-api') throw new Error('Endpoint health backend tidak valid.');
-    const url = '/api/yahoo/market?codes=' + encodeURIComponent(codes.join(','));
-    const response = await fetch(url, {cache:'no-store'});
-    if (!response.ok) throw new Error('Yahoo endpoint gagal (HTTP '+response.status+').');
-    const data = await response.json();
-    if (!data.ok || !Array.isArray(data.rows) || !data.rows.length) {
-      renderYahooUnavailable(data.error || 'Yahoo Finance tidak mengembalikan quote valid.');
-      if (errors) errors.textContent = (data.errors || []).slice(0,4).map(x=>x.code+': '+x.error).join(' | ') || 'Tidak ada quote valid.';
-      return;
-    }
-    const byCode = new Map(data.rows.map(x=>[x.code,x]));
-    const rows = (LAST.run.monitor || []).map(m => {
-      const q = byCode.get(m.s);
-      if (!q) return [[m.s],['—'],['—'],['—'],['—'],[m.sig+(m.sig?'*':''),m.sig==='LONG'?'up':m.sig==='SHORT'?'dn':'','Sinyal historis; quote live tidak tersedia']];
-      const stamp = q.last_at ? new Date(q.last_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}) : 'waktu tidak tersedia';
-      const age = q.age_minutes != null ? q.age_minutes+' menit' : 'umur tidak diketahui';
-      const state = q.status || 'UNKNOWN';
-      const tip = 'Yahoo Finance '+q.ticker+' · candle '+stamp+' WIB · umur '+age+' · delay sumber '+q.delay_minutes+' menit · status '+state;
-      const val = x => x == null ? '—' : f2(x,0);
-      const pct = q.change_pct == null ? '—' : f2(q.change_pct)+'%';
-      return [[m.s,'',tip],[val(q.last),'',tip],[pct,q.change_pct==null?'':cl(q.change_pct),tip],
-        [val(q.hi5),'',tip],[val(q.lo5),'',tip],
-        [m.sig+(m.sig?'*':''),m.sig==='LONG'?'up':m.sig==='SHORT'?'dn':'','Sinyal dari riwayat harian, bukan quote live']];
-    });
-    tbl('mon',['Simbol','Last','Chg%','Hi(5d)','Lo(5d)','Sinyal'],rows);
-    const ages = data.rows.map(x=>x.age_minutes).filter(x=>x!=null);
-    const newest = data.rows.map(x=>x.last_at).filter(Boolean).sort().slice(-1)[0];
-    const maxAge = ages.length ? Math.max(...ages) : null;
-    const stale = data.rows.filter(x=>x.status==='STALE').length;
-    if (status) status.textContent = 'Backend OK · '+data.source+' · candle terbaru '+(newest?new Date(newest).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'timestamp tidak tersedia')+' · umur maks '+(maxAge==null?'?':maxAge+' menit')+' · diperbarui '+new Date(data.fetched_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'+(stale?' · '+stale+' quote stale':'')+' · sinyal * tetap historis';
-    if (errors) errors.textContent = (data.errors || []).slice(0,4).map(x=>x.code+': '+x.error).join(' | ') || data.delay_notice || '';
-  } catch (err) {
-    renderYahooUnavailable(String(err).slice(0,180));
-  } finally {
-    YAHOO_REFRESH_BUSY = false;
-  }
+  if (status) status.textContent = 'LIVE MONITOR DI STREAMLIT · GitHub Pages hanya menjalankan frontend statis.';
 }
-setInterval(refreshYahooMonitor, 60000);
+function openStreamlitTerminal() {
+  const appUrl = String(window.QT_STREAMLIT_APP_URL || '').trim();
+  const target = appUrl || 'https://github.com/agusbudiantoerp-web/ulilabsyor89/blob/main/projects/quant-terminal/STREAMLIT_DEPLOYMENT.md';
+  window.open(target, '_blank', 'noopener');
+}
+
 
 async function run(){
  $('msg').textContent='menghitung…';
