@@ -148,7 +148,7 @@
       "BOQ, resource/manpower planning, Monte Carlo risk, recovery review and executive action register",
       "Portfolio COO cockpit, backup/restore workflow, Telegram executive reporting and evidence-grounded Groq/Gemini advisor"
     ],
-    "catatan": "Active development branch · automated CI evidence recorded in repository. Live hosted deployment and owner-data acceptance are not yet confirmed.",
+    "catatan": "Streamlit Community Cloud URL provided by project owner. Automated CI passed; live functional acceptance and persistent-data suitability still require verification.",
     "tech": [
       "Python 3.11",
       "Streamlit",
@@ -161,6 +161,7 @@
       "GitHub Actions"
     ],
     "detail": "project-portfolio/ai-project-control.html",
+    "launch": "https://project-mining-control.streamlit.app/",
     "files": []
   },
   {
