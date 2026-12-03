@@ -573,14 +573,20 @@ class StreamlitReleaseTests(unittest.TestCase):
         with open(app_path, encoding="utf-8") as f:
             app = f.read()
         self.assertIn("engine.yahoo_market", app)
-        self.assertIn("engine.payload(query)", app)
+        self.assertIn("engine.payload(qbase())", app)
+        for feature in ("engine.compare(q)", "engine.universe(q)", "engine.walkforward(q)", "engine.portfolio(q)", "engine.pwf(q)", "engine.mwf(q)", "engine.montecarlo(q)", "engine.stress(q)", "engine.orderflow_api(q)", "engine.zapi_status()", "engine.zapi_test()", "engine.zapi_sync_start(", "engine.zapi_market("):
+            self.assertIn(feature, app)
+        self.assertIn("Strategy Comparison", app)
+        self.assertIn("Multi-stock WF", app)
+        self.assertIn("Monte Carlo", app)
+        self.assertIn("Stress Test", app)
         self.assertIn("Streamlit Community Cloud", app)
 
     def test_streamlit_monitor_does_not_fall_back_to_simulated_quotes(self):
         app_path = os.path.join(ROOT, "streamlit_app.py")
         with open(app_path, encoding="utf-8") as f:
             app = f.read()
-        self.assertIn("Yahoo Finance belum memberikan kuotasi intraday", app)
+        self.assertIn("Intraday Yahoo Finance feed terpisah", app)
         self.assertNotIn("engine.sim_prices()", app)
 
     def test_frontend_has_no_render_backend_endpoint(self):
