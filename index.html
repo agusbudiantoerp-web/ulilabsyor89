@@ -144,7 +144,7 @@ h1 em{color:#cf6578}
 #tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0 22px}
 #tabs button{min-height:76px;padding:15px 16px;border:1px solid #68414c;border-radius:4px;background:linear-gradient(145deg,rgba(45,24,33,.95),rgba(23,14,19,.96));box-shadow:inset 0 1px rgba(255,255,255,.045);font-weight:700;letter-spacing:.01em;position:relative;transition:transform .18s,border-color .18s,box-shadow .18s}
 #tabs button:before{content:"MODULE / 0";display:block;margin-bottom:7px;color:#d7ad79;font:600 .62rem var(--mono);letter-spacing:.12em}
-#tabs button:nth-child(1):before{content:"CORE WORKSPACE"}#tabs button:nth-child(2):before{content:"QUANTITATIVE"}#tabs button:nth-child(3):before{content:"IDX MARKET DATA"}#tabs button:nth-child(4):before{content:"PRIVATE MARKETS"}#tabs button:nth-child(5):before{content:"EQUITY RESEARCH"}#tabs button:nth-child(6):before{content:"TIME SERIES"}#tabs button:nth-child(7):before{content:"TIME SERIES SUITE"}#tabs button:nth-child(8):before{content:"RESEARCH SUPPORT"}
+#tabs button:nth-child(1):before{content:"CORE WORKSPACE"}#tabs button:nth-child(2):before{content:"IDX MARKET DATA"}#tabs button:nth-child(3):before{content:"EQUITY RESEARCH"}#tabs button:nth-child(4):before{content:"QUANTITATIVE"}#tabs button:nth-child(5):before{content:"TIME SERIES"}#tabs button:nth-child(6):before{content:"TIME SERIES SUITE"}#tabs button:nth-child(7):before{content:"PRIVATE MARKETS"}#tabs button:nth-child(8):before{content:"RESEARCH SUPPORT"}
 #tabs button:hover{transform:translateY(-2px);border-color:#c36a7c;box-shadow:0 10px 24px rgba(0,0,0,.25)}
 #tabs button[aria-pressed=true]{background:linear-gradient(135deg,rgba(158,49,72,.96),rgba(79,30,45,.98));border-color:#d77a8b;color:#fff;box-shadow:inset 0 1px rgba(255,255,255,.16),0 0 0 2px rgba(184,66,91,.16)}
 #tabs button[aria-pressed=true]:before{color:#f0c994}
@@ -357,7 +357,7 @@ button.load{background:linear-gradient(135deg,#c04b63,#8d354b);color:#fff;border
   else m.appendChild(el("p","note","Aplikasi ini sedang disiapkan."));
   box.appendChild(m)
  }
- fetch("data/terminals.json").then(function(r){return r.json()}).then(function(d){T=d;var featured=T.findIndex(function(t){return t.nama==="AI Journal Finder V1.0"});cur=featured>=0?featured:0;show()}).catch(function(){addr.textContent="Daftar aplikasi belum dapat dimuat"});
+ fetch("data/terminals.json").then(function(r){return r.json()}).then(function(d){T=d;var featured=T.findIndex(function(t){return t.nama==="Integrated Investment Intelligence Terminal"});cur=featured>=0?featured:0;show()}).catch(function(){addr.textContent="Daftar aplikasi belum dapat dimuat"});
 })();
 </script>
 <script>
