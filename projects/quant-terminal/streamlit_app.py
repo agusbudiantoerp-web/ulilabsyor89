@@ -161,6 +161,27 @@ with tabs[0]:
     st.subheader("IDX live market monitor")
     st.caption("Intraday Yahoo Finance feed terpisah dari data historis backtest. Timestamp dan status provider wajib diperiksa.")
     watch=st.multiselect("Watchlist",IDX_SYMBOLS,default=[x for x in DEFAULT_WATCH if x in IDX_SYMBOLS],max_selections=20)
+    refresh_daily = st.button("⬇ Refresh Yahoo daily close + reload engine", type="primary", disabled=not watch)
+    if refresh_daily:
+        with st.spinner("Mengambil candle harian Yahoo Finance (2 tahun) dan memuat ulang engine…"):
+            daily_result = engine.yahoo_history_sync({"codes":[",".join(watch)],"period":["2y"]})
+            st.session_state["qt_yahoo_daily"] = daily_result
+            if daily_result.get("ok") and daily_result.get("engine_source_after_reload") == "CSV":
+                st.session_state["qt_main_result"] = engine.payload(qbase())
+        if daily_result.get("ok"):
+            st.rerun()
+    daily_state = st.session_state.get("qt_yahoo_daily")
+    if daily_state:
+        if not daily_state.get("ok"):
+            st.error(daily_state.get("error", "Yahoo Finance tidak mengembalikan data harian."))
+        else:
+            st.caption("Harga penutupan harian terakhir dari Yahoo Finance — perhatikan tanggal candle, bukan waktu halaman dibuka.")
+            show_table(daily_state.get("rows", []), "Yahoo daily close · tanggal dan perubahan terhadap candle sebelumnya")
+            metric_row([("Engine source", str(daily_state.get("engine_source_after_reload")),), ("Bars loaded", str(daily_state.get("engine_bars_after_reload")))])
+            if daily_state.get("engine_source_after_reload") != "CSV":
+                st.warning("Yahoo berhasil diunduh, tetapi engine belum dapat membentuk irisan minimal 300 hari perdagangan. Gunakan periode lebih panjang atau kurangi simbol yang dipilih.")
+            if daily_state.get("errors"):
+                show_table(daily_state["errors"], "Yahoo download errors")
     if st.button("Refresh Yahoo intraday quotes"):
         if watch:
             with st.spinner("Fetching Yahoo Finance candles…"):
@@ -457,5 +478,6 @@ with tabs[12]:
             else:
                 st.warning("File berhasil diunduh, tetapi engine belum dapat membentuk dataset bersama minimal 300 bar. Periksa jumlah simbol/periode, lalu unduh rentang lebih panjang atau pilih simbol dengan riwayat yang sebanding.")
             st.caption(history_result.get("note", ""))
-    st.caption("Yahoo Finance bukan feed bursa resmi dan dapat mengalami keterlambatan, pembatasan request, atau perubahan endpoint.")
+    st.caption("Yahoo Finance bukan feed resmi IDX. Harga intraday dapat tertunda; harga daily close selalu ditampilkan bersama tanggal candle Yahoo. Jika pasar sedang berjalan, candle hari ini belum tentu merupakan penutupan final.")
+    st.caption("Jika Engine source masih 'simulasi', jangan gunakan angka backtest sebagai harga atau performa pasar aktual.")
 
