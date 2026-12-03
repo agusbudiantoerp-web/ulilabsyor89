@@ -558,7 +558,8 @@ class YahooMonitorPresentationTests(unittest.TestCase):
         self.assertIn("function renderYahooUnavailable(message)", html)
         self.assertIn("Nilai harga historis/simulasi sengaja tidak ditampilkan sebagai harga terkini.", html)
         self.assertIn("setTimeout(refreshYahooMonitor,250)", html)
-        self.assertIn("Segarkan harga", html)
+        self.assertIn("Buka Streamlit app", html)
+        self.assertIn("function openStreamlitTerminal()", html)
 
     def test_closed_market_quote_can_still_be_marked_stale_by_age(self):
         server_row = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
