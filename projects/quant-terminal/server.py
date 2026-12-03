@@ -1140,6 +1140,126 @@ def yahoo_market(q):
             "fetched_at": datetime.now(zapi.WIB).isoformat(), "rows": rows, "errors": errors}
 
 
+
+# Yahoo Finance historical daily data acquisition (no Zapi key required).
+_YAHOO_HISTORY_TICKERS = {
+    "NQ": "NQ=F", "ES": "ES=F", "GC": "GC=F", "CL": "CL=F",
+    "BTC": "BTC-USD", "IHSG": "^JKSE",
+}
+_YAHOO_HISTORY_PERIODS = {"1y", "2y", "5y", "10y", "max"}
+
+def yahoo_history_ticker(code):
+    code = str(code).strip().upper()
+    if code not in GROUPS.get("IDX", []) and code not in GROUPS.get("Global", []):
+        raise ValueError("Simbol tidak terdaftar di universe Quant Terminal: " + code)
+    if code in _YAHOO_HISTORY_TICKERS:
+        return _YAHOO_HISTORY_TICKERS[code]
+    return code + ".JK" if code in GROUPS.get("IDX", []) and code != "IHSG" else code
+
+def yahoo_history_one(code, period="5y"):
+    """Download daily OHLCV from Yahoo chart endpoint and atomically merge into DATA_DIR."""
+    ticker = yahoo_history_ticker(code)
+    if period not in _YAHOO_HISTORY_PERIODS:
+        raise ValueError("Periode Yahoo tidak didukung.")
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/" +
+           urllib.parse.quote(ticker, safe="") + "?range=" + period +
+           "&interval=1d&events=div%2Csplits")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 QuantTerminal/1.0", "Accept": "application/json"
+    })
+    with urllib.request.urlopen(req, timeout=20) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    chart = payload.get("chart", {})
+    if chart.get("error"):
+        detail = chart["error"].get("description") or str(chart["error"])
+        raise ValueError("Yahoo Finance " + ticker + ": " + str(detail))
+    results = chart.get("result") or []
+    if not results:
+        raise ValueError("Yahoo Finance tidak mengembalikan riwayat untuk " + ticker)
+    result = results[0]
+    stamps = result.get("timestamp") or []
+    quote = (result.get("indicators", {}).get("quote") or [{}])[0]
+    closes = quote.get("close") or []
+    volumes = quote.get("volume") or []
+    timezone_name = result.get("meta", {}).get("exchangeTimezoneName", "UTC")
+    try:
+        from zoneinfo import ZoneInfo
+        exchange_tz = ZoneInfo(timezone_name)
+    except Exception:
+        exchange_tz = zapi.WIB
+    incoming = {}
+    for i, stamp in enumerate(stamps):
+        close = closes[i] if i < len(closes) else None
+        if close is None:
+            continue
+        try:
+            close = float(close)
+            volume = float(volumes[i]) if i < len(volumes) and volumes[i] is not None else 0.0
+            if not math.isfinite(close) or close <= 0 or not math.isfinite(volume) or volume < 0:
+                continue
+            day = datetime.fromtimestamp(int(stamp), exchange_tz).date().isoformat()
+            incoming[day] = (close, volume)
+        except (TypeError, ValueError, OverflowError):
+            continue
+    if not incoming:
+        raise ValueError("Yahoo Finance tidak mengembalikan candle harian valid untuk " + ticker)
+    os.makedirs(DATA_DIR, exist_ok=True)
+    filename = code + (".JK" if code in GROUPS.get("IDX", []) and code != "IHSG" else "") + ".csv"
+    filepath = os.path.join(DATA_DIR, filename)
+    merged = {}
+    if os.path.exists(filepath):
+        try:
+            with open(filepath, newline="", encoding="utf-8-sig") as handle:
+                for row in csv.DictReader(handle):
+                    day = str(row.get("Date", ""))[:10]
+                    close = float(row.get("Close", ""))
+                    volume = float(row.get("Volume", 0) or 0)
+                    if day and math.isfinite(close) and close > 0:
+                        merged[day] = (close, volume if math.isfinite(volume) and volume >= 0 else 0.0)
+        except (OSError, ValueError, TypeError, csv.Error):
+            raise ValueError("CSV historis lama tidak valid; file tidak ditimpa: " + filename)
+    merged.update(incoming)
+    temp_path = filepath + ".tmp"
+    try:
+        with open(temp_path, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["Date", "Close", "Volume"])
+            for day in sorted(merged):
+                writer.writerow([day, merged[day][0], merged[day][1]])
+        os.replace(temp_path, filepath)
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+    return {"symbol": code, "yahoo_ticker": ticker, "bars_downloaded": len(incoming),
+            "bars_saved": len(merged), "first_date": min(incoming), "last_date": max(incoming),
+            "file": filename}
+
+def yahoo_history_sync(body):
+    raw = body.get("codes", [""])[0] if isinstance(body, dict) else ""
+    period = str(body.get("period", ["5y"])[0] if isinstance(body, dict) else "5y")
+    if period not in _YAHOO_HISTORY_PERIODS:
+        period = "5y"
+    codes = list(dict.fromkeys(x.strip().upper() for x in str(raw).replace(";", ",").split(",")
+                               if x.strip().upper() in GROUPS.get("IDX", []) + GROUPS.get("Global", [])))[:30]
+    if not codes:
+        return {"ok": False, "source": "Yahoo Finance", "error": "Pilih minimal satu simbol valid."}
+    rows, errors = [], []
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = {pool.submit(yahoo_history_one, code, period): code for code in codes}
+        for future in as_completed(jobs):
+            code = jobs[future]
+            try:
+                rows.append(future.result())
+            except Exception as exc:
+                errors.append({"symbol": code, "error": str(exc)[:240]})
+    rows.sort(key=lambda row: codes.index(row["symbol"]))
+    if rows:
+        reload_data()
+    return {"ok": bool(rows), "source": "Yahoo Finance historical daily",
+            "period": period, "requested": codes, "rows": rows, "errors": errors,
+            "engine_source_after_reload": SRC, "engine_bars_after_reload": len(DATES),
+            "note": "Yahoo data tersimpan sebagai CSV lokal. Streamlit Community Cloud memakai filesystem ephemeral; unduh ulang jika instance di-reset."}
+
 def zapi_status():
     u = zapi.usage()
     k = zapi.api_key()
