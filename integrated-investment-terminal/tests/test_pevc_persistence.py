@@ -1,6 +1,6 @@
 import unittest
 
-from pevc_persistence import PEVCRepository, _fingerprint, _json
+from pevc_persistence import PEVCRepository, _fingerprint, _json, review_package_fingerprint
 
 
 class _FakeTransaction:
@@ -267,6 +267,50 @@ class PEVCReviewPackageAtomicityTests(unittest.TestCase):
                                     "payload": {"memo": "original"}},
             })[0]["payload_sha256"],
         )
+
+    def test_package_fingerprint_is_stable_for_retry_and_changes_with_assumptions(self):
+        original = {
+            "source_document": {"record_id": "source-placeholder", "payload": {"sha256": "a" * 64}},
+            "model_assumption": {"record_id": "assumption-placeholder",
+                                 "payload": {"wacc": 0.12, "terminal_growth": 0.03}},
+            "model_run": {"record_id": "run-placeholder", "payload": {"enterprise_value": 125.0}},
+        }
+        retry = {
+            "source_document": {"record_id": "different-placeholder", "payload": {"sha256": "a" * 64}},
+            "model_assumption": {"record_id": "other-placeholder",
+                                 "payload": {"terminal_growth": 0.03, "wacc": 0.12}},
+            "model_run": {"record_id": "new-placeholder", "payload": {"enterprise_value": 125.0}},
+        }
+        changed = {
+            **original,
+            "model_assumption": {"record_id": "assumption-placeholder",
+                                 "payload": {"wacc": 0.13, "terminal_growth": 0.03}},
+        }
+        first_key = review_package_fingerprint("entity-1", original)
+        self.assertEqual(first_key, review_package_fingerprint("entity-1", retry))
+        self.assertNotEqual(first_key, review_package_fingerprint("entity-1", changed))
+        self.assertEqual(len(first_key), 64)
+
+    def test_same_source_and_changed_assumptions_create_new_model_version(self):
+        source_id = "source-" + ("a" * 64)
+        base = {
+            "source_document": {"record_id": source_id, "payload": {"sha256": "a" * 64}},
+            "model_assumption": {"record_id": "pending", "payload": {"wacc": 0.12}},
+            "model_run": {"record_id": "pending", "payload": {"ev": 100}},
+        }
+        first_key = review_package_fingerprint("entity-1", base)
+        first = {kind: {**record, "record_id": (source_id if kind == "source_document"
+                 else kind + "-" + first_key)} for kind, record in base.items()}
+        self.repo.save_review_package("entity-1", first)
+        changed = {**base, "model_assumption": {"record_id": "pending", "payload": {"wacc": 0.13}}}
+        second_key = review_package_fingerprint("entity-1", changed)
+        second = {kind: {**record, "record_id": (source_id if kind == "source_document"
+                  else kind + "-" + second_key)} for kind, record in changed.items()}
+        self.repo.save_review_package("entity-1", second)
+        self.assertNotEqual(first_key, second_key)
+        self.assertEqual(len(self.connection.records["pevc_source_documents"]), 1)
+        self.assertEqual(len(self.connection.records["pevc_model_assumptions"]), 2)
+        self.assertEqual(len(self.connection.records["pevc_model_runs"]), 2)
 
 if __name__ == "__main__":
     unittest.main()
