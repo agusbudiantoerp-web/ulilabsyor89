@@ -141,8 +141,11 @@ if main_result:
             rets=main_result.get("rets",[])
             if rets: st.plotly_chart(px.histogram(x=rets,nbins=35,title="Daily P&L distribution (%)"),use_container_width=True)
         show_table(main_result.get("trades",[]),"Latest trades")
-        show_table(main_result.get("monitor",[]),"Selected-group market monitor & signal")
-        show_table(main_result.get("screen",[]),"Fundamental technical screener")
+        if str(main_result.get("src","")).lower() != "simulasi":
+            show_table(main_result.get("monitor",[]),"Selected-group market monitor & signal")
+            show_table(main_result.get("screen",[]),"Fundamental technical screener")
+        else:
+            st.warning("Market monitor dan screener disembunyikan karena engine masih memakai harga simulasi/hardcoded. Ambil data Yahoo Finance terlebih dahulu agar angka contoh tidak terbaca sebagai harga IDX.")
         with st.expander("Parameter optimisation grid & correlation matrix"):
             fs,ss,grid=main_result.get("fs",[]),main_result.get("ss",[]),main_result.get("grid",[])
             if grid and fs and ss:
