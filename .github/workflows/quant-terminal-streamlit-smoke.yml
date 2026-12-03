@@ -33,6 +33,18 @@ jobs:
         run: python -m compileall -q .
       - name: Run regression tests
         run: python -m unittest discover -s tests -v
+      - name: Execute Streamlit app without external market calls
+        env:
+          QT_DISABLE_LIVE: "1"
+          STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+        run: |
+          python - <<'PY'
+          from streamlit.testing.v1 import AppTest
+          app = AppTest.from_file("streamlit_app.py", default_timeout=60).run()
+          if app.exception:
+              raise AssertionError("\\n".join(str(item.message) for item in app.exception))
+          print("Streamlit AppTest passed.")
+          PY
       - name: Start Streamlit and check health endpoint
         env:
           STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
