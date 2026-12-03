@@ -63,6 +63,16 @@ def _json(value: Mapping) -> str:
                       ensure_ascii=False, allow_nan=False, default=str)
 
 
+def source_document_record_id(entity_id: str, source_sha256: str) -> str:
+    """Return a stable source ID scoped to both deal and full source content hash."""
+    entity = str(entity_id or "").strip()
+    digest = str(source_sha256 or "").strip().lower()
+    if not _ID_RE.fullmatch(entity) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("Entity ID dan source SHA-256 wajib valid.")
+    entity_key = hashlib.sha256(entity.encode("utf-8")).hexdigest()[:20]
+    return f"source-{entity_key}-{digest}"
+
+
 def review_package_fingerprint(entity_id: str, records: Mapping[str, Mapping]) -> str:
     """Return a stable full SHA-256 for a package's persisted content, excluding record IDs.
 
