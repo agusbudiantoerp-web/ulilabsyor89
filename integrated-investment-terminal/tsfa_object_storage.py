@@ -119,6 +119,8 @@ class TSFAObjectStore(Protocol):
 
     def exists(self, key: str) -> bool: ...
 
+    def list_keys(self, prefix: str) -> list[str]: ...
+
 
 
 _KEY_RE = re.compile(
@@ -237,6 +239,34 @@ class NeonS3TSFAObjectStore:
             if code in {"404", "NoSuchKey", "NotFound"} or status == 404:
                 return False
             raise
+ 
+    @staticmethod
+    def _validate_prefix(prefix: str) -> str:
+        value = str(prefix or "")
+        if not _PREFIX_RE.fullmatch(value):
+            raise ValueError("Object prefix TSFA tidak valid atau tidak tenant-scoped.")
+        return value
+
+    def list_keys(self, prefix: str) -> list[str]:
+        prefix = self._validate_prefix(prefix)
+        client = self._s3()
+        keys = []
+        token = None
+        while True:
+            request = {"Bucket": self.bucket, "Prefix": prefix}
+            if token:
+                request["ContinuationToken"] = token
+            response = client.list_objects_v2(**request)
+            keys.extend(
+                item["Key"] for item in response.get("Contents", [])
+                if isinstance(item, dict) and isinstance(item.get("Key"), str)
+            )
+            if not response.get("IsTruncated"):
+                break
+            token = response.get("NextContinuationToken")
+            if not token:
+                raise IOError("Neon S3 menyatakan hasil terpotong tanpa continuation token.")
+        return sorted(keys)
 
 
 
@@ -279,3 +309,11 @@ class TSFAObjectRepository:
 
     def exists(self, manifest: TSFAObjectManifest) -> bool:
         return self._store.exists(self._owned_key(manifest))
+
+    def list_keys(self, prefix: str) -> list[str]:
+        """List keys only under this authenticated tenant's exact dataset prefix."""
+        value = str(prefix or "")
+        marker = f"/owners/{self._owner}/datasets/"
+        if marker not in value:
+            raise PermissionError("Inventaris lintas-tenant TSFA ditolak.")
+        return self._store.list_keys(value)
