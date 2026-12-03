@@ -24,20 +24,26 @@ Pada pemeriksaan GitHub Actions terakhir (3 Desember 2026), alamat tersebut meng
 - CSV historis dan catatan pemakaian Zapi disimpan pada persistent disk `/var/data`.
 
 ## Aktivasi backend (memerlukan tindakan pemilik akun Render)
-1. Buka https://dashboard.render.com/blueprints lalu pilih **New Blueprint Instance**.
-2. Hubungkan repository `agusbudiantoerp-web/ulilabsyor89`.
-3. Pilih Blueprint `projects/quant-terminal/render.yaml`.
-4. Periksa service yang akan dibuat: `ulilabsyor89-quant-terminal-api`, region Singapore, plan Starter, persistent disk 1 GB.
-5. Isi `ZAPI_KEY` langsung di formulir Render bila integrasi Zapi ingin digunakan. Jangan kirim API key melalui chat dan jangan commit ke repository.
-6. Klik **Apply** dan tunggu deployment selesai. Render akan membuat `QT_API_ACCESS_TOKEN` otomatis.
-7. Pastikan domain service sama dengan `https://ulilabsyor89-quant-terminal-api.onrender.com`. Jika Render memberikan domain berbeda, ubah `QT_API_BASE` pada `projects/quant-terminal/qt-api-config.js` sesuai domain yang ditampilkan Render, lalu commit.
-8. Uji endpoint berikut sampai mengembalikan JSON dengan `"ok": true` dan `"service": "quant-terminal-api"`:
+Blueprint sudah dibuat pada workspace Render yang terhubung:
+- Blueprint: **Quant Terminal API**
+- Blueprint ID: `exs-dc8up4afngtc7399bcv0`
+- Repository/branch: `agusbudiantoerp-web/ulilabsyor89` / `main`
+- File: `projects/quant-terminal/render.yaml`
+
+1. Buka [Render Billing](https://dashboard.render.com/billing) dan lengkapi metode pembayaran jika belum aktif. Percobaan plan pertama mengembalikan `need_payment_info`; belum ada service yang dibuat.
+2. Buka [Render Blueprints](https://dashboard.render.com/blueprints), pilih Blueprint **Quant Terminal API** yang sudah ada. Jangan membuat Blueprint duplikat.
+3. Jalankan Plan/Sync dan tinjau resource yang akan dibuat: `ulilabsyor89-quant-terminal-api`, region Singapore, plan Starter, persistent disk 1 GB.
+4. Periksa rincian biaya sebelum menyetujui Apply. Jangan setujui jika resource atau biaya belum sesuai.
+5. Jika integrasi Zapi digunakan, masukkan `ZAPI_KEY` langsung pada formulir Environment Render. Jangan kirim API key melalui chat dan jangan commit ke repository.
+6. Setelah disetujui, tunggu build dan deploy selesai. Render akan membuat `QT_API_ACCESS_TOKEN` otomatis.
+7. Pastikan domain service sama dengan `https://ulilabsyor89-quant-terminal-api.onrender.com`. Jika berbeda, ubah `QT_API_BASE` pada `projects/quant-terminal/qt-api-config.js` sesuai domain Render, lalu commit.
+8. Periksa health endpoint hingga mengembalikan JSON dengan `"ok": true` dan `"service": "quant-terminal-api"`:
    - https://ulilabsyor89-quant-terminal-api.onrender.com/api/health
-9. Uji Yahoo Finance:
+9. Periksa Yahoo Finance:
    - https://ulilabsyor89-quant-terminal-api.onrender.com/api/yahoo/market?codes=BBCA,BBRI,ACES
-   - Respons harus berisi `"ok": true` dan setidaknya satu item di `rows`.
+   - Respons harus berisi `"ok": true` dan baris kuotasi dengan harga serta timestamp.
 10. Buka Quant Terminal di GitHub Pages. Untuk fitur Zapi, ambil `QT_API_ACCESS_TOKEN` dari Environment service Render dan masukkan saat terminal meminta token. Token hanya disimpan di session browser.
-11. Jalankan backfill historis dari panel Zapi jika ingin mengisi persistent disk dengan data historis. Data lokal dari komputer tidak otomatis dipindahkan ke cloud.
+11. Jalankan backfill historis dari panel Zapi jika ingin mengisi persistent disk. Data lokal dari komputer tidak otomatis dipindahkan ke cloud.
 
 ## Pemeriksaan otomatis
 Workflow `.github/workflows/quant-terminal-live-smoke.yml` memeriksa endpoint health dan mencoba mengambil kuotasi BBCA, BBRI, dan ACES. Workflow akan gagal bila backend tidak tersedia atau Yahoo tidak mengembalikan bar yang dapat digunakan. Kegagalan ini disengaja agar status "live" tidak dinyatakan berhasil tanpa bukti.
