@@ -43,7 +43,7 @@ th:first-child,td:first-child{text-align:left}.up{color:var(--up)}.dn{color:var(
 <main>
 <section id="kpi"></section>
 <div class="p c8"><h2>Equity curve &amp; drawdown <span style="color:var(--ac)">— strategi</span> <span class="up">— buy &amp; hold</span></h2><canvas id="eq" style="height:330px"></canvas></div>
-<div class="p c4"><h2>Market monitor &amp; sinyal (grup aset terpilih)</h2><table id="mon"></table></div>
+<div class="p c4"><h2>Market monitor &amp; sinyal (grup aset terpilih)</h2><div id="mon-live-status" style="color:var(--mu);font-size:10px;margin-bottom:6px">Menunggu data harga Yahoo Finance…</div><div style="overflow-x:auto"><table id="mon"></table></div><div id="mon-live-errors" style="color:var(--dn);font-size:10px;margin-top:5px"></div></div>
 <div class="p c5"><h2>Return bulanan (%)</h2><canvas id="mo" style="height:150px"></canvas></div>
 <div class="p c3"><h2>Metrik risiko</h2><table id="risk"></table></div>
 <div class="p c4"><h2>Distribusi P&amp;L harian (%)</h2><canvas id="hist" style="height:150px"></canvas></div>
@@ -379,6 +379,52 @@ if(L.cmp){const d=L.cmp,bs=[...d.rows].sort((a,b)=>b.sharpe-a.sharpe);h+=`<h2>Pe
  const css='body{font:13px/1.5 Segoe UI,system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#1a2233}h1{font-size:20px}h2{font-size:15px;margin:26px 0 8px;border-bottom:1px solid #d8deea;padding-bottom:4px}table{border-collapse:collapse;margin:8px 0;font-size:12px}th,td{border:1px solid #d8deea;padding:3px 8px;text-align:right}th:first-child,td:first-child{text-align:left}th{background:#f2f5fa}.lg{font-size:12px;margin-bottom:6px}';
  dl(`quant_laporan_${new Date().toISOString().slice(0,10)}.html`,`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Laporan Quant Terminal</title><style>${css}</style></head><body><h1>Laporan Quant Terminal</h1><div>Dibuat ${new Date().toLocaleString('id-ID')}</div>${h}</body></html>`,'text/html',false);$('xmsg').textContent='laporan HTML diunduh'}
 function tbl(id,head,rows){$(id).innerHTML='<tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+rows.map(r=>'<tr>'+r.map(c=>`<td class="${c[1]||''}">${c[0]}</td>`).join('')+'</tr>').join('')}
+
+// Yahoo Finance quote refresh. The quote timestamp and age are always shown; never label delayed data as real-time.
+let YAHOO_REFRESH_BUSY = false;
+async function refreshYahooMonitor() {
+  if (YAHOO_REFRESH_BUSY || !LAST.run || !G || !G.IDX) return;
+  YAHOO_REFRESH_BUSY = true;
+  const status = document.getElementById('mon-live-status');
+  const errors = document.getElementById('mon-live-errors');
+  try {
+    const codes = (LAST.run.monitor || []).map(x => x.s).filter(x => x !== 'IHSG' && (G.IDX || []).includes(x));
+    if (!codes.length) return;
+    const url = '/api/yahoo/market?codes=' + encodeURIComponent(codes.join(','));
+    const response = await fetch(url, {cache:'no-store'});
+    const data = await response.json();
+    if (!data.ok || !Array.isArray(data.rows) || !data.rows.length) {
+      if (status) status.textContent = 'YAHOO FINANCE TIDAK TERSEDIA · '+(data.error || 'Tidak ada quote valid')+' · harga historis tetap ditampilkan';
+      if (errors) errors.textContent = (data.errors || []).slice(0,3).map(x=>x.code+': '+x.error).join(' | ');
+      return;
+    }
+    const byCode = new Map(data.rows.map(x=>[x.code,x]));
+    const rows = (LAST.run.monitor || []).map(m => {
+      const q = byCode.get(m.s);
+      if (!q) return [[m.s],[f2(m.last,0)],[f2(m.pct)+'%',cl(m.pct)],[f2(m.hi,0)],[f2(m.lo,0)],[m.sig,m.sig==='LONG'?'up':m.sig==='SHORT'?'dn':'']];
+      const stamp = q.last_at ? new Date(q.last_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}) : 'waktu tidak tersedia';
+      const age = q.age_minutes != null ? q.age_minutes+' menit' : 'umur tidak diketahui';
+      const state = q.status || 'UNKNOWN';
+      const tip = 'Yahoo Finance '+q.ticker+' · candle '+stamp+' WIB · umur '+age+' · delay sumber '+q.delay_minutes+' menit · status '+state;
+      const val = x => x == null ? '—' : f2(x,0);
+      const pct = q.change_pct == null ? '—' : f2(q.change_pct)+'%';
+      return [[m.s, '', tip],[val(q.last), '', tip],[pct, q.change_pct==null?'':cl(q.change_pct),tip],[val(q.hi5),'',tip],[val(q.lo5),'',tip],[m.sig+(m.sig?'*':''),m.sig==='LONG'?'up':m.sig==='SHORT'?'dn':'', 'Sinyal dari riwayat harian, bukan quote live']];
+    });
+    tbl('mon',['Simbol','Last','Chg%','Hi(5d)','Lo(5d)','Sinyal'],rows);
+    const ages = data.rows.map(x=>x.age_minutes).filter(x=>x!=null);
+    const newest = data.rows.map(x=>x.last_at).filter(Boolean).sort().slice(-1)[0];
+    const maxAge = ages.length ? Math.max(...ages) : null;
+    const stale = data.rows.filter(x=>x.status==='STALE').length;
+    if (status) status.textContent = data.source+' · harga terakhir '+(newest?new Date(newest).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'timestamp tidak tersedia')+' · umur maks '+(maxAge==null?'?':maxAge+' menit')+' · diperbarui '+new Date(data.fetched_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'+(stale?' · '+stale+' quote stale':'')+' · sinyal * tetap historis';
+    if (errors) errors.textContent = (data.errors || []).slice(0,4).map(x=>x.code+': '+x.error).join(' | ') || data.delay_notice || '';
+  } catch (err) {
+    if (status) status.textContent = 'Yahoo Finance gagal dihubungi: '+String(err).slice(0,160)+' · data historis tetap ditampilkan';
+  } finally {
+    YAHOO_REFRESH_BUSY = false;
+  }
+}
+setInterval(refreshYahooMonitor, 60000);
+
 async function run(){
  $('msg').textContent='menghitung…';
  const q=new URLSearchParams({asset:$('asset').value||'NQ',fast:$('fast').value,slow:$('slow').value,stop:$('stop').value,cap:$('cap').value,mode:$('mode').value,fee:$('fee').value,strat:$('strat').value,vm:$('vm').value,rules:$('rules').checked?1:0});
