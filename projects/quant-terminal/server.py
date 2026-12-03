@@ -1104,7 +1104,8 @@ def yahoo_chart_one(code):
     valid_lo = [float(row[3]) for row in bars if row[3] is not None]
     meta = result.get("meta", {})
     prev = meta.get("chartPreviousClose") or meta.get("previousClose")
-    delay = int(meta.get("exchangeDataDelayedBy") or 10)
+    delay_value = meta.get("exchangeDataDelayedBy")
+    delay = int(delay_value if delay_value is not None else 10)
     last_at = datetime.fromtimestamp(last_ts, zapi.WIB)
     age = max(0, int((now - last_at).total_seconds()))
     state = str(meta.get("marketState") or "UNKNOWN").upper()
@@ -1114,7 +1115,7 @@ def yahoo_chart_one(code):
            "hi5": max(valid_hi) if valid_hi else None, "lo5": min(valid_lo) if valid_lo else None,
            "last_at": last_at.isoformat(), "age_seconds": age, "age_minutes": round(age / 60, 1),
            "delay_minutes": delay, "market_state": state, "volume": (quote.get("volume") or [None])[-1],
-           "status": "STALE" if state in ("REGULAR", "PRE", "POST") and age > (delay + 15) * 60 else ("CLOSED" if state not in ("REGULAR", "PRE", "POST") else "DELAYED")}
+           "status": "STALE" if state in ("REGULAR", "PRE", "POST") and age > (delay + 15) * 60 else ("CLOSED" if state not in ("REGULAR", "PRE", "POST") else ("LIVE" if delay == 0 else "DELAYED"))}
     with _YAHOO_CACHE_LOCK:
         _YAHOO_CACHE[ticker] = (now.timestamp(), row)
     return row
@@ -1134,8 +1135,8 @@ def yahoo_market(q):
             except Exception as exc:
                 errors.append({"code": code, "error": str(exc)[:240]})
     rows.sort(key=lambda row: codes.index(row["code"]))
-    return {"ok": bool(rows), "source": "Yahoo Finance · IDX delayed ~10 min",
-            "delay_notice": "Yahoo Finance mencantumkan keterlambatan data IDX sekitar 10 menit; bukan feed 1–3 menit.",
+    return {"ok": bool(rows), "source": "Yahoo Finance · IDX intraday chart",
+            "delay_notice": "Keterlambatan mengikuti metadata exchangeDataDelayedBy dari Yahoo Finance per simbol; bukan jaminan feed 1–3 menit.",
             "fetched_at": datetime.now(zapi.WIB).isoformat(), "rows": rows, "errors": errors}
 
 
