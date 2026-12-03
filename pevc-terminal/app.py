@@ -1,8 +1,11 @@
+import logging
 import os, tempfile, hashlib
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 from pevc_engine.excel_io import load_inputs
 from pevc_engine.engine import (quality_checks, dcf, dcf_sensitivity, comps_valuation, lbo, lbo_sensitivity,
     lbo_debt_schedule, vc_cap_table, monte_carlo_returns, audit_source)
@@ -30,8 +33,9 @@ else:
     st.caption(f'Sumber aktif: workbook bawaan — {source_name}. Upload file lain untuk mengganti input.')
 try:
     fin,a,comp=load_inputs(path)
-except Exception as e:
-    st.error(f'Gagal membaca workbook: {e}')
+except Exception as exc:
+    logger.error("PE/VC workbook load failed (%s).", type(exc).__name__)
+    st.error('Gagal membaca workbook. Periksa format dan struktur file yang diunggah.')
     st.info('Periksa nama sheet Company_Financials dan pastikan file bukan workbook rusak atau dilindungi password.')
     st.stop()
 finally:
@@ -61,7 +65,9 @@ notes=st.sidebar.text_area('Analyst notes / investment thesis','Replace sample d
 assumptions={'tax_rate':tax,'wacc':wacc,'terminal_growth':growth,'net_debt':net_debt,'entry_multiple':entry,'debt_multiple':debt_mult,'exit_multiple':exit_mult,'holding_period':years,'interest_rate':interest_rate}
 quality=quality_checks(fin,assumptions)
 try: dv=dcf(fin,wacc,growth,tax,net_debt); dcf_error=None
-except Exception as e: dv=None; dcf_error=str(e)
+except Exception as exc:
+    dv=None; dcf_error=True
+    logger.error("PE/VC DCF calculation failed (%s).", type(exc).__name__)
 last=fin.iloc[-1]; revenue=float(last['Revenue']); ebitda=revenue*float(last['EBITDA_Margin'])
 compres=comps_valuation(comp,revenue,ebitda)
 lbores=lbo(float(fin.iloc[0]['Revenue'])*float(fin.iloc[0]['EBITDA_Margin']),entry,debt_mult,ebitda,exit_mult,int(years))
@@ -72,7 +78,9 @@ try:
         min_interest_cover=st.sidebar.number_input('Minimum interest coverage (x)',0.0,10.0,1.5,.25),
         amortization_pct=st.sidebar.number_input('Annual mandatory amortization (% opening debt)',0.0,.5,.05,.01))
     debt_error=None
-except Exception as e: debtres=None; debt_error=str(e)
+except Exception as exc:
+    debtres=None; debt_error=True
+    logger.error("PE/VC debt schedule calculation failed (%s).", type(exc).__name__)
 source_audit=audit_source(source_name,file_bytes,fin,assumptions,comp)
 fails=int((quality.Status=='FAIL').sum()) if len(quality) else 1
 status='REVIEW REQUIRED' if fails else 'INITIAL CHECKS PASS'
@@ -86,7 +94,7 @@ with tabs[0]:
     c[2].metric('LBO MOIC (multiple-only)',f"{lbores['moic']:.2f}x" if np.isfinite(lbores['moic']) else 'N/A')
     c[3].metric('LBO IRR (multiple-only)',f"{lbores['irr']:.1%}" if np.isfinite(lbores['irr']) else 'N/A')
     st.write('Model status:',status)
-    if dcf_error: st.error(dcf_error)
+    if dcf_error: st.error('Perhitungan DCF gagal. Periksa kelengkapan data finansial dan asumsi model.')
     if dv:
         st.dataframe(dv['financials'],use_container_width=True,hide_index=True)
         st.plotly_chart(px.line(dv['financials'],x='Year',y=['Revenue','EBITDA','FCFF'],markers=True,title='Revenue, EBITDA and FCFF forecast'),use_container_width=True)
@@ -107,10 +115,10 @@ with tabs[2]:
         c=st.columns(3); c[0].metric('Enterprise Value',f"{dv['enterprise_value']:,.2f}"); c[1].metric('Net Debt',f"{dv['net_debt']:,.2f}"); c[2].metric('Equity Value',f"{dv['equity_value']:,.2f}")
         sens=dcf_sensitivity(fin,wacc,growth,tax,net_debt); st.dataframe(sens.set_index('Terminal Growth').style.format('{:,.1f}'),use_container_width=True)
         st.plotly_chart(px.imshow(sens.set_index('Terminal Growth'),aspect='auto',color_continuous_scale='RdYlGn',origin='lower',title='DCF Equity Value Sensitivity'),use_container_width=True)
-    else: st.error(dcf_error)
+    else: st.error('Perhitungan DCF gagal. Periksa kelengkapan data finansial dan asumsi model.')
 with tabs[3]:
     st.subheader('LBO debt schedule, cash sweep and covenant checks')
-    if debt_error: st.error(debt_error)
+    if debt_error: st.error('Perhitungan debt schedule gagal. Periksa data finansial dan asumsi pembiayaan.')
     elif debtres:
         c=st.columns(3); c[0].metric('Entry EV',f"{debtres['entry_ev']:,.2f}"); c[1].metric('Initial Debt',f"{debtres['initial_debt']:,.2f}"); c[2].metric('Ending Debt',f"{debtres['ending_debt']:,.2f}")
         st.dataframe(debtres['schedule'],use_container_width=True,hide_index=True)
@@ -132,7 +140,9 @@ with tabs[4]:
         c=st.columns(4); c[0].metric('Total invested',f"{v['total_invested']:,.2f}"); c[1].metric('Founder ownership',f"{v['founder_ownership']:.2%}"); c[2].metric('Investor proceeds',f"{v['investor_proceeds']:,.2f}"); c[3].metric('Investor MOIC',f"{v['investor_moic']:.2f}x" if np.isfinite(v['investor_moic']) else 'N/A')
         st.dataframe(v['cap_table'],use_container_width=True,hide_index=True)
         st.write({'Liquidation preference':v['liquidation_preference'],'Common proceeds':v['common_proceeds']})
-    except Exception as e: st.error(f'Cap table error: {e}')
+    except Exception as exc:
+        logger.error("PE/VC cap table calculation failed (%s).", type(exc).__name__)
+        st.error('Perhitungan cap table gagal. Periksa struktur putaran investasi dan asumsi waterfall.')
     st.caption('Cap table menggunakan pendekatan priced-round sederhana. SAFE, convertible note, option pool, anti-dilution, seniority antar kelas dan legal waterfall kompleks belum dimodelkan.')
 with tabs[5]:
     st.subheader('Probabilistic return distribution')
@@ -177,6 +187,104 @@ with tabs[7]:
     st.download_button('Download valuation report (.docx)',make_docx(*args),'PEVC_Investment_Report.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document')
     st.download_button('Download valuation report (.pdf)',make_pdf(*args),'PEVC_Investment_Report.pdf','application/pdf')
     st.info('Memo menggabungkan output model dan register due diligence yang sedang aktif. Dokumen memo teks mencakup lebih banyak modul daripada laporan valuasi DOCX/PDF saat ini.')
+    st.divider()
+    st.subheader('Neon tenant-scoped persistence')
+    verified_context=globals().get('INTEGRATED_IDENTITY')
+    if (isinstance(verified_context,dict) and verified_context.get('principal')
+            and os.environ.get('DATABASE_URL') and os.environ.get('AWS_ACCESS_KEY_ID')
+            and os.environ.get('AWS_SECRET_ACCESS_KEY') and os.environ.get('AWS_ENDPOINT_URL_S3','').startswith('https://')
+            and os.environ.get('AWS_REGION') and os.environ.get('TSFA_OBJECT_STORAGE_BUCKET')):
+        entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
+        st.caption('Identity scope is derived from the authenticated OIDC session. The original workbook is archived as an immutable, tenant-scoped private object; its full SHA-256 identifies the source document, while a separate package fingerprint versions assumptions, diligence and model outputs. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
+        if st.button('Archive workbook and persist PE/VC package',type='primary',key='pevc_persist_review_package'):
+            try:
+                from pevc_persistence import PEVCRepository, review_package_fingerprint, source_document_record_id
+                from pevc_object_storage import PEVCSourceObjectStore
+                source_store=PEVCSourceObjectStore(verified_context['principal'])
+                repository=PEVCRepository(verified_context['principal'])
+                source_record_id=source_document_record_id(entity_id, source_audit['SHA-256'])
+                dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
+                source_object=source_store.put_source(
+                    entity_id=entity_id, filename=source_name, content=file_bytes,
+                    content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                )
+                records={
+                    'source_document':{
+                        'record_id':source_record_id,
+                        'payload':{'filename':source_name,'sha256':source_audit['SHA-256'],
+                                   'object_key':source_object['object_key'],
+                                   'object_byte_length':source_object['byte_length'],
+                                   'object_content_type':source_object['content_type'],
+                                   'source_type':'private_object_storage_workbook','row_count':int(len(fin)),
+                                   'currency_policy':'No implicit currency conversion; source workbook currency must be documented.'}
+                    },
+                    'diligence_check':{
+                        'record_id':'pending-diligence_check',
+                        'payload':{'findings':dd_records,'open_count':int(len(dd_open)),
+                                   'high_critical_unresolved':int(len(dd_red))}
+                    },
+                    'model_assumption':{
+                        'record_id':'pending-model_assumption',
+                        'payload':{'company':company,'currency':'REVIEW_REQUIRED',
+                                   'assumptions':assumptions,'analyst_notes':notes}
+                    },
+                    'model_run':{
+                        'record_id':'pending-model_run',
+                        'payload':{'engine':'PEVC','source_sha256':source_audit['SHA-256'],
+                                   'model_status':status,'quality_failures':fails,
+                                   'dcf_available':bool(dv),'lbo_moic':lbores.get('moic'),
+                                   'lbo_irr':lbores.get('irr')}
+                    },
+                    'valuation_output':{
+                        'record_id':'pending-valuation_output',
+                        'payload':{'currency':'REVIEW_REQUIRED',
+                                   'enterprise_value':dv.get('enterprise_value') if dv else None,
+                                   'equity_value':dv.get('equity_value') if dv else None,
+                                   'comparable_medians':{'ev_revenue':compres.get('median_ev_revenue'),
+                                                         'ev_ebitda':compres.get('median_ev_ebitda')},
+                                   'valuation_status':'REVIEW_REQUIRED'}
+                    },
+                    'investment_memo':{
+                        'record_id':'pending-investment_memo',
+                        'status':'DRAFT',
+                        'payload':{'memo_text':memo_text,'source_sha256':source_audit['SHA-256'],
+                                   'version_policy':'Immutable model-run version; changed assumptions, diligence or outputs create a new package fingerprint.'}
+                    },
+                }
+                package_key=review_package_fingerprint(entity_id,records)
+                for kind, record in records.items():
+                    if kind != 'source_document':
+                        record['record_id']=f'{kind}-{package_key}'
+                saved=repository.save_review_package(entity_id,records)
+                st.success(f'Workbook terarsip privat dan paket PE/VC tersimpan secara atomik: {len(saved)} record, plus audit event per record.')
+            except Exception as exc:
+                st.error('Penyimpanan PE/VC belum berhasil. Periksa konfigurasi private S3 dan apakah migrasi PE/VC sudah diterapkan pada Preview branch serta runtime role memiliki grant yang diperlukan.')
+                logger.error("PE/VC persistence operation failed (%s).", type(exc).__name__)
+        if st.button('Retrieve latest archived workbook',key='pevc_retrieve_source_workbook'):
+            try:
+                from pevc_persistence import PEVCRepository
+                from pevc_object_storage import PEVCSourceObjectStore
+                repository=PEVCRepository(verified_context['principal'])
+                archived=repository.list_records('source_document',entity_id,limit=50)
+                latest=next((item for item in archived if isinstance(item.get('payload'),dict)
+                             and item['payload'].get('object_key')),None)
+                if latest:
+                    source_store=PEVCSourceObjectStore(verified_context['principal'])
+                    archived_bytes=source_store.get_source(latest['payload']['object_key'])
+                    st.download_button(
+                        'Download archived source workbook',
+                        archived_bytes,
+                        file_name=latest['payload'].get('filename','PEVC_Source_Workbook.xlsx'),
+                        mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        key='pevc_download_archived_source'
+                    )
+                else:
+                    st.info('Belum ada workbook yang terarsip untuk deal ini.')
+            except Exception as exc:
+                st.error('Pengambilan arsip workbook gagal; periksa migrasi, akses Neon, dan private object storage.')
+                logger.error("Application operation failed (%s).", type(exc).__name__)
+    else:
+        st.info('Persistence belum aktif: dibutuhkan OIDC terverifikasi, Neon runtime DATABASE_URL, serta kredensial server-side private S3 (endpoint HTTPS, region, dan bucket). Jangan memasukkan owner ID atau credential secara manual.')
 with st.expander('Input data preview'):
     st.write('Financials'); st.dataframe(fin,use_container_width=True)
     st.write('Comparable companies'); st.dataframe(comp,use_container_width=True)

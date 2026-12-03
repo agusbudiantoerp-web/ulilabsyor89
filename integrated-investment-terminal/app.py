@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import ast
+import logging
 import os
 import sys
 from pathlib import Path
 
 import streamlit as st
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = Path(__file__).resolve().parent
@@ -25,8 +28,9 @@ from auth import (  # noqa: E402
 )
 from access_policy import engines_for_role  # noqa: E402
 from tenant_context import (  # noqa: E402
-    build_integrated_identity,
+    build_integrated_identity_from_resolved_identity,
     configure_neon_storage_environment,
+    configure_neon_database_environment,
 )
 
 st.set_page_config(
@@ -106,6 +110,7 @@ if previous_identity != current_identity:
 # Load S3 credentials only from server-side Streamlit Secrets. boto3
 # consumes the standard AWS_* environment variables; no values are logged.
 neon_storage_configured = configure_neon_storage_environment(st.secrets)
+neon_database_configured = configure_neon_database_environment(st.secrets)
 
 try:
     audit_login_once(st, identity)
@@ -169,11 +174,7 @@ def run_engine(label: str, idx_page: str | None = None):
         # Pass a server-verified identity context to the isolated engine.
         # Downstream tenant-aware repositories must use issuer|sub, never
         # an owner identifier supplied by a widget, URL, or uploaded file.
-        verified_engine_identity = build_integrated_identity(
-            issuer=get_claim(st.user, "iss", ""),
-            subject_id=identity.get("subject_id", ""),
-            role=identity.get("role", ""),
-        )
+        verified_engine_identity = build_integrated_identity_from_resolved_identity(identity)
         namespace = {
             "__name__": "__main__",
             "__file__": str(path),
@@ -183,8 +184,8 @@ def run_engine(label: str, idx_page: str | None = None):
         }
         exec(code, namespace, namespace)
     except Exception as exc:
-        st.error(f"{label} gagal dijalankan.")
-        st.exception(exc)
+        logger.error("Engine %s failed (%s).", label, type(exc).__name__)
+        st.error(f"{label} gagal dijalankan. Detail teknis tidak ditampilkan demi keamanan.")
     finally:
         os.chdir(previous_cwd)
         if previous_acq_page is None:
@@ -220,6 +221,16 @@ if engine == "IDX Terminal":
 st.sidebar.divider()
 st.sidebar.caption(f"Signed in: {identity['email'] or identity['subject_id']}")
 st.sidebar.caption(f"Role: {identity['role']}")
+st.sidebar.caption(
+    "TSFA Neon object storage: configured"
+    if neon_storage_configured
+    else "TSFA Neon object storage: not configured"
+)
+st.sidebar.caption(
+    "Neon database: configured"
+    if neon_database_configured
+    else "Neon database: not configured"
+)
 if identity["role"] != "admin":
     st.sidebar.caption("IDX / PE/VC / TSFA dibatasi untuk admin sampai RBAC per-engine tersedia.")
 if st.sidebar.button("Logout", use_container_width=True):

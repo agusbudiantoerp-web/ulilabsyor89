@@ -55,8 +55,8 @@ if not st.user.is_logged_in:
 
 try:
     identity = resolve_streamlit_identity(st.user, st.secrets)
-except PermissionError as exc:
-    st.error("Akses ditolak: " + str(exc))
+except PermissionError:
+    st.error("Akses ditolak: akun ini belum memiliki role yang diizinkan. Hubungi administrator.")
     subject = str(get_claim(st.user, "sub", "") or "").strip()
     issuer = str(get_claim(st.user, "iss", "") or "").strip().rstrip("/")
     principal = f"{issuer}|{subject}" if issuer and subject else ""
