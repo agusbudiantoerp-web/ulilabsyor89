@@ -1115,7 +1115,7 @@ def yahoo_chart_one(code):
            "hi5": max(valid_hi) if valid_hi else None, "lo5": min(valid_lo) if valid_lo else None,
            "last_at": last_at.isoformat(), "age_seconds": age, "age_minutes": round(age / 60, 1),
            "delay_minutes": delay, "market_state": state, "volume": (quote.get("volume") or [None])[-1],
-           "status": "STALE" if state in ("REGULAR", "PRE", "POST") and age > (delay + 15) * 60 else ("CLOSED" if state not in ("REGULAR", "PRE", "POST") else ("LIVE" if delay == 0 else "DELAYED"))}
+           "status": "STALE" if age > (delay + 15) * 60 else ("CLOSED" if state not in ("REGULAR", "PRE", "POST") else ("LIVE" if delay == 0 else "DELAYED"))}
     with _YAHOO_CACHE_LOCK:
         _YAHOO_CACHE[ticker] = (now.timestamp(), row)
     return row
