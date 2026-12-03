@@ -1,6 +1,6 @@
 import unittest
 
-from pevc_persistence import PEVCRepository, _fingerprint, _json, review_package_fingerprint
+from pevc_persistence import PEVCRepository, _fingerprint, _json, review_package_fingerprint, source_document_record_id
 
 
 class _FakeTransaction:
@@ -61,6 +61,20 @@ class _FakeConnection:
 
 
 class PEVCRepositoryContractTests(unittest.TestCase):
+    def test_source_document_identity_is_stable_per_deal_and_full_content(self):
+        digest = "a" * 64
+        first = source_document_record_id("deal-1", digest)
+        self.assertEqual(first, source_document_record_id("deal-1", digest))
+        self.assertNotEqual(first, source_document_record_id("deal-2", digest))
+        self.assertNotEqual(first, source_document_record_id("deal-1", "b" * 64))
+        self.assertLessEqual(len(first), 128)
+
+    def test_source_document_identity_rejects_invalid_inputs(self):
+        for entity, digest in (("", "a" * 64), ("deal-1", "abc"), ("../deal", "a" * 64)):
+            with self.subTest(entity=entity, digest=digest):
+                with self.assertRaises(ValueError):
+                    source_document_record_id(entity, digest)
+
     def test_principal_is_hashed_for_owner_scope(self):
         repo = PEVCRepository("https://issuer.example|subject-123", connect=lambda: None)
         self.assertEqual(len(repo.owner_id), 64)
