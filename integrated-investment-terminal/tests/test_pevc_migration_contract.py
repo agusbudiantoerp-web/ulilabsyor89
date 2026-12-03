@@ -65,6 +65,9 @@ class PEVCMigrationContractTests(unittest.TestCase):
         self.assertIn("'source_document','diligence_check','model_assumption'", self.sql)
         self.assertIn("'model_run','valuation_output','investment_memo'", self.sql)
         self.assertIn("operation text NOT NULL", self.sql)
+        self.assertIn("operation text NOT NULL CHECK (operation IN ('CREATE'))", self.sql)
+        self.assertIn("outcome text NOT NULL CHECK (outcome IN ('SUCCESS'))", self.sql)
+        self.assertIn("status text NOT NULL DEFAULT 'REVIEW_REQUIRED' CHECK", self.sql)
         self.assertIn("payload_sha256 text NOT NULL CHECK", self.sql)
 
     def test_migration_is_transactional_and_additive(self):
