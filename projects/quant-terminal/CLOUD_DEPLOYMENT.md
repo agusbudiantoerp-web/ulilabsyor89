@@ -1,6 +1,15 @@
 # Quant Terminal — backend live di cloud
 
 ## Status saat ini
+
+Blueprint Render sudah dibuat pada workspace Render yang terhubung:
+- Blueprint: **Quant Terminal API**
+- ID: `exs-dc8up4afngtc7399bcv0`
+- Repository/branch: `agusbudiantoerp-web/ulilabsyor89` / `main`
+- File konfigurasi: `projects/quant-terminal/render.yaml`
+
+**Deployment belum dapat dilanjutkan:** Render menolak perencanaan resource dengan status `need_payment_info`. Blueprint sudah tercatat, tetapi belum membuat service atau resource berbayar. Pemilik akun perlu menambahkan metode pembayaran di Render terlebih dahulu. Setelah itu, rencana resource dapat dibuat dan ditinjau sebelum disetujui. Jangan menekan Apply bila rincian biaya belum diperiksa.
+
 Frontend GitHub Pages sudah diarahkan ke backend berikut:
 
 `https://ulilabsyor89-quant-terminal-api.onrender.com`
