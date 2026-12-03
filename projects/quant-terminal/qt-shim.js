@@ -2,7 +2,7 @@
 (function () {
   if (!location.pathname.endsWith("/") && !/\.html?$/.test(location.pathname)) { location.replace(location.pathname + "/" + location.search + location.hash); return; }
   const realFetch = window.fetch.bind(window);
-  const API_BASE = String(window.QT_API_BASE || "").replace(/\\/$/, "");
+  const API_BASE = String(window.QT_API_BASE || "").replace(/\/$/, "");
   const LIVE_ROUTES = (path, query) => path.startsWith("/api/zapi/") ||
     (path === "/api/orderflow" && new URLSearchParams(query).get("src") === "zapi");
   function apiAccessToken() {
@@ -81,6 +81,14 @@
     if (!m) return realFetch(u, o);
     const path = m[1], query = m[2] || "", method = (o.method || "GET").toUpperCase();
     if (path === "/api/exps") return exps(method, o);
+    // Route Zapi calls to the trusted cloud Python service, never to browser Pyodide.
+    if (API_BASE && LIVE_ROUTES(path, query)) {
+      const headers = new Headers(o.headers || {});
+      const accessToken = apiAccessToken();
+      if (!accessToken) return Promise.resolve(new Response(JSON.stringify({error:"Token akses backend belum diisi."}), {status:401, headers:{"Content-Type":"application/json"}}));
+      headers.set("X-QT-Token", accessToken);
+      return realFetch(API_BASE + path + (query ? "?" + query : ""), { ...o, headers });
+    }
     if (path === "/api/orderflow/stream")
       return Promise.resolve(new Response('data: {"error":"Mode live tidak tersedia pada versi website. Gunakan tombol Segarkan.","final":true}\n\n', { headers: { "Content-Type": "text/event-stream" } }));
     return new Promise((resolve, reject) => {
