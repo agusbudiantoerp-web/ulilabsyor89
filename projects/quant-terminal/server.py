@@ -9,6 +9,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from universe import LQ45, AR_BANDS, ARB_BANDS, SECTORS, STRESS_WINDOWS
 import hmac, secrets
+import urllib.request, urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import orderflow, zapi
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1069,6 +1071,74 @@ def zapi_market(q):
         return {"error": str(e)}
 
 
+# Yahoo Finance intraday monitor; IDX quotes are documented as delayed by about 10 minutes.
+_YAHOO_CACHE = {}
+_YAHOO_CACHE_LOCK = threading.Lock()
+
+def yahoo_chart_one(code):
+    ticker = code.upper() + ".JK"
+    now = datetime.now(zapi.WIB)
+    with _YAHOO_CACHE_LOCK:
+        cached = _YAHOO_CACHE.get(ticker)
+        if cached and now.timestamp() - cached[0] < 45:
+            return dict(cached[1])
+    url = "https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(ticker) + "?range=5d&interval=1m&includePrePost=false"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 QuantTerminal/1.0", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=8) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    chart = payload.get("chart", {})
+    if chart.get("error"):
+        raise ValueError(str(chart["error"].get("description") or chart["error"]))
+    results = chart.get("result") or []
+    if not results:
+        raise ValueError("Yahoo Finance tidak mengembalikan candle untuk " + ticker)
+    result = results[0]
+    stamps = result.get("timestamp") or []
+    quote = (result.get("indicators", {}).get("quote") or [{}])[0]
+    closes, highs, lows = quote.get("close") or [], quote.get("high") or [], quote.get("low") or []
+    bars = [(int(ts), closes[i], highs[i] if i < len(highs) else None, lows[i] if i < len(lows) else None) for i, ts in enumerate(stamps) if i < len(closes) and closes[i] is not None]
+    if not bars:
+        raise ValueError("Belum ada candle intraday Yahoo untuk " + ticker)
+    last_ts, last, _, _ = bars[-1]
+    valid_hi = [float(row[2]) for row in bars if row[2] is not None]
+    valid_lo = [float(row[3]) for row in bars if row[3] is not None]
+    meta = result.get("meta", {})
+    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+    delay = int(meta.get("exchangeDataDelayedBy") or 10)
+    last_at = datetime.fromtimestamp(last_ts, zapi.WIB)
+    age = max(0, int((now - last_at).total_seconds()))
+    state = str(meta.get("marketState") or "UNKNOWN").upper()
+    row = {"code": code.upper(), "ticker": ticker, "last": float(last),
+           "previous_close": float(prev) if prev is not None else None,
+           "change_pct": ((float(last) / float(prev)) - 1) * 100 if prev else None,
+           "hi5": max(valid_hi) if valid_hi else None, "lo5": min(valid_lo) if valid_lo else None,
+           "last_at": last_at.isoformat(), "age_seconds": age, "age_minutes": round(age / 60, 1),
+           "delay_minutes": delay, "market_state": state, "volume": (quote.get("volume") or [None])[-1],
+           "status": "STALE" if state in ("REGULAR", "PRE", "POST") and age > (delay + 15) * 60 else ("CLOSED" if state not in ("REGULAR", "PRE", "POST") else "DELAYED")}
+    with _YAHOO_CACHE_LOCK:
+        _YAHOO_CACHE[ticker] = (now.timestamp(), row)
+    return row
+
+def yahoo_market(q):
+    raw = q.get("codes", [""])[0]
+    codes = list(dict.fromkeys(x.strip().upper() for x in str(raw).replace(";", ",").split(",") if x.strip().isalnum() and x.strip().upper() in GROUPS.get("IDX", []) and x.strip().upper() != "IHSG"))[:20]
+    if not codes:
+        return {"ok": False, "source": "Yahoo Finance", "error": "Daftar simbol IDX kosong atau tidak valid."}
+    rows, errors = [], []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        jobs = {pool.submit(yahoo_chart_one, code): code for code in codes}
+        for future in as_completed(jobs):
+            code = jobs[future]
+            try:
+                rows.append(future.result())
+            except Exception as exc:
+                errors.append({"code": code, "error": str(exc)[:240]})
+    rows.sort(key=lambda row: codes.index(row["code"]))
+    return {"ok": bool(rows), "source": "Yahoo Finance · IDX delayed ~10 min",
+            "delay_notice": "Yahoo Finance mencantumkan keterlambatan data IDX sekitar 10 menit; bukan feed 1–3 menit.",
+            "fetched_at": datetime.now(zapi.WIB).isoformat(), "rows": rows, "errors": errors}
+
+
 def zapi_status():
     u = zapi.usage()
     k = zapi.api_key()
@@ -1159,6 +1229,13 @@ class H(BaseHTTPRequestHandler):
             self._send(json.dumps({"ok": True, "service": "quant-terminal-api", "source": SRC,
                                    "zapi_key_configured": bool(zapi.api_key()),
                                    "data_dir": DATA_DIR}).encode())
+            return
+        if u.path == "/api/yahoo/market":
+            try:
+                result = yahoo_market(parse_qs(u.query))
+                self._send(json.dumps(result).encode())
+            except Exception as exc:
+                self._send(json.dumps({"ok": False, "source": "Yahoo Finance", "error": str(exc)[:300]}).encode(), code=502)
             return
         API = {"/api/data": payload, "/api/universe": universe, "/api/walkforward": walkforward, "/api/portfolio": portfolio,
                "/api/pwf": pwf, "/api/montecarlo": montecarlo, "/api/stress": stress, "/api/mwf": mwf, "/api/compare": compare, "/api/orderflow": orderflow_api}
