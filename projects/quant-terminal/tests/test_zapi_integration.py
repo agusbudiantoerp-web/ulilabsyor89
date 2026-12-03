@@ -348,10 +348,10 @@ class CsvLoaderValidationTests(unittest.TestCase):
             for symbol, offset, base in (("BBCA", 0, 100), ("BBRI", 1, 200)):
                 fp = os.path.join(td, f"{symbol}.JK.csv")
                 with open(fp, "w", encoding="utf-8") as handle:
-                    handle.write("Date,Close,Volume\\n")
+                    handle.write("Date,Close,Volume\n")
                     for i in range(301):
                         day = (start + __import__("datetime").timedelta(days=i + offset)).isoformat()
-                        handle.write(f"{day},{base + i},1000\\n")
+                        handle.write(f"{day},{base + i},1000\n")
             with patch.object(server, "DATA_DIR", td):
                 loaded = server.csv_prices()
             self.assertIsNotNone(loaded)
