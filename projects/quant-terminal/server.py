@@ -1120,12 +1120,36 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
         self.end_headers(); self.wfile.write(body)
 
+    def end_headers(self):
+        # CORS hanya untuk origin GitHub Pages yang ditetapkan saat deploy; jangan gunakan wildcard.
+        origin = self.headers.get("Origin", "")
+        allowed = os.environ.get("QT_ALLOWED_ORIGIN", "").rstrip("/")
+        if origin and allowed and origin == allowed:
+            self.send_header("Access-Control-Allow-Origin", allowed)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-QT-Token")
+            self.send_header("Access-Control-Max-Age", "600")
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        origin = self.headers.get("Origin", "")
+        allowed = os.environ.get("QT_ALLOWED_ORIGIN", "").rstrip("/")
+        if not allowed or origin != allowed:
+            self.send_error(403, "origin tidak diizinkan")
+            return
+        self.send_response(204)
+        self.end_headers()
+
     def _token_ok(self):
-        """Endpoint yang memakai kuota hanya melayani halaman kita sendiri: Host localhost + token yang disisipkan ke index.html."""
+        """Endpoint berkuota hanya menerima localhost atau origin Pages yang diizinkan."""
         local = ("localhost", "127.0.0.1")
-        org = self.headers.get("Origin")
-        return (self.headers.get("Host", "").split(":")[0] in local and (not org or urlparse(org).hostname in local)
-                and hmac.compare_digest(self.headers.get("X-QT-Token", ""), TOKEN))
+        host = self.headers.get("Host", "").split(":")[0]
+        org = self.headers.get("Origin", "")
+        if host in local:
+            return (not org or urlparse(org).hostname in local) and hmac.compare_digest(self.headers.get("X-QT-Token", ""), TOKEN)
+        allowed = os.environ.get("QT_ALLOWED_ORIGIN", "").rstrip("/")
+        return bool(allowed and org == allowed)
 
     def do_GET(self):
         u = urlparse(self.path)
@@ -1187,9 +1211,11 @@ class H(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
-    print(f"Quant Terminal berjalan di http://localhost:{port}  (Ctrl+C untuk berhenti)")
-    threading.Timer(.8, lambda: webbrowser.open(f"http://localhost:{port}")).start()
+    host = os.environ.get("QT_HOST", "127.0.0.1")
+    srv = ThreadingHTTPServer((host, port), H)
+    print(f"Quant Terminal API berjalan pada {host}:{port}")
+    if host in ("127.0.0.1", "localhost") and os.environ.get("QT_NO_BROWSER") != "1":
+        threading.Timer(.8, lambda: webbrowser.open(f"http://localhost:{port}")).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
