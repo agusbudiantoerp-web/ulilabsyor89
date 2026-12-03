@@ -390,8 +390,13 @@ async function refreshYahooMonitor() {
   try {
     const codes = (LAST.run.monitor || []).map(x => x.s).filter(x => x !== 'IHSG' && (G.IDX || []).includes(x));
     if (!codes.length) return;
+    const healthResponse = await fetch('/api/health', {cache:'no-store'});
+    if (!healthResponse.ok) throw new Error('Backend cloud tidak merespons (HTTP '+healthResponse.status+'). Periksa deployment Render.');
+    const health = await healthResponse.json();
+    if (!health.ok || health.service !== 'quant-terminal-api') throw new Error('Backend cloud belum siap atau endpoint health tidak valid.');
     const url = '/api/yahoo/market?codes=' + encodeURIComponent(codes.join(','));
     const response = await fetch(url, {cache:'no-store'});
+    if (!response.ok) throw new Error('Yahoo endpoint gagal (HTTP '+response.status+').');
     const data = await response.json();
     if (!data.ok || !Array.isArray(data.rows) || !data.rows.length) {
       if (status) status.textContent = 'YAHOO FINANCE TIDAK TERSEDIA · '+(data.error || 'Tidak ada quote valid')+' · harga historis tetap ditampilkan';
@@ -415,7 +420,7 @@ async function refreshYahooMonitor() {
     const newest = data.rows.map(x=>x.last_at).filter(Boolean).sort().slice(-1)[0];
     const maxAge = ages.length ? Math.max(...ages) : null;
     const stale = data.rows.filter(x=>x.status==='STALE').length;
-    if (status) status.textContent = data.source+' · harga terakhir '+(newest?new Date(newest).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'timestamp tidak tersedia')+' · umur maks '+(maxAge==null?'?':maxAge+' menit')+' · diperbarui '+new Date(data.fetched_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'+(stale?' · '+stale+' quote stale':'')+' · sinyal * tetap historis';
+    if (status) status.textContent = 'Backend OK · '+data.source+' · harga terakhir '+(newest?new Date(newest).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB':'timestamp tidak tersedia')+' · umur maks '+(maxAge==null?'?':maxAge+' menit')+' · diperbarui '+new Date(data.fetched_at).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB'+(stale?' · '+stale+' quote stale':'')+' · sinyal * tetap historis';
     if (errors) errors.textContent = (data.errors || []).slice(0,4).map(x=>x.code+': '+x.error).join(' | ') || data.delay_notice || '';
   } catch (err) {
     if (status) status.textContent = 'Yahoo Finance gagal dihubungi: '+String(err).slice(0,160)+' · data historis tetap ditampilkan';
