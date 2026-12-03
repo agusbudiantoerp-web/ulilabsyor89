@@ -1,2 +1,4 @@
-// Hosted backend endpoint. API keys and access tokens are never stored in this public file.
-window.QT_API_BASE = "https://ulilabsyor89-quant-terminal-api.onrender.com";
+// GitHub Pages is static. Live market monitoring runs inside the standalone Streamlit app.
+// Set this URL after creating the Streamlit Community Cloud deployment.
+window.QT_API_BASE = "";
+window.QT_STREAMLIT_APP_URL = "";
