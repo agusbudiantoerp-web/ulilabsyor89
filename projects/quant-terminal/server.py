@@ -1149,7 +1149,9 @@ class H(BaseHTTPRequestHandler):
         if host in local:
             return (not org or urlparse(org).hostname in local) and hmac.compare_digest(self.headers.get("X-QT-Token", ""), TOKEN)
         allowed = os.environ.get("QT_ALLOWED_ORIGIN", "").rstrip("/")
-        return bool(allowed and org == allowed)
+        access_token = os.environ.get("QT_API_ACCESS_TOKEN", "")
+        supplied = self.headers.get("X-QT-Token", "")
+        return bool(allowed and org == allowed and access_token and hmac.compare_digest(supplied, access_token))
 
     def do_GET(self):
         u = urlparse(self.path)
