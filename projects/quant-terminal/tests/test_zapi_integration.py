@@ -616,6 +616,11 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
             self.assertEqual(result["symbol"], "BBCA")
             self.assertEqual(result["yahoo_ticker"], "BBCA.JK")
             self.assertEqual(result["bars_downloaded"], 2)
+            self.assertEqual(result["last_close"], 9100.0)
+            self.assertEqual(result["previous_close"], 9000.0)
+            self.assertAlmostEqual(result["daily_change_pct"], (9100 / 9000 - 1) * 100)
+            self.assertIn("last_close_date", result)
+            self.assertIn("last_bar_note", result)
             with open(os.path.join(td, "BBCA.JK.csv"), encoding="utf-8") as handle:
                 lines = handle.read().splitlines()
             self.assertEqual(lines[0], "Date,Close,Volume")
@@ -648,4 +653,6 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertIn("Yahoo History", app)
         self.assertIn("engine.yahoo_history_sync", app)
         self.assertIn("Tidak memerlukan ZAPI_KEY", app)
+        self.assertIn("Refresh Yahoo daily close + reload engine", app)
+        self.assertIn("Yahoo daily close", app)
         self.assertIn("st.rerun()", app)
