@@ -140,6 +140,18 @@ def render_integrated_cloud_vault():
         uploaded = st.file_uploader("Upload dataset CSV", type=["csv"], key="tsfa_cloud_upload")
         service = TSFACloudDatasetService(identity["principal"])
 
+        if st.button("Audit konsistensi objek dan manifest", key="tsfa_cloud_reconcile", disabled=not ticker):
+            try:
+                report = service.reconcile(market, ticker)
+                if report["status"] == "RECONCILED":
+                    st.success("Rekonsiliasi selesai: manifest dan objek konsisten.")
+                else:
+                    st.warning("Rekonsiliasi menemukan perbedaan. Tinjau laporan sebelum tindakan pemulihan.")
+                st.json(report)
+            except Exception as exc:
+                st.error("Audit konsistensi TSFA gagal dijalankan.")
+                logger.error("TSFA reconciliation failed (%s).", type(exc).__name__)
+
         if st.button("Simpan versi ke Neon", key="tsfa_cloud_save", disabled=not uploaded or not ticker):
             try:
                 result = service.save_csv(
