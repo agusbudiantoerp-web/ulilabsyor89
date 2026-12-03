@@ -3,7 +3,7 @@
   if (!location.pathname.endsWith("/") && !/\.html?$/.test(location.pathname)) { location.replace(location.pathname + "/" + location.search + location.hash); return; }
   const realFetch = window.fetch.bind(window);
   const API_BASE = String(window.QT_API_BASE || "").replace(/\/$/, "");
-  const LIVE_ROUTES = (path, query) => path.startsWith("/api/zapi/") ||
+  const LIVE_ROUTES = (path, query) => (path.startsWith("/api/zapi/") && path !== "/api/zapi/status") ||
     (path === "/api/orderflow" && new URLSearchParams(query).get("src") === "zapi");
   function apiAccessToken() {
     let token = "";
