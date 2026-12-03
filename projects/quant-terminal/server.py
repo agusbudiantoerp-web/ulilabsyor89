@@ -1204,6 +1204,8 @@ def yahoo_history_one(code, period="5y"):
     if not incoming:
         raise ValueError("Yahoo Finance tidak mengembalikan candle harian valid untuk " + ticker)
     os.makedirs(DATA_DIR, exist_ok=True)
+    # IHSG is an IDX instrument too; keep the .JK suffix so csv_prices()
+    # classifies it as IDX rather than Global.
     filename = code + (".JK" if code in GROUPS.get("IDX", []) else "") + ".csv"
     filepath = os.path.join(DATA_DIR, filename)
     merged = {}
@@ -1230,8 +1232,17 @@ def yahoo_history_one(code, period="5y"):
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+    ordered_incoming = sorted(incoming.items())
+    latest_day, latest_values = ordered_incoming[-1]
+    previous_values = ordered_incoming[-2][1] if len(ordered_incoming) > 1 else None
+    latest_close = float(latest_values[0])
+    previous_close = float(previous_values[0]) if previous_values else None
+    daily_change_pct = ((latest_close / previous_close) - 1) * 100 if previous_close else None
     return {"symbol": code, "yahoo_ticker": ticker, "bars_downloaded": len(incoming),
             "bars_saved": len(merged), "first_date": min(incoming), "last_date": max(incoming),
+            "last_close_date": latest_day, "last_close": latest_close,
+            "previous_close": previous_close, "daily_change_pct": daily_change_pct,
+            "last_bar_note": "Candle harian Yahoo; dapat masih berjalan selama sesi bursa." if latest_day == datetime.now(exchange_tz).date().isoformat() else "Candle harian terakhir yang tersedia dari Yahoo Finance.",
             "file": filename}
 
 def yahoo_history_sync(body):
