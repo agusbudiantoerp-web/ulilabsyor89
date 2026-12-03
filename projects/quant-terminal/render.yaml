@@ -19,6 +19,8 @@ services:
         generateValue: true
       - key: QT_DATA_DIR
         value: /var/data
+      - key: ZAPI_USAGE_FILE
+        value: /var/data/zapi_usage.json
       - key: ZAPI_BUDGET
         value: "500"
       - key: ZAPI_KEY
