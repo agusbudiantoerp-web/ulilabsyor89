@@ -66,4 +66,6 @@ jobs:
               f.write("\n".join("- " + line for line in summary))
               f.write("\n")
           print("\n".join(summary))
+          if any(line.startswith(("BACKEND UNAVAILABLE:", "BLOCKED:")) for line in summary):
+              sys.exit(1)
           PY
