@@ -75,9 +75,9 @@ class TSFACloudServiceTests(unittest.TestCase):
     def test_reconcile_reports_orphan_objects_and_missing_manifest_objects_without_mutation(self):
         store, manifests = FakeStore(), FakeManifests()
         service = TSFACloudDatasetService(PRINCIPAL, store=store, manifests=manifests)
-        csv1 = b"Date,Close,Volume\\n2026-01-01,100,1000\\n2026-01-02,101,1100\\n"
+        csv1 = b"Date,Close,Volume\n2026-01-01,100,1000\n2026-01-02,101,1100\n"
         first = service.save_csv(market="indonesia", ticker="BBCA", content=csv1, filename="one.csv")
-        csv2 = b"Date,Close,Volume\\n2026-01-01,100,1000\\n2026-01-02,102,1100\\n"
+        csv2 = b"Date,Close,Volume\n2026-01-01,100,1000\n2026-01-02,102,1100\n"
         second = service.save_csv(market="indonesia", ticker="BBCA", content=csv2, filename="two.csv")
         second_key = manifests.rows[("indonesia", "BBCA", second["version_id"])]["object_key"]
         del store.objects[second_key]
@@ -96,7 +96,7 @@ class TSFACloudServiceTests(unittest.TestCase):
     def test_reconcile_reports_active_pointer_without_manifest(self):
         store, manifests = FakeStore(), FakeManifests()
         service = TSFACloudDatasetService(PRINCIPAL, store=store, manifests=manifests)
-        csv1 = b"Date,Close,Volume\\n2026-01-01,100,1000\\n2026-01-02,101,1100\\n"
+        csv1 = b"Date,Close,Volume\n2026-01-01,100,1000\n2026-01-02,101,1100\n"
         service.save_csv(market="indonesia", ticker="BBCA", content=csv1, filename="one.csv")
         manifests.set_active_missing("indonesia", "BBCA")
         report = service.reconcile("indonesia", "BBCA")
