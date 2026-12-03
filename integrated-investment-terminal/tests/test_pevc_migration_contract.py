@@ -27,13 +27,13 @@ class PEVCMigrationContractTests(unittest.TestCase):
         )
         for table in tables:
             with self.subTest(table=table):
-                self.assertRegex(
+                self.assertIn(
+                    f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY",
                     self.sql,
-                    rf"ALTER TABLE public\\.{table} ENABLE ROW LEVEL SECURITY",
                 )
-                self.assertRegex(
+                self.assertIn(
+                    f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY",
                     self.sql,
-                    rf"ALTER TABLE public\\.{table} FORCE ROW LEVEL SECURITY",
                 )
 
     def test_owner_policy_checks_both_reads_and_writes(self):
@@ -48,7 +48,7 @@ class PEVCMigrationContractTests(unittest.TestCase):
         )
 
     def test_runtime_role_has_no_update_or_delete_grants(self):
-        grants = re.findall(r"GRANT\\s+([^;]+?)\\s+ON\\s+public\\.", self.sql, re.I)
+        grants = re.findall(r"GRANT\s+([^;]+?)\s+ON\s+public\.", self.sql, re.I)
         self.assertTrue(grants)
         for grant in grants:
             normalized = grant.upper()
