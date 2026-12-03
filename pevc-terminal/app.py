@@ -1,5 +1,5 @@
 import logging
-import os, tempfile, hashlib
+import os, tempfile, hashlib, json
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -195,14 +195,14 @@ with tabs[7]:
             and os.environ.get('AWS_SECRET_ACCESS_KEY') and os.environ.get('AWS_ENDPOINT_URL_S3','').startswith('https://')
             and os.environ.get('AWS_REGION') and os.environ.get('TSFA_OBJECT_STORAGE_BUCKET')):
         entity_id='deal-'+hashlib.sha256(str(company).encode('utf-8')).hexdigest()[:20]
-        st.caption('Identity scope is derived from the authenticated OIDC session. The original workbook is archived as an immutable, tenant-scoped private object before its metadata and model outputs are committed to Neon. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
+        st.caption('Identity scope is derived from the authenticated OIDC session. The original workbook is archived as an immutable, tenant-scoped private object; its full SHA-256 identifies the source document, while a separate package fingerprint versions assumptions, diligence and model outputs. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
         if st.button('Archive workbook and persist PE/VC package',type='primary',key='pevc_persist_review_package'):
             try:
-                from pevc_persistence import PEVCRepository
+                from pevc_persistence import PEVCRepository, review_package_fingerprint
                 from pevc_object_storage import PEVCSourceObjectStore
                 source_store=PEVCSourceObjectStore(verified_context['principal'])
                 repository=PEVCRepository(verified_context['principal'])
-                record_key=hashlib.sha256(f'{entity_id}:{source_key}'.encode('utf-8')).hexdigest()[:20]
+                source_record_id='source-'+source_audit['SHA-256']
                 dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
                 source_object=source_store.put_source(
                     entity_id=entity_id, filename=source_name, content=file_bytes,
@@ -210,7 +210,7 @@ with tabs[7]:
                 )
                 records={
                     'source_document':{
-                        'record_id':'source-'+record_key,
+                        'record_id':source_record_id,
                         'payload':{'filename':source_name,'sha256':source_audit['SHA-256'],
                                    'object_key':source_object['object_key'],
                                    'object_byte_length':source_object['byte_length'],
@@ -219,24 +219,24 @@ with tabs[7]:
                                    'currency_policy':'No implicit currency conversion; source workbook currency must be documented.'}
                     },
                     'diligence_check':{
-                        'record_id':'diligence-'+record_key,
+                        'record_id':'pending-diligence_check',
                         'payload':{'findings':dd_records,'open_count':int(len(dd_open)),
                                    'high_critical_unresolved':int(len(dd_red))}
                     },
                     'model_assumption':{
-                        'record_id':'assumptions-'+record_key,
+                        'record_id':'pending-model_assumption',
                         'payload':{'company':company,'currency':'REVIEW_REQUIRED',
                                    'assumptions':assumptions,'analyst_notes':notes}
                     },
                     'model_run':{
-                        'record_id':'model-run-'+record_key,
+                        'record_id':'pending-model_run',
                         'payload':{'engine':'PEVC','source_sha256':source_audit['SHA-256'],
                                    'model_status':status,'quality_failures':fails,
                                    'dcf_available':bool(dv),'lbo_moic':lbores.get('moic'),
                                    'lbo_irr':lbores.get('irr')}
                     },
                     'valuation_output':{
-                        'record_id':'valuation-'+record_key,
+                        'record_id':'pending-valuation_output',
                         'payload':{'currency':'REVIEW_REQUIRED',
                                    'enterprise_value':dv.get('enterprise_value') if dv else None,
                                    'equity_value':dv.get('equity_value') if dv else None,
@@ -245,12 +245,17 @@ with tabs[7]:
                                    'valuation_status':'REVIEW_REQUIRED'}
                     },
                     'investment_memo':{
-                        'record_id':'memo-'+record_key,
+                        'record_id':'pending-investment_memo',
                         'status':'DRAFT',
                         'payload':{'memo_text':memo_text,'source_sha256':source_audit['SHA-256'],
                                    'version_policy':'Immutable version; create a new source fingerprint for changed inputs.'}
                     },
                 }
+                package_key=review_package_fingerprint(entity_id,records)
+                for kind, record in records.items():
+                    if kind != 'source_document':
+                        record['record_id']=f'{kind}-{package_key}'
+                records['investment_memo']['payload']['version_policy']='Immutable model-run version; changed assumptions, diligence or outputs create a new package fingerprint.'
                 saved=repository.save_review_package(entity_id,records)
                 st.success(f'Workbook terarsip privat dan paket PE/VC tersimpan secara atomik: {len(saved)} record, plus audit event per record.')
             except Exception as exc:
