@@ -548,3 +548,19 @@ class YahooFinanceMonitorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class YahooMonitorPresentationTests(unittest.TestCase):
+    def test_monitor_never_labels_historical_fallback_as_live_quote(self):
+        index_path = os.path.join(ROOT, "index.html")
+        with open(index_path, encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("function renderYahooUnavailable(message)", html)
+        self.assertIn("Nilai harga historis/simulasi sengaja tidak ditampilkan sebagai harga terkini.", html)
+        self.assertIn("setTimeout(refreshYahooMonitor,250)", html)
+        self.assertIn("Segarkan harga", html)
+
+    def test_closed_market_quote_can_still_be_marked_stale_by_age(self):
+        server_row = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
+        self.assertIn('status": "STALE" if age > (delay + 15) * 60', server_row)
+
