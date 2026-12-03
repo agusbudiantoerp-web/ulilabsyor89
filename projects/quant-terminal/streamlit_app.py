@@ -202,9 +202,38 @@ with tabs[0]:
     st.divider()
     st.subheader("Engine screener")
     grp=st.selectbox("Market group",list(engine.GROUPS.keys()),key="screen_group")
-    if st.button("Run technical screener"):
-        st.session_state["qt_screen"]=engine.screen(grp)
-    show_table(st.session_state.get("qt_screen",[]),"Screener results")
+    screen_symbols=list(engine.GROUPS.get(grp, []))
+    st.caption(f"Engine data source: {engine.SRC} · last common trading date: {engine.DATES[-1].isoformat() if engine.DATES else 'N/A'} · available symbols: {len(screen_symbols)}")
+    if st.button("⬇ Refresh Yahoo data + run screener", type="primary", disabled=not screen_symbols):
+        chunks=[screen_symbols[i:i+30] for i in range(0,len(screen_symbols),30)]
+        results=[]
+        with st.spinner(f"Mengambil data harian Yahoo 5 tahun untuk {len(screen_symbols)} simbol…"):
+            for chunk in chunks:
+                results.append(engine.yahoo_history_sync({"codes":[",".join(chunk)],"period":["5y"]}))
+            engine.reload_data()
+            failures=[e for result in results for e in result.get("errors",[])]
+            successes=[row for result in results for row in result.get("rows",[])]
+            st.session_state["qt_screen_sync"]={"ok":bool(successes) and engine.SRC=="CSV",
+                "requested":len(screen_symbols),"downloaded":len(successes),"errors":failures,
+                "source":engine.SRC,"asof":engine.DATES[-1].isoformat() if engine.DATES else None}
+            st.session_state["qt_screen"]=engine.screen(grp) if engine.SRC=="CSV" and grp in engine.GROUPS else []
+        st.rerun()
+    sync_state=st.session_state.get("qt_screen_sync")
+    if sync_state:
+        if sync_state.get("ok"):
+            st.success(f"Yahoo Finance → CSV engine aktif. {sync_state['downloaded']}/{sync_state['requested']} simbol berhasil diunduh; tanggal data bersama: {sync_state['asof']}.")
+        else:
+            st.error("Data Yahoo belum berhasil menjadi sumber engine CSV. Screener tidak dijalankan agar harga simulasi tidak tampil sebagai harga pasar.")
+        if sync_state.get("errors"):
+            show_table(sync_state["errors"],"Yahoo download errors")
+    elif engine.SRC != "CSV":
+        st.warning("Engine masih menggunakan data simulasi. Screener dinonaktifkan sampai data historis Yahoo berhasil dimuat.")
+    if engine.SRC == "CSV":
+        if st.button("Run screener from loaded Yahoo CSV"):
+            st.session_state["qt_screen"]=engine.screen(grp)
+        show_table(st.session_state.get("qt_screen",[]),"Screener results · Yahoo historical CSV")
+    else:
+        st.info("Belum ada hasil screener berbasis data pasar. Jalankan Refresh Yahoo data + run screener.")
 
 # 2. Compare six strategies (with optional trend filter and walk-forward)
 with tabs[1]:
