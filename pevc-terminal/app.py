@@ -198,11 +198,11 @@ with tabs[7]:
         st.caption('Identity scope is derived from the authenticated OIDC session. The original workbook is archived as an immutable, tenant-scoped private object; its full SHA-256 identifies the source document, while a separate package fingerprint versions assumptions, diligence and model outputs. Source and model outputs remain REVIEW_REQUIRED until independently reviewed.')
         if st.button('Archive workbook and persist PE/VC package',type='primary',key='pevc_persist_review_package'):
             try:
-                from pevc_persistence import PEVCRepository, review_package_fingerprint
+                from pevc_persistence import PEVCRepository, review_package_fingerprint, source_document_record_id
                 from pevc_object_storage import PEVCSourceObjectStore
                 source_store=PEVCSourceObjectStore(verified_context['principal'])
                 repository=PEVCRepository(verified_context['principal'])
-                source_record_id='source-'+source_audit['SHA-256']
+                source_record_id=source_document_record_id(entity_id, source_audit['SHA-256'])
                 dd_records=dd_current.to_dict(orient='records') if len(dd_current) else []
                 source_object=source_store.put_source(
                     entity_id=entity_id, filename=source_name, content=file_bytes,
