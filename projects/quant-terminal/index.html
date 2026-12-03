@@ -447,6 +447,7 @@ async function run(){
   x.textAlign='center';[0,.25,.5,.75,1].forEach(t=>x.fillText(d.dates[Math.min(n-1,Math.round(t*(n-1)))],L+t*W,h-3))}
  // monitor
  tbl('mon',['Simbol','Last','Chg%','Hi(5d)','Lo(5d)','Sinyal'],d.monitor.map(m=>[[m.s],[f2(m.last,m.s=='IHSG'?2:dec)],[f2(m.pct)+'%',cl(m.pct)],[f2(m.hi,m.s=='IHSG'?2:dec)],[f2(m.lo,m.s=='IHSG'?2:dec)],[m.sig,m.sig=='LONG'?'up':m.sig=='SHORT'?'dn':'']]));
+ refreshYahooMonitor();
  // monthly
  {const ys=[...new Set(Object.keys(d.month).map(k=>k.split('-')[0]))],mm=['J','F','M','A','M','J','J','A','S','O','N','D'];
   heat('mo',ys.map(y=>mm.map((_,i)=>d.month[y+'-'+(i+1)]??null)),ys,mm,v=>rg(v,8),v=>f2(v,1))}
