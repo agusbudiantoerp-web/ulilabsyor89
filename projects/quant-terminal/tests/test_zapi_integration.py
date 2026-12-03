@@ -342,6 +342,27 @@ class CsvLoaderValidationTests(unittest.TestCase):
             self.assertEqual(volumes["BBCA"][0], 1200.0)
             self.assertEqual(groups["IDX"], ["BBCA"])
 
+    def test_loader_aligns_symbols_on_common_trading_dates(self):
+        with tempfile.TemporaryDirectory() as td:
+            start = date(2025, 1, 1)
+            for symbol, offset, base in (("BBCA", 0, 100), ("BBRI", 1, 200)):
+                fp = os.path.join(td, f"{symbol}.JK.csv")
+                with open(fp, "w", encoding="utf-8") as handle:
+                    handle.write("Date,Close,Volume\\n")
+                    for i in range(301):
+                        day = (start + __import__("datetime").timedelta(days=i + offset)).isoformat()
+                        handle.write(f"{day},{base + i},1000\\n")
+            with patch.object(server, "DATA_DIR", td):
+                loaded = server.csv_prices()
+            self.assertIsNotNone(loaded)
+            dates, prices, volumes, groups, source = loaded
+            self.assertEqual(source, "CSV")
+            self.assertEqual(len(dates), 300)
+            self.assertEqual(dates[0], start + __import__("datetime").timedelta(days=1))
+            self.assertEqual(prices["BBCA"][0], 101.0)
+            self.assertEqual(prices["BBRI"][0], 200.0)
+            self.assertEqual(groups["IDX"], ["BBCA", "BBRI"])
+
     def test_loader_reports_csv_with_no_valid_rows_instead_of_crashing(self):
         with tempfile.TemporaryDirectory() as td:
             fp = os.path.join(td, "BBCA.JK.csv")
