@@ -46,7 +46,7 @@ Blueprint sudah dibuat pada workspace Render yang terhubung:
 11. Jalankan backfill historis dari panel Zapi jika ingin mengisi persistent disk. Data lokal dari komputer tidak otomatis dipindahkan ke cloud.
 
 ## Pemeriksaan otomatis
-Workflow `.github/workflows/quant-terminal-live-smoke.yml` memeriksa endpoint health dan mencoba mengambil kuotasi BBCA, BBRI, dan ACES. Workflow akan gagal bila backend tidak tersedia atau Yahoo tidak mengembalikan bar yang dapat digunakan. Kegagalan ini disengaja agar status "live" tidak dinyatakan berhasil tanpa bukti.
+Workflow `.github/workflows/quant-terminal-live-smoke.yml` memeriksa endpoint health, CORS origin yang tepat, dan kuotasi BBCA, BBRI, serta ACES. Ketiga simbol wajib memiliki harga positif, timestamp candle, dan status selain `STALE`; status `CLOSED` tetap dapat diterima ketika bursa tutup. Workflow gagal bila salah satu simbol hilang/tidak valid atau backend tidak tersedia. Validasi ini mencegah satu kuotasi yang kebetulan berhasil membuat seluruh monitor dinyatakan sehat.
 
 ## Batasan dan biaya
 - GitHub Pages hanya menyajikan file statis; tidak menjalankan `server.py`.
