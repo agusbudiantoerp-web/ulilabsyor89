@@ -152,10 +152,6 @@ class PEVCRepositoryContractTests(unittest.TestCase):
         self.assertEqual(_json({"b": 2, "a": 1}), _json({"a": 1, "b": 2}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class _PackageTransaction:
     def __init__(self, connection):
         self.connection = connection
@@ -271,3 +267,6 @@ class PEVCReviewPackageAtomicityTests(unittest.TestCase):
                                     "payload": {"memo": "original"}},
             })[0]["payload_sha256"],
         )
+
+if __name__ == "__main__":
+    unittest.main()
