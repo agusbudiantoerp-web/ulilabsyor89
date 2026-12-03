@@ -438,6 +438,18 @@ with tabs[12]:
         else:
             metric_row([("Symbols downloaded", str(len(history_result.get("rows", [])))), ("Historical source after reload", str(history_result.get("engine_source_after_reload"))), ("Engine bars", str(history_result.get("engine_bars_after_reload"))), ("Period", history_result.get("period", "—"))])
             show_table(history_result.get("rows", []), "Yahoo Finance download summary")
+            download_cols = st.columns(min(3, max(1, len(history_result.get("rows", [])))))
+            for i, item in enumerate(history_result.get("rows", [])):
+                csv_path = Path(engine.DATA_DIR) / item.get("file", "")
+                if csv_path.is_file():
+                    with open(csv_path, "rb") as csv_handle:
+                        download_cols[i % len(download_cols)].download_button(
+                            label="Download " + item["symbol"] + " CSV",
+                            data=csv_handle.read(),
+                            file_name=item["file"],
+                            mime="text/csv",
+                            key="yahoo_csv_" + item["symbol"]
+                        )
             if history_result.get("errors"):
                 show_table(history_result["errors"], "Symbols with provider errors")
             if history_result.get("engine_source_after_reload") == "CSV":
