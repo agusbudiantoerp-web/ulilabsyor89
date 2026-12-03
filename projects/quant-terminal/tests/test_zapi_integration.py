@@ -656,4 +656,7 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertIn("Tidak memerlukan ZAPI_KEY", app)
         self.assertIn("Refresh Yahoo daily close + reload engine", app)
         self.assertIn("Yahoo daily close", app)
+        self.assertIn("Refresh Yahoo data + run screener", app)
+        self.assertIn("Run screener from loaded Yahoo CSV", app)
+        self.assertIn("engine.SRC != \"CSV\"", app)
         self.assertIn("st.rerun()", app)
