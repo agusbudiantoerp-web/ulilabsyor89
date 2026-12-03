@@ -63,6 +63,34 @@ def _json(value: Mapping) -> str:
                       ensure_ascii=False, allow_nan=False, default=str)
 
 
+def review_package_fingerprint(entity_id: str, records: Mapping[str, Mapping]) -> str:
+    """Return a stable full SHA-256 for a package's persisted content, excluding record IDs.
+
+    Source-document identity is intentionally independent and should remain tied
+    to the full source-file SHA-256. All other records can use this fingerprint
+    so changed assumptions or diligence create a new immutable model version.
+    """
+    entity = str(entity_id or "").strip()
+    if not _ID_RE.fullmatch(entity) or not isinstance(records, Mapping) or not records:
+        raise ValueError("Entity ID dan paket review PE/VC wajib valid.")
+    canonical = {}
+    for kind, record in sorted(records.items(), key=lambda item: str(item[0])):
+        if kind not in _KINDS or not isinstance(record, Mapping):
+            raise ValueError("Jenis atau struktur record PE/VC tidak valid.")
+        status = str(record.get("status") or "REVIEW_REQUIRED").strip().upper()
+        if status not in {"DRAFT", "REVIEW_REQUIRED", "REJECTED"}:
+            raise ValueError("Status VERIFIED memerlukan workflow review terotorisasi.")
+        payload = record.get("payload", {})
+        payload_json = _json(payload)
+        source = str(record.get("source_fingerprint") or hashlib.sha256(payload_json.encode("utf-8")).hexdigest())
+        if not re.fullmatch(r"[0-9a-f]{64}", source):
+            raise ValueError("source_fingerprint harus SHA-256.")
+        canonical[str(kind)] = {"status": status, "payload": json.loads(payload_json),
+                                "source_fingerprint": source}
+    encoded = _json({"entity_id": entity, "records": canonical})
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
 class PEVCRepository:
     """Append-only PE/VC records with owner isolation enforced by PostgreSQL RLS."""
 
