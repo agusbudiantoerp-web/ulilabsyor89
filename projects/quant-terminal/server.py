@@ -1153,6 +1153,11 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path == "/api/health":
+            self._send(json.dumps({"ok": True, "service": "quant-terminal-api", "source": SRC,
+                                   "zapi_key_configured": bool(zapi.api_key()),
+                                   "data_dir": DATA_DIR}).encode())
+            return
         API = {"/api/data": payload, "/api/universe": universe, "/api/walkforward": walkforward, "/api/portfolio": portfolio,
                "/api/pwf": pwf, "/api/montecarlo": montecarlo, "/api/stress": stress, "/api/mwf": mwf, "/api/compare": compare, "/api/orderflow": orderflow_api}
         if u.path == "/api/zapi/status":
