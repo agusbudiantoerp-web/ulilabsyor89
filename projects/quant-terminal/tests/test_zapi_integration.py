@@ -596,3 +596,56 @@ class StreamlitReleaseTests(unittest.TestCase):
         self.assertNotIn("onrender.com", config)
         self.assertIn('window.QT_API_BASE = "";', config)
         self.assertIn("QT_STREAMLIT_APP_URL", config)
+
+
+class YahooFinanceHistoricalImportTests(unittest.TestCase):
+    def test_history_download_merges_daily_bars_into_idx_csv(self):
+        with tempfile.TemporaryDirectory() as td:
+            stamp1 = int(datetime(2025, 1, 2, 0, 0).timestamp())
+            stamp2 = int(datetime(2025, 1, 3, 0, 0).timestamp())
+            payload = {"chart": {"result": [{
+                "meta": {"exchangeTimezoneName": "Asia/Jakarta"},
+                "timestamp": [stamp1, stamp2],
+                "indicators": {"quote": [{
+                    "close": [9000, 9100], "volume": [1000, 1200]
+                }]}
+            }], "error": None}}
+            response = io.BytesIO(json.dumps(payload).encode())
+            with patch.object(server, "DATA_DIR", td), patch.object(server.urllib.request, "urlopen", return_value=response):
+                result = server.yahoo_history_one("BBCA", "5y")
+            self.assertEqual(result["symbol"], "BBCA")
+            self.assertEqual(result["yahoo_ticker"], "BBCA.JK")
+            self.assertEqual(result["bars_downloaded"], 2)
+            with open(os.path.join(td, "BBCA.JK.csv"), encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+            self.assertEqual(lines[0], "Date,Close,Volume")
+            self.assertEqual(len(lines), 3)
+            self.assertIn(",9100.0,1200.0", lines[-1])
+
+    def test_history_ticker_maps_idx_global_and_futures_symbols(self):
+        self.assertEqual(server.yahoo_history_ticker("BBRI"), "BBRI.JK")
+        self.assertEqual(server.yahoo_history_ticker("AAPL"), "AAPL")
+        self.assertEqual(server.yahoo_history_ticker("BTC"), "BTC-USD")
+        self.assertEqual(server.yahoo_history_ticker("NQ"), "NQ=F")
+        with self.assertRaises(ValueError):
+            server.yahoo_history_ticker("UNKNOWN_SYMBOL")
+
+    def test_history_sync_rejects_empty_and_reloads_after_success(self):
+        empty = server.yahoo_history_sync({"codes": ["INVALID"]})
+        self.assertFalse(empty["ok"])
+        self.assertIn("error", empty)
+        fake = {"symbol": "BBCA", "bars_downloaded": 300, "bars_saved": 300}
+        with patch.object(server, "yahoo_history_one", return_value=fake), patch.object(server, "reload_data") as reload:
+            result = server.yahoo_history_sync({"codes": ["BBCA"], "period": ["5y"]})
+        self.assertTrue(result["ok"])
+        reload.assert_called_once()
+        self.assertEqual(result["rows"][0]["symbol"], "BBCA")
+
+    def test_streamlit_exposes_yahoo_historical_download_without_zapi(self):
+        app_path = os.path.join(ROOT, "streamlit_app.py")
+        with open(app_path, encoding="utf-8") as handle:
+            app = handle.read()
+        self.assertIn("Yahoo History", app)
+        self.assertIn("engine.yahoo_history_sync", app)
+        self.assertIn("Tidak memerlukan ZAPI_KEY", app)
+        self.assertIn("st.rerun()", app)
