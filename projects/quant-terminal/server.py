@@ -1204,7 +1204,7 @@ def yahoo_history_one(code, period="5y"):
     if not incoming:
         raise ValueError("Yahoo Finance tidak mengembalikan candle harian valid untuk " + ticker)
     os.makedirs(DATA_DIR, exist_ok=True)
-    filename = code + (".JK" if code in GROUPS.get("IDX", []) and code != "IHSG" else "") + ".csv"
+    filename = code + (".JK" if code in GROUPS.get("IDX", []) else "") + ".csv"
     filepath = os.path.join(DATA_DIR, filename)
     merged = {}
     if os.path.exists(filepath):
