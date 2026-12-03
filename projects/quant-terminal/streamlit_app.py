@@ -100,8 +100,10 @@ with st.sidebar:
         "sma": "Moving Average Crossover", "macd": "MACD", "rsi": "RSI Reversal",
         "bb": "Bollinger Bands", "brk": "Volume Breakout", "obv": "OBV Trend",
     }[x])
-    fast = st.number_input("Fast / period", min_value=2, max_value=200, value=20)
-    slow = st.number_input("Slow / threshold", min_value=1, max_value=250, value=60)
+    fast_defaults = {"sma": 20, "macd": 12, "rsi": 14, "bb": 20, "brk": 20, "obv": 20}
+    slow_defaults = {"sma": 60, "macd": 26, "rsi": 30, "bb": 2, "brk": 10, "obv": 50}
+    fast = st.number_input("Fast / period", min_value=2, max_value=200, value=fast_defaults[strategy], key=f"qt_fast_{strategy}")
+    slow = st.number_input("Slow / threshold", min_value=1, max_value=250, value=slow_defaults[strategy], key=f"qt_slow_{strategy}")
     stop = st.number_input("Stop loss (%)", min_value=0.0, max_value=50.0, value=8.0, step=0.5)
     capital = st.number_input("Initial capital", min_value=1_000_000.0, value=100_000_000.0, step=10_000_000.0)
     fee = st.number_input("Transaction fee (%)", min_value=0.0, max_value=5.0, value=0.15, step=0.05)
