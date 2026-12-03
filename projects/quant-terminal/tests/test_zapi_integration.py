@@ -564,3 +564,28 @@ class YahooMonitorPresentationTests(unittest.TestCase):
         server_row = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
         self.assertIn('status": "STALE" if age > (delay + 15) * 60', server_row)
 
+
+
+class StreamlitReleaseTests(unittest.TestCase):
+    def test_streamlit_app_uses_the_existing_yahoo_engine(self):
+        app_path = os.path.join(ROOT, "streamlit_app.py")
+        with open(app_path, encoding="utf-8") as f:
+            app = f.read()
+        self.assertIn("engine.yahoo_market", app)
+        self.assertIn("engine.payload(query)", app)
+        self.assertIn("Streamlit Community Cloud", app)
+
+    def test_streamlit_monitor_does_not_fall_back_to_simulated_quotes(self):
+        app_path = os.path.join(ROOT, "streamlit_app.py")
+        with open(app_path, encoding="utf-8") as f:
+            app = f.read()
+        self.assertIn("Yahoo Finance belum memberikan kuotasi intraday", app)
+        self.assertNotIn("engine.sim_prices()", app)
+
+    def test_frontend_has_no_render_backend_endpoint(self):
+        config_path = os.path.join(ROOT, "qt-api-config.js")
+        with open(config_path, encoding="utf-8") as f:
+            config = f.read()
+        self.assertNotIn("onrender.com", config)
+        self.assertIn('window.QT_API_BASE = "";', config)
+        self.assertIn("QT_STREAMLIT_APP_URL", config)
