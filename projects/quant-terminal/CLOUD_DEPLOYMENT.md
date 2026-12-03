@@ -13,8 +13,8 @@ GitHub Pages hanya meng-host HTML/CSS/JavaScript. Versi Pages menjalankan mesin 
 ## Aktivasi backend (memerlukan tindakan pemilik akun)
 1. Di Render pilih New lalu Blueprint, hubungkan repository agusbudiantoerp-web/ulilabsyor89, dan pilih projects/quant-terminal/render.yaml.
 2. Blueprint meminta ZAPI_KEY secara privat. Isi dari dashboard Zapi langsung di Render; jangan kirim ke ChatGPT atau commit ke repo.
-3. Deploy service quant-terminal-api. Render membuat QT_API_ACCESS_TOKEN otomatis. Simpan token tersebut secara privat; saat halaman web pertama kali meminta token, masukkan token itu. Token disimpan hanya pada session browser.
-4. Pastikan URL layanan sesuai https://quant-terminal-api.onrender.com. Bila Render memberi nama domain berbeda, perbarui QT_API_BASE pada qt-api-config.js dan commit.
+3. Deploy service ulilabsyor89-quant-terminal-api. Render membuat QT_API_ACCESS_TOKEN otomatis. Simpan token tersebut secara privat; saat halaman web pertama kali meminta token, masukkan token itu. Token disimpan hanya pada session browser.
+4. Pastikan URL layanan sesuai https://ulilabsyor89-quant-terminal-api.onrender.com. Bila Render memberi nama domain berbeda, perbarui QT_API_BASE pada qt-api-config.js dan commit.
 5. Uji https://quant-terminal-api.onrender.com/api/health. Setelah ok:true, buka Quant Terminal di GitHub Pages, masukkan token akses backend, lalu uji koneksi Zapi.
 6. Jalankan backfill historis dari panel Zapi. Persistent disk menjaga CSV di antara restart.
 
