@@ -1,4 +1,6 @@
 """Regression tests for Quant Terminal's Zapi integration (stdlib unittest)."""
+import io
+import json
 import os
 import sys
 import tempfile
@@ -495,6 +497,53 @@ class OrderFlowOptionalBrokerTests(unittest.TestCase):
         self.assertEqual(result["book"], book)
         self.assertEqual(result["brk"], None)
         self.assertEqual(result["brk_error"], "broker endpoint unavailable")
+
+
+
+class YahooFinanceMonitorTests(unittest.TestCase):
+    def setUp(self):
+        server._YAHOO_CACHE.clear()
+
+    def test_yahoo_chart_uses_intraday_candles_and_exposes_timestamp(self):
+        now = int(datetime.now(zapi.WIB).timestamp())
+        payload = {
+            "chart": {"result": [{
+                "meta": {"chartPreviousClose": 98, "exchangeDataDelayedBy": 10, "marketState": "REGULAR"},
+                "timestamp": [now - 120, now - 60],
+                "indicators": {"quote": [{
+                    "close": [100, 101], "high": [101, 102], "low": [99, 100], "volume": [1000, 1200]
+                }]}
+            }], "error": None}
+        }
+        response = io.BytesIO(json.dumps(payload).encode())
+        with patch.object(server.urllib.request, "urlopen", return_value=response):
+            row = server.yahoo_chart_one("BBCA")
+        self.assertEqual(row["ticker"], "BBCA.JK")
+        self.assertEqual(row["last"], 101)
+        self.assertEqual(row["hi5"], 102)
+        self.assertEqual(row["lo5"], 99)
+        self.assertEqual(row["delay_minutes"], 10)
+        self.assertEqual(row["status"], "DELAYED")
+        self.assertIn("last_at", row)
+        self.assertAlmostEqual(row["change_pct"], (101 / 98 - 1) * 100)
+
+    def test_yahoo_market_rejects_invalid_symbols(self):
+        result = server.yahoo_market({"codes": ["IHSG,INVALID"]})
+        self.assertFalse(result["ok"])
+        self.assertIn("error", result)
+
+    def test_yahoo_market_reports_provider_errors_without_fallback(self):
+        with patch.object(server, "yahoo_chart_one", side_effect=OSError("provider unavailable")):
+            result = server.yahoo_market({"codes": ["BBCA"]})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["errors"][0]["code"], "BBCA")
+        self.assertIn("provider unavailable", result["errors"][0]["error"])
+
+    def test_yahoo_market_preserves_requested_symbol_order(self):
+        fake = lambda code: {"code": code, "last": 100, "last_at": "2026-12-03T10:00:00+07:00"}
+        with patch.object(server, "yahoo_chart_one", side_effect=fake):
+            result = server.yahoo_market({"codes": ["BBRI,BBCA"]})
+        self.assertEqual([row["code"] for row in result["rows"]], ["BBRI", "BBCA"])
 
 
 if __name__ == "__main__":
