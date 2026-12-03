@@ -2,6 +2,9 @@
 (function () {
   if (!location.pathname.endsWith("/") && !/\.html?$/.test(location.pathname)) { location.replace(location.pathname + "/" + location.search + location.hash); return; }
   const realFetch = window.fetch.bind(window);
+  const API_BASE = String(window.QT_API_BASE || "").replace(/\\/$/, "");
+  const LIVE_ROUTES = (path, query) => path.startsWith("/api/zapi/") ||
+    (path === "/api/orderflow" && new URLSearchParams(query).get("src") === "zapi");
   const ov = document.createElement("div");
   ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:#070d1a;color:#d6e0f5;display:flex;align-items:center;justify-content:center;font:14px 'Segoe UI',system-ui,sans-serif;text-align:center;padding:24px";
   ov.innerHTML = '<div><div style="font-size:18px;margin-bottom:8px">Quant Terminal</div><div id="qt-ov-msg" style="color:#7384a8;white-space:pre-wrap;max-width:880px;text-align:left;font-size:13px">Memuat…</div></div>';
