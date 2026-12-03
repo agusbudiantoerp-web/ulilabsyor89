@@ -25,16 +25,21 @@ class PEVCMigrationContractTests(unittest.TestCase):
             "pevc_investment_memo_versions",
             "pevc_audit_events",
         )
+        # The migration intentionally applies RLS in a PL/pgSQL FOREACH loop.
+        # Assert every target is enumerated and both dynamic ALTER statements
+        # are present, rather than requiring seven duplicated literal statements.
         for table in tables:
             with self.subTest(table=table):
-                self.assertIn(
-                    f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY",
-                    self.sql,
-                )
-                self.assertIn(
-                    f"ALTER TABLE public.{table} FORCE ROW LEVEL SECURITY",
-                    self.sql,
-                )
+                self.assertIn(f"'{table}'", self.sql)
+        self.assertIn(
+            "EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t)",
+            self.sql,
+        )
+        self.assertIn(
+            "EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t)",
+            self.sql,
+        )
+        self.assertRegex(self.sql, r"FOREACH\\s+t\\s+IN\\s+ARRAY")
 
     def test_owner_policy_checks_both_reads_and_writes(self):
         self.assertIn("FOR ALL TO ai_equity_preview_runtime", self.sql)
