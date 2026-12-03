@@ -11,10 +11,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
- --bg:#0b1117;--surface:#111b23;--surface2:#16232d;--ink:#eaf1f5;--muted:#9aabb7;
- --line:#293b47;--accent:#ff7a1a;--accent2:#00d1b2;--blue:#55aaff;
- --head:"Space Grotesk",Arial,sans-serif;--mono:"IBM Plex Mono",monospace;
- --max:1180px
+ --bg:#10090d;--surface:#1a1015;--surface2:#26171e;--ink:#f5edf0;--muted:#b9a7ae;
+ --line:#56313d;--accent:#b8425b;--accent2:#d7ad79;--blue:#a9c8df;
+ --metal:#7f3547;--head:"Space Grotesk",Arial,sans-serif;--mono:"IBM Plex Mono",monospace;
+ --max:1240px
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:86px}
@@ -117,6 +117,49 @@ footer{padding:28px 0;color:var(--muted);font:.78rem var(--mono)}
 .ai-featured{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:26px 30px;margin:0 0 28px;background:linear-gradient(110deg,rgba(0,209,178,.09),rgba(17,27,35,.96) 52%);border:1px solid #35505e;border-left:3px solid var(--accent2);box-shadow:0 14px 34px rgba(0,0,0,.16)}
 .ai-featured-copy{min-width:0}.ai-featured-label{display:inline-flex;align-items:center;gap:9px;color:var(--accent2);font:600 .7rem var(--mono);letter-spacing:.12em}.ai-featured-label i{width:7px;height:7px;border-radius:50%;background:var(--accent2);box-shadow:0 0 12px rgba(0,209,178,.7)}.ai-featured h3{font-size:clamp(1.3rem,2.5vw,1.8rem);margin:9px 0 7px}.ai-featured p{margin:0;color:var(--muted);max-width:68ch;font-size:.92rem}.ai-featured-link{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:space-between;gap:26px;min-width:205px;padding:13px 16px;text-decoration:none;background:var(--accent2);border:1px solid var(--accent2);color:#061412!important;font-weight:700;transition:transform .2s,filter .2s}.ai-featured-link:hover{transform:translateY(-2px);filter:brightness(1.08)}.ai-featured-link b{font-size:1.15rem}
 @media(max-width:620px){.ai-featured{align-items:stretch;flex-direction:column;padding:21px;gap:18px}.ai-featured-link{width:100%;min-width:0}}
+
+/* Industrial + capital-markets maroon metallic visual system */
+body{background:radial-gradient(ellipse at 12% 0%,rgba(151,54,76,.22),transparent 38%),linear-gradient(145deg,#10090d 0%,#160d12 48%,#0d090c 100%)}
+body:before{opacity:.18;background-image:linear-gradient(rgba(215,173,121,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(215,173,121,.10) 1px,transparent 1px);background-size:48px 48px}
+header{background:linear-gradient(180deg,rgba(28,14,20,.97),rgba(16,9,13,.94));border-bottom:1px solid #70404d;box-shadow:0 8px 30px rgba(0,0,0,.28)}
+.brand span{color:#d7ad79}
+nav{flex-wrap:wrap;gap:8px 16px}
+nav a{font-size:.79rem;letter-spacing:.025em}
+.nav-cta{border-color:#a94a60!important;background:linear-gradient(135deg,rgba(184,66,91,.2),rgba(215,173,121,.08));color:#f0c8b0!important}
+.hero{background:linear-gradient(115deg,rgba(90,30,46,.2),transparent 58%)}
+.hero:after{border-color:#70404d;background:linear-gradient(135deg,transparent,rgba(184,66,91,.13))}
+.eyebrow,.section-no,.project .meta,.timeline .meta{color:#d7ad79}
+h1 em{color:#cf6578}
+.btn{background:linear-gradient(135deg,#c04b63,#7f2f43);border-color:#d16a7c;color:#fff!important;box-shadow:inset 0 1px rgba(255,255,255,.2),0 8px 22px rgba(115,35,57,.22)}
+.btn.teal{background:linear-gradient(135deg,#d7ad79,#a97b4d);border-color:#e0bc8e;color:#20130e!important}
+.terminal-card,.terminal,.output,.contact-box{background:linear-gradient(145deg,rgba(39,22,30,.96),rgba(21,13,18,.97));border-color:#70404d;box-shadow:0 18px 42px rgba(0,0,0,.25)}
+.stats{background:linear-gradient(120deg,rgba(46,23,32,.9),rgba(20,13,17,.9));border-color:#70404d}
+.stat b,.big{color:#d7ad79}
+.card,.project{background:linear-gradient(145deg,#21131a,#171015);border-color:#51303a}
+.card:before{background:linear-gradient(90deg,#b8425b,#d7ad79)}
+.card:hover,.project:hover{border-color:#b65a6d;box-shadow:0 14px 32px rgba(0,0,0,.24)}
+.tags li{border-color:#67414b;color:#c7b5bb}
+.filters button{border-color:#68414c;color:#c6b3ba;background:rgba(28,15,21,.72);border-radius:3px}
+.filters button[aria-pressed=true]{background:linear-gradient(135deg,#c04b63,#8d354b);border-color:#d16a7c;color:#fff;box-shadow:0 5px 18px rgba(155,47,72,.24)}
+#tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:24px 0 22px}
+#tabs button{min-height:76px;padding:15px 16px;border:1px solid #68414c;border-radius:4px;background:linear-gradient(145deg,rgba(45,24,33,.95),rgba(23,14,19,.96));box-shadow:inset 0 1px rgba(255,255,255,.045);font-weight:700;letter-spacing:.01em;position:relative;transition:transform .18s,border-color .18s,box-shadow .18s}
+#tabs button:before{content:"MODULE / 0";display:block;margin-bottom:7px;color:#d7ad79;font:600 .62rem var(--mono);letter-spacing:.12em}
+#tabs button:nth-child(1):before{content:"CORE WORKSPACE"}#tabs button:nth-child(2):before{content:"QUANTITATIVE"}#tabs button:nth-child(3):before{content:"IDX MARKET DATA"}#tabs button:nth-child(4):before{content:"PRIVATE MARKETS"}#tabs button:nth-child(5):before{content:"EQUITY RESEARCH"}#tabs button:nth-child(6):before{content:"TIME SERIES"}#tabs button:nth-child(7):before{content:"TIME SERIES SUITE"}#tabs button:nth-child(8):before{content:"RESEARCH SUPPORT"}
+#tabs button:hover{transform:translateY(-2px);border-color:#c36a7c;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+#tabs button[aria-pressed=true]{background:linear-gradient(135deg,rgba(158,49,72,.96),rgba(79,30,45,.98));border-color:#d77a8b;color:#fff;box-shadow:inset 0 1px rgba(255,255,255,.16),0 0 0 2px rgba(184,66,91,.16)}
+#tabs button[aria-pressed=true]:before{color:#f0c994}
+.ai-featured{background:linear-gradient(110deg,rgba(142,47,68,.22),rgba(29,17,23,.97) 58%);border-color:#70404d;border-left-color:#d7ad79;box-shadow:0 16px 38px rgba(0,0,0,.25)}
+.ai-featured-label{color:#d7ad79}.ai-featured-label i{background:#d7ad79;box-shadow:0 0 12px rgba(215,173,121,.65)}
+.ai-featured-link{background:linear-gradient(135deg,#d7ad79,#a97b4d);border-color:#e0bc8e;color:#20130e!important}
+.terminal-bar{background:rgba(11,7,10,.55)}
+button.load{background:linear-gradient(135deg,#c04b63,#8d354b);color:#fff;border:1px solid #d16a7c}
+.links a{border-color:#80505d;color:#d7ad79}.links a:hover{background:#a9435b;color:#fff}
+.timeline{border-left-color:#70404d}.timeline li:before{background:#d7ad79}
+.floating-job{background:linear-gradient(135deg,#d7ad79,#a97b4d);border-color:#edc995;color:#20130e!important}
+@media(max-width:900px){#tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){nav{flex-wrap:nowrap;justify-content:flex-start}#tabs{grid-template-columns:1fr 1fr;gap:8px}#tabs button{min-height:70px;padding:12px;font-size:.78rem}.ai-featured{border-left-width:3px}}
+@media(max-width:380px){#tabs{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -124,7 +167,7 @@ footer{padding:28px 0;color:var(--muted);font:.78rem var(--mono)}
  <div class="wrap header-inner">
   <a class="brand" href="#top">AGUS BUDIANTO <span>ULIL ABSYOR</span></a>
   <nav aria-label="Navigasi utama">
-   <a href="#top">Home</a><a href="#expertise">Expertise</a><a href="#projects-section">Projects</a><a class="nav-cta" href="#terminal-section">Integrated Intelligence ↗</a><a href="https://ai-equity-research-terbaru.streamlit.app/" target="_blank" rel="noopener">AI Equity V2 ↗</a><a href="https://tsfa-dual-market-v3.streamlit.app/" target="_blank" rel="noopener">Time Series ↗</a><a href="#terminal-section">AI Application Lab</a><a href="#career">Career &amp; Opportunities</a><a href="#about">About</a><a class="nav-cta" href="#contact">Contact ↗</a>
+   <a href="#top">Overview</a><a href="#expertise">Industrial Systems</a><a href="#projects-section">Investment Projects</a><a class="nav-cta" href="#terminal-section">Trading Terminal ↗</a><a href="#library">Research Tools</a><a href="#career">Career</a><a href="#about">Profile</a><a class="nav-cta" href="#contact">Contact ↗</a>
   </nav>
  </div>
 </header>
@@ -186,8 +229,8 @@ footer{padding:28px 0;color:var(--muted);font:.78rem var(--mono)}
 </div></section>
 
 <section id="terminal-section"><div class="wrap">
- <div class="section-head"><div><div class="section-no">04 / AI APPLICATION LAB</div><h2>Decision tools.<br>Built to explore.</h2></div><p class="sub">Pilih aplikasi yang tersedia, kemudian muat terminal. Aplikasi dibuka di dalam halaman ini.</p></div>
- <div class="ai-featured"><div class="ai-featured-copy"><span class="ai-featured-label"><i></i> FLAGSHIP INVESTMENT WORKSPACE</span><h3>Integrated Investment Intelligence Terminal</h3><p>Satu pintu menuju IDX Terminal, PE/VC Investment Engine, TSFA Dual Market, dan AI Equity Research V2. Buka workspace terintegrasi untuk riset, valuasi, analisis portofolio, time series, dan investment governance.</p></div><a class="ai-featured-link" href="https://integrated-investment-intelligence.streamlit.app/" target="_blank" rel="noopener">Launch integrated terminal <b>↗</b></a></div>
+ <div class="section-head"><div><div class="section-no">04 / INDUSTRIAL &amp; CAPITAL MARKETS</div><h2>Market intelligence.<br>Operational control.</h2></div><p class="sub">Pusat kendali untuk stock research, IDX market intelligence, portfolio analytics, PE/VC valuation, dan time-series financial analysis. Pilih modul berdasarkan alur kerja, lalu buka terminal secara aman.</p></div>
+ <div class="ai-featured"><div class="ai-featured-copy"><span class="ai-featured-label"><i></i> FLAGSHIP · INDUSTRIAL-GRADE INVESTMENT WORKSPACE</span><h3>Integrated Investment Intelligence Terminal</h3><p>Unified command center untuk IDX equities, US stocks, quantitative research, portfolio risk, private equity &amp; venture capital, time-series analytics, serta investment governance.</p></div><a class="ai-featured-link" href="https://integrated-investment-intelligence.streamlit.app/" target="_blank" rel="noopener">Launch integrated terminal <b>↗</b></a></div>
  <div class="filters" id="tabs" role="group" aria-label="Pilih aplikasi"></div>
  <div class="terminal"><div class="terminal-bar"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span class="address" id="taddr">Loading application registry…</span><a id="tnew" href="#" target="_blank" rel="noopener" hidden>Open in new tab ↗</a></div><div class="terminal-body" id="tbody"></div></div>
  <p class="note">Analisis bersifat edukatif/ilustratif, bukan rekomendasi investasi. Data dapat berasal dari penyedia pihak ketiga dan tidak selalu real-time.</p>
@@ -333,6 +376,6 @@ footer{padding:28px 0;color:var(--muted);font:.78rem var(--mono)}
  fetch("pages.json").then(function(r){return r.json()}).then(function(d){L=d;draw()}).catch(function(){box.textContent="Daftar halaman belum dapat dimuat."});
 })();
 </script>
-<script src="efek-futuristik.js" defer></script>
+<!-- Decorative galaxy/cyber overlay disabled so the industrial maroon-metal theme remains consistent. -->
 </body>
 </html>
