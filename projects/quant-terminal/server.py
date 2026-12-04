@@ -1147,6 +1147,59 @@ _YAHOO_HISTORY_TICKERS = {
     "BTC": "BTC-USD", "IHSG": "^JKSE",
 }
 _YAHOO_HISTORY_PERIODS = {"1y", "2y", "5y", "10y", "max"}
+_YAHOO_MANIFEST_LOCK = threading.Lock()
+_YAHOO_MANIFEST_FILE = ".yahoo_finance_manifest.json"
+
+
+def yahoo_manifest():
+    path = os.path.join(DATA_DIR, _YAHOO_MANIFEST_FILE)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _record_yahoo_history(row, period):
+    """Persist per-symbol Yahoo provenance for the shared Quant Terminal dataset."""
+    path = os.path.join(DATA_DIR, _YAHOO_MANIFEST_FILE)
+    with _YAHOO_MANIFEST_LOCK:
+        manifest = yahoo_manifest()
+        manifest.setdefault("symbols", {})
+        manifest["provider"] = "Yahoo Finance"
+        manifest["updated_at"] = datetime.now(zapi.WIB).isoformat()
+        manifest["period"] = period
+        manifest["symbols"][row["symbol"]] = {
+            "ticker": row["yahoo_ticker"], "last_close_date": row["last_close_date"],
+            "bars_downloaded": row["bars_downloaded"], "file": row["file"],
+            "updated_at": manifest["updated_at"],
+        }
+        temp = path + ".tmp"
+        try:
+            with open(temp, "w", encoding="utf-8") as handle:
+                json.dump(manifest, handle, ensure_ascii=False, indent=2)
+            os.replace(temp, path)
+        finally:
+            if os.path.exists(temp):
+                os.remove(temp)
+
+
+def market_data_status():
+    """Describe the exact shared dataset consumed by all Quant Terminal analytics engines."""
+    manifest = yahoo_manifest()
+    symbols = manifest.get("symbols", {}) if isinstance(manifest.get("symbols", {}), dict) else {}
+    yahoo_loaded = sorted(set(symbols).intersection(PRICES))
+    return {
+        "engine_source": SRC, "bars": len(DATES),
+        "first_date": DATES[0].isoformat() if DATES else None,
+        "last_date": DATES[-1].isoformat() if DATES else None,
+        "loaded_symbols": sorted(PRICES), "loaded_symbol_count": len(PRICES),
+        "yahoo_symbols": yahoo_loaded, "yahoo_symbol_count": len(yahoo_loaded),
+        "yahoo_manifest_updated_at": manifest.get("updated_at"),
+        "yahoo_period": manifest.get("period"), "dropped": list(DROPPED),
+    }
+
 
 def yahoo_history_ticker(code):
     code = str(code).strip().upper()
@@ -1238,12 +1291,14 @@ def yahoo_history_one(code, period="5y"):
     latest_close = float(latest_values[0])
     previous_close = float(previous_values[0]) if previous_values else None
     daily_change_pct = ((latest_close / previous_close) - 1) * 100 if previous_close else None
-    return {"symbol": code, "yahoo_ticker": ticker, "bars_downloaded": len(incoming),
-            "bars_saved": len(merged), "first_date": min(incoming), "last_date": max(incoming),
-            "last_close_date": latest_day, "last_close": latest_close,
-            "previous_close": previous_close, "daily_change_pct": daily_change_pct,
-            "last_bar_note": "Candle harian Yahoo; dapat masih berjalan selama sesi bursa." if latest_day == datetime.now(exchange_tz).date().isoformat() else "Candle harian terakhir yang tersedia dari Yahoo Finance.",
-            "file": filename}
+    row = {"symbol": code, "yahoo_ticker": ticker, "bars_downloaded": len(incoming),
+           "bars_saved": len(merged), "first_date": min(incoming), "last_date": max(incoming),
+           "last_close_date": latest_day, "last_close": latest_close,
+           "previous_close": previous_close, "daily_change_pct": daily_change_pct,
+           "last_bar_note": "Candle harian Yahoo; dapat masih berjalan selama sesi bursa." if latest_day == datetime.now(exchange_tz).date().isoformat() else "Candle harian terakhir yang tersedia dari Yahoo Finance.",
+           "file": filename}
+    _record_yahoo_history(row, period)
+    return row
 
 def yahoo_history_sync(body):
     raw = body.get("codes", [""])[0] if isinstance(body, dict) else ""
@@ -1269,6 +1324,7 @@ def yahoo_history_sync(body):
     return {"ok": bool(rows), "source": "Yahoo Finance historical daily",
             "period": period, "requested": codes, "rows": rows, "errors": errors,
             "engine_source_after_reload": SRC, "engine_bars_after_reload": len(DATES),
+            "market_data_status": market_data_status(),
             "note": "Yahoo data tersimpan sebagai CSV lokal. Streamlit Community Cloud memakai filesystem ephemeral; unduh ulang jika instance di-reset."}
 
 def zapi_status():
