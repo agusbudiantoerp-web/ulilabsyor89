@@ -14,6 +14,7 @@ if ROOT not in sys.path:
 
 import server
 import zapi
+import market_universe
 
 
 class ZapiFreshnessTests(unittest.TestCase):
@@ -597,6 +598,63 @@ class StreamlitReleaseTests(unittest.TestCase):
         self.assertNotIn("onrender.com", config)
         self.assertIn('window.QT_API_BASE = "";', config)
         self.assertIn("QT_STREAMLIT_APP_URL", config)
+
+
+class DynamicMarketUniverseTests(unittest.TestCase):
+    def test_nasdaq_and_otherlisted_parser_filters_test_issues_and_etfs(self):
+        nasdaq = "Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares\\nAAPL|Apple Inc.|Q|N|N|100|N|N\\nFAKE|Fake Test Inc.|Q|Y|N|100|N|N\\nFUND|Example ETF|Q|N|N|100|Y|N\\n"
+        other = "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\\nBRK.B|Berkshire Hathaway Inc.|N|BRK.B|N|100|N|BRK.B\\n"
+        with tempfile.TemporaryDirectory() as td, patch.object(market_universe, "_get", side_effect=[
+            json.dumps({"data":[{"StockCode":"BBCA","StockName":"Bank Central Asia Tbk."}]}),
+            nasdaq, other
+        ]):
+            result = market_universe.refresh_market_universe(td)
+            self.assertEqual([x["symbol"] for x in result["IDX"]], ["BBCA"])
+            self.assertIn("AAPL", [x["symbol"] for x in result["USA"]])
+            self.assertIn("BRK.B", [x["symbol"] for x in result["USA"]])
+            self.assertNotIn("FAKE", [x["symbol"] for x in result["USA"]])
+            self.assertNotIn("FUND", [x["symbol"] for x in result["USA"]])
+
+    def test_dynamic_registry_maps_idx_and_us_yahoo_tickers(self):
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, market_universe.FILE_NAME), "w", encoding="utf-8") as handle:
+                json.dump({"IDX":[{"symbol":"BBCA","yahoo_ticker":"BBCA.JK"}],
+                           "USA":[{"symbol":"BRK.B","yahoo_ticker":"BRK-B"}]}, handle)
+            with patch.object(server, "DATA_DIR", td):
+                self.assertEqual(server.yahoo_history_ticker("BBCA"), "BBCA.JK")
+                self.assertEqual(server.yahoo_history_ticker("BRK.B"), "BRK-B")
+
+    def test_full_universe_screener_reads_each_symbol_without_shared_date_intersection(self):
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, market_universe.FILE_NAME), "w", encoding="utf-8") as handle:
+                json.dump({"IDX":[{"symbol":"BBCA"},{"symbol":"IPO1"}]}, handle)
+            for symbol, count in (("BBCA", 320), ("IPO1", 220)):
+                with open(os.path.join(td, symbol + ".JK.csv"), "w", encoding="utf-8") as handle:
+                    handle.write("Date,Close,Volume\\n")
+                    for i in range(count):
+                        handle.write(f"2025-01-{(i % 28)+1:02d},{100+i*0.1},1000\\n")
+            with patch.object(server, "DATA_DIR", td):
+                result = server.screen_full_universe("IDX")
+            self.assertEqual(result["requested"], 2)
+            self.assertEqual(result["eligible"], 2)
+            self.assertEqual({row["symbol"] for row in result["rows"]}, {"BBCA","IPO1"})
+
+    def test_quantitative_matrix_returns_grid_and_pairwise_correlation(self):
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, market_universe.FILE_NAME), "w", encoding="utf-8") as handle:
+                json.dump({"IDX":[{"symbol":"AAA"},{"symbol":"BBB"}]}, handle)
+            for symbol, multiplier in (("AAA",1.0),("BBB",1.4)):
+                with open(os.path.join(td, symbol + ".JK.csv"), "w", encoding="utf-8") as handle:
+                    handle.write("Date,Close,Volume\\n")
+                    for i in range(330):
+                        price=100*multiplier + i*0.2*multiplier + ((i%9)-4)*0.03*multiplier
+                        handle.write(f"2025-{(i//28)+1:02d}-{(i%28)+1:02d},{price},10000\\n")
+            with patch.object(server, "DATA_DIR", td):
+                result = server.quantitative_research_matrix(["AAA","BBB"],"IDX","sma")
+            self.assertEqual(result["eligible_symbols"],2)
+            self.assertEqual(len(result["grid"]),len(result["fast_values"]))
+            self.assertEqual(len(result["correlation"]),2)
+            self.assertEqual(len(result["correlation"][0]),2)
 
 
 class YahooFinanceHistoricalImportTests(unittest.TestCase):
