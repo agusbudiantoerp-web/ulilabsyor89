@@ -1439,6 +1439,9 @@ class H(BaseHTTPRequestHandler):
                 self.send_error(403, "token tidak valid"); return
             self._send(json.dumps(zapi_market(parse_qs(u.query))).encode()); return
         if u.path in API:
+            if SRC != "CSV":
+                self._send(json.dumps({"error": "Market data belum aktif. Analytics dikunci karena sumber engine masih simulasi. Muat histori CSV Yahoo Finance terlebih dahulu."}).encode(), code=503)
+                return
             qd = parse_qs(u.query)
             if u.path == "/api/orderflow" and qd.get("src", [""])[0] == "zapi" and not self._token_ok():
                 self.send_error(403, "token tidak valid"); return
