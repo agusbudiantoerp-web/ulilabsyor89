@@ -632,7 +632,7 @@ class DynamicMarketUniverseTests(unittest.TestCase):
                 with open(os.path.join(td, symbol + ".JK.csv"), "w", encoding="utf-8") as handle:
                     handle.write("Date,Close,Volume\\n")
                     for i in range(count):
-                        handle.write(f"2025-01-{(i % 28)+1:02d},{100+i*0.1},1000\\n")
+                        day = date(2025, 1, 1) + __import__("datetime").timedelta(days=i)\n                        handle.write(f"{day.isoformat()},{100+i*0.1},1000\\n")
             with patch.object(server, "DATA_DIR", td):
                 result = server.screen_full_universe("IDX")
             self.assertEqual(result["requested"], 2)
@@ -648,7 +648,7 @@ class DynamicMarketUniverseTests(unittest.TestCase):
                     handle.write("Date,Close,Volume\\n")
                     for i in range(330):
                         price=100*multiplier + i*0.2*multiplier + ((i%9)-4)*0.03*multiplier
-                        handle.write(f"2025-{(i//28)+1:02d}-{(i%28)+1:02d},{price},10000\\n")
+                        day = date(2025, 1, 1) + __import__("datetime").timedelta(days=i)\n                        handle.write(f"{day.isoformat()},{price},10000\\n")
             with patch.object(server, "DATA_DIR", td):
                 result = server.quantitative_research_matrix(["AAA","BBB"],"IDX","sma")
             self.assertEqual(result["eligible_symbols"],2)
