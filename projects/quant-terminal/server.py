@@ -422,6 +422,110 @@ def screen(grp):
                         up=c[-1] > sum(c[-50:]) / 50 > sum(c[-200:]) / 200, brk=brk))
     return out
 
+def _read_universe_history(symbol, market):
+    """Read one symbol's own daily history; unlike the shared loader this never aligns IPO dates."""
+    filename = symbol + (".JK" if market == "IDX" else "") + ".csv"
+    path = os.path.join(DATA_DIR, filename)
+    rows = {}
+    with open(path, newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        headers = {str(key).strip().lower(): key for key in (reader.fieldnames or [])}
+        if "date" not in headers or "close" not in headers:
+            raise ValueError("CSV tidak memiliki kolom Date/Close.")
+        for row in reader:
+            try:
+                day = str(row.get(headers["date"], ""))[:10]
+                close = float(str(row.get(headers["close"], "")).replace(",", ""))
+                volume = float(str(row.get(headers.get("volume"), 0) or 0).replace(",", "")) if "volume" in headers else 0.0
+                if day and math.isfinite(close) and close > 0 and math.isfinite(volume) and volume >= 0:
+                    rows[day] = (close, volume)
+            except (TypeError, ValueError):
+                continue
+    dates = sorted(rows)
+    return dates, [rows[day][0] for day in dates], [rows[day][1] for day in dates]
+
+
+def screen_full_universe(market):
+    """Full-directory screener based on each ticker's own CSV, including recent IPOs."""
+    rows, errors = [], []
+    for symbol in available_universe_symbols(market):
+        try:
+            dates, prices, volumes = _read_universe_history(symbol, market)
+            if len(prices) < 210:
+                errors.append({"symbol": symbol, "bars": len(prices), "status": "Histori < 210 bar"})
+                continue
+            volume_avg = sum(volumes[-21:-1]) / 20 if len(volumes) >= 21 else 0
+            vr = volumes[-1] / volume_avg if volume_avg > 0 else None
+            rows.append(dict(symbol=symbol, market=market, last=prices[-1], date=dates[-1],
+                             return_1m=prices[-1] / prices[-22] - 1,
+                             return_3m=prices[-1] / prices[-64] - 1, rsi14=rsi14(prices),
+                             distance_52w=prices[-1] / max(prices[-252:]) - 1,
+                             volume_ratio=vr, avg_value_20d=prices[-1] * (sum(volumes[-20:]) / min(20, len(volumes))),
+                             above_sma50=prices[-1] > sum(prices[-50:]) / 50,
+                             above_sma200=prices[-1] > sum(prices[-200:]) / 200))
+        except FileNotFoundError:
+            errors.append({"symbol": symbol, "bars": 0, "status": "Belum diunduh"})
+        except Exception as exc:
+            errors.append({"symbol": symbol, "bars": 0, "status": str(exc)[:180]})
+    rows.sort(key=lambda row: (row.get("return_1m") is not None, row.get("return_1m", 0)), reverse=True)
+    return {"market": market, "requested": len(available_universe_symbols(market)),
+            "eligible": len(rows), "rows": rows, "errors": errors}
+
+
+def quantitative_research_matrix(symbols, market, strat="sma", stop=3.0, capital=100000000.0, fee=0.05, vm=1.5):
+    """Cross-sectional mean-Sharpe parameter grid plus pairwise daily-return correlation."""
+    selected = list(dict.fromkeys(str(item).strip().upper() for item in symbols if str(item).strip()))[:30]
+    fs, ss, labels, valid = grid_for(strat)
+    histories, returns, per_symbol = {}, {}, []
+    for symbol in selected:
+        try:
+            dates, prices, volumes = _read_universe_history(symbol, market)
+            if len(prices) < 300:
+                per_symbol.append({"symbol": symbol, "status": "Histori < 300 bar", "bars": len(prices)})
+                continue
+            if strat in NEEDV and not any(volumes):
+                per_symbol.append({"symbol": symbol, "status": "Volume tidak tersedia", "bars": len(prices)})
+                continue
+            histories[symbol] = (dates, prices, volumes)
+            returns[symbol] = {dates[i]: prices[i] / prices[i - 1] - 1
+                               for i in range(1, len(prices)) if prices[i - 1] > 0}
+            per_symbol.append({"symbol": symbol, "status": "OK", "bars": len(prices), "last_date": dates[-1]})
+        except Exception as exc:
+            per_symbol.append({"symbol": symbol, "status": str(exc)[:160], "bars": 0})
+    grid, counts = [], []
+    for fast_value in fs:
+        row = []
+        for slow_value in ss:
+            scores = []
+            if valid(fast_value, slow_value):
+                for symbol, (_, prices, volumes) in histories.items():
+                    sig = signals(strat, prices, volumes, fast_value, slow_value, vm, market == "IDX")
+                    equity, trades, _, _ = backtest(prices, sig, stop, capital, fee / 100,
+                                                     100 if market == "IDX" else 0,
+                                                     market == "IDX", False)
+                    score = stats(equity, trades).get("sharpe")
+                    if score is not None and math.isfinite(score):
+                        scores.append(score)
+            row.append(sum(scores) / len(scores) if scores else None)
+            counts.append(len(scores))
+        grid.append(row)
+    corr, corr_symbols, overlap_counts = [], list(histories), []
+    for left in corr_symbols:
+        row = []
+        for right in corr_symbols:
+            common = sorted(set(returns[left]).intersection(returns[right]))
+            value = _correlation([returns[left][day] for day in common],
+                                 [returns[right][day] for day in common]) if len(common) >= 60 else None
+            row.append(value)
+            overlap_counts.append({"pair": left + " / " + right, "common_days": len(common)})
+        corr.append(row)
+    return {"market": market, "strategy": strat, "fast_values": fs, "slow_values": ss,
+            "fast_label": labels[0], "slow_label": labels[1], "grid": grid,
+            "grid_valid_counts": counts, "correlation_symbols": corr_symbols,
+            "correlation": corr, "symbol_status": per_symbol,
+            "eligible_symbols": len(histories), "requested_symbols": len(selected),
+            "overlap_days": overlap_counts}
+
 
 def payload(q):
     g = lambda k, d: type(d)(q.get(k, [d])[0])
