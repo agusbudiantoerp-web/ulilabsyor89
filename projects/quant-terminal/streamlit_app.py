@@ -186,14 +186,32 @@ if main_result:
             show_table(main_result.get("screen",[]),"Fundamental technical screener")
         else:
             st.warning("Market monitor dan screener disembunyikan karena engine masih memakai harga simulasi/hardcoded. Ambil data Yahoo Finance terlebih dahulu agar angka contoh tidak terbaca sebagai harga IDX.")
-        with st.expander("Parameter optimisation grid & correlation matrix"):
+        with st.expander("Parameter optimisation grid & correlation matrix", expanded=True):
+            st.markdown("**Optimisation grid — Sharpe ratio**")
             fs,ss,grid=main_result.get("fs",[]),main_result.get("ss",[]),main_result.get("grid",[])
-            if grid and fs and ss:
+            if grid and fs and ss and len(grid)==len(fs) and all(isinstance(row,(list,tuple)) and len(row)==len(ss) for row in grid):
                 gdf=pd.DataFrame(grid,index=fs,columns=ss)
+                gdf.index.name="Fast / parameter"
+                gdf.columns.name="Slow / parameter"
                 st.plotly_chart(px.imshow(gdf,aspect="auto",labels={"x":"Slow","y":"Fast","color":"Sharpe"},title="Optimisation grid — Sharpe"),use_container_width=True)
+                display_grid=gdf.copy()
+                display_grid.insert(0,"Fast / parameter",display_grid.index)
+                st.dataframe(display_grid.reset_index(drop=True).round(4).fillna("—").astype(str),use_container_width=True,hide_index=True)
+                st.caption(f"Grid {len(fs)} × {len(ss)} · {int(gdf.notna().to_numpy().sum())} nilai Sharpe tersedia.")
+            else:
+                st.warning("Grid optimisasi belum tersedia atau dimensinya tidak cocok. Jalankan ulang backtest dan periksa histori instrumen.")
+            st.divider()
+            st.markdown("**Return correlation**")
             syms=main_result.get("syms",[]); corr=main_result.get("corr",[])
-            if corr and syms:
-                st.plotly_chart(px.imshow(pd.DataFrame(corr,index=syms,columns=syms),zmin=-1,zmax=1,color_continuous_scale="RdBu",title="Return correlation"),use_container_width=True)
+            if corr and syms and len(corr)==len(syms) and all(isinstance(row,(list,tuple)) and len(row)==len(syms) for row in corr):
+                corr_df=pd.DataFrame(corr,index=syms,columns=syms)
+                st.plotly_chart(px.imshow(corr_df,zmin=-1,zmax=1,color_continuous_scale="RdBu",title="Return correlation"),use_container_width=True)
+                corr_display=corr_df.copy()
+                corr_display.insert(0,"Symbol",corr_display.index)
+                st.dataframe(corr_display.reset_index(drop=True).round(4).fillna("—").astype(str),use_container_width=True,hide_index=True)
+                st.caption(f"Matriks korelasi {len(syms)} × {len(syms)} · {int(corr_df.notna().to_numpy().sum())} pasangan tersedia.")
+            else:
+                st.warning("Matriks korelasi belum tersedia. Periksa jumlah simbol yang termuat dan kesamaan tanggal historis.")
 else:
     st.info("Atur instrumen dan parameter pada sidebar, lalu klik **Run backtest**. Hasil utama akan muncul di sini.")
 
