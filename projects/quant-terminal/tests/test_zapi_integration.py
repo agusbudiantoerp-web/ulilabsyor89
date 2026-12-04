@@ -601,6 +601,13 @@ class StreamlitReleaseTests(unittest.TestCase):
 
 
 class DynamicMarketUniverseTests(unittest.TestCase):
+    def test_idx_primary_endpoint_nested_data_envelope(self):
+        payload = {"data":{"data":[{"StockCode":"BBCA","StockName":"Bank Central Asia"},
+                                  {"StockCode":"BBRI","StockName":"Bank Rakyat Indonesia"}],
+                           "recordsTotal":2}}
+        self.assertEqual([row["StockCode"] for row in market_universe._records(payload)],
+                         ["BBCA","BBRI"])
+
     def test_nasdaq_and_otherlisted_parser_filters_test_issues_and_etfs(self):
         nasdaq = "Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares\nAAPL|Apple Inc.|Q|N|N|100|N|N\nFAKE|Fake Test Inc.|Q|Y|N|100|N|N\nFUND|Example ETF|Q|N|N|100|Y|N\n"
         other = "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\nBRK.B|Berkshire Hathaway Inc.|N|BRK.B|N|100|N|BRK.B\n"
