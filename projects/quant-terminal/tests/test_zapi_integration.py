@@ -694,4 +694,23 @@ class YahooManifestTests(unittest.TestCase):
         source = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
         self.assertIn('if SRC != "CSV":', source)
         self.assertIn('code=503', source)
+    def test_backtest_csv_uses_adjusted_close_but_reports_raw_market_close(self):
+        with tempfile.TemporaryDirectory() as td:
+            stamp1 = int(datetime(2025, 1, 2, 0, 0).timestamp())
+            stamp2 = int(datetime(2025, 1, 3, 0, 0).timestamp())
+            payload = {"chart": {"result": [{
+                "meta": {"exchangeTimezoneName": "Asia/Jakarta"},
+                "timestamp": [stamp1, stamp2],
+                "indicators": {
+                    "quote": [{"close": [9000, 9100], "volume": [1000, 1200]}],
+                    "adjclose": [{"adjclose": [8800, 8900]}],
+                }
+            }], "error": None}}
+            with patch.object(server, "DATA_DIR", td), patch.object(server.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode())):
+                row = server.yahoo_history_one("BBCA", "5y")
+            self.assertEqual(row["last_close"], 9100.0)
+            self.assertEqual(row["last_adjusted_close"], 8900.0)
+            self.assertAlmostEqual(row["daily_change_pct"], (9100 / 9000 - 1) * 100)
+            with open(os.path.join(td, "BBCA.JK.csv"), encoding="utf-8") as handle:
+                self.assertIn(",8900.0,1200.0", handle.read())
 
