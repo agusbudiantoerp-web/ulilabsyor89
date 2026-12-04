@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from universe import LQ45, AR_BANDS, ARB_BANDS, SECTORS, STRESS_WINDOWS
+import market_universe
 import hmac, secrets
 import urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1201,14 +1202,40 @@ def market_data_status():
     }
 
 
+def market_universe_status():
+    data = market_universe.load_market_universe(DATA_DIR)
+    symbols = market_universe.universe_symbols(data)
+    return {"updated_at": data.get("updated_at"), "idx_count": len(symbols.get("IDX", [])),
+            "usa_count": len(symbols.get("USA", [])), "errors": data.get("errors", []),
+            "sources": data.get("sources", {})}
+
+
+def refresh_market_universe():
+    return market_universe.refresh_market_universe(DATA_DIR)
+
+
+def available_universe_symbols(market):
+    data = market_universe.load_market_universe(DATA_DIR)
+    symbols = market_universe.universe_symbols(data)
+    if market == "IDX":
+        return symbols.get("IDX") or sorted(set(IDX) | set(LQ45))
+    if market == "USA":
+        return symbols.get("USA") or sorted(GLOBAL)
+    return []
+
+
 def yahoo_history_ticker(code):
     code = str(code).strip().upper()
     known_idx = set(IDX) | set(LQ45)
     known_global = set(GLOBAL)
-    if code not in known_idx and code not in known_global:
+    registry = market_universe.load_market_universe(DATA_DIR)
+    dynamic_ticker = market_universe.yahoo_ticker_for(code, registry)
+    if code not in known_idx and code not in known_global and not dynamic_ticker:
         raise ValueError("Simbol tidak terdaftar di universe Quant Terminal: " + code)
     if code in _YAHOO_HISTORY_TICKERS:
         return _YAHOO_HISTORY_TICKERS[code]
+    if dynamic_ticker:
+        return dynamic_ticker
     return code + ".JK" if code in known_idx and code != "IHSG" else code
 
 def yahoo_history_one(code, period="5y"):
@@ -1267,7 +1294,7 @@ def yahoo_history_one(code, period="5y"):
     os.makedirs(DATA_DIR, exist_ok=True)
     # IHSG is an IDX instrument too; keep the .JK suffix so csv_prices()
     # classifies it as IDX rather than Global.
-    filename = code + (".JK" if code in (set(IDX) | set(LQ45)) else "") + ".csv"
+    filename = code + (".JK" if ticker.endswith(".JK") else "") + ".csv"
     filepath = os.path.join(DATA_DIR, filename)
     merged = {}
     if os.path.exists(filepath):
@@ -1314,7 +1341,9 @@ def yahoo_history_sync(body):
     period = str(body.get("period", ["5y"])[0] if isinstance(body, dict) else "5y")
     if period not in _YAHOO_HISTORY_PERIODS:
         period = "5y"
-    known_symbols = set(IDX) | set(LQ45) | set(GLOBAL)
+    registry = market_universe.load_market_universe(DATA_DIR)
+    dynamic_symbols = set(market_universe.universe_symbols(registry).get("IDX", [])) | set(market_universe.universe_symbols(registry).get("USA", []))
+    known_symbols = set(IDX) | set(LQ45) | set(GLOBAL) | dynamic_symbols
     codes = list(dict.fromkeys(x.strip().upper() for x in str(raw).replace(";", ",").split(",")
                                if x.strip().upper() in known_symbols))[:30]
     if not codes:
