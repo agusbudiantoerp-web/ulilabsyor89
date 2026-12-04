@@ -16,8 +16,8 @@
   },
   {
     "nama": "Quant Terminal",
-    "deskripsi": "Terminal riset kuantitatif: backtest, walk-forward, portofolio, Monte Carlo, dan stress test saham IDX. Python berjalan penuh di browser Anda (tanpa server). Data harian dari file CSV (bukan kuotasi pasar real-time).",
-    "url": "https://agusbudiantoerp-web.github.io/AgusBudianto/projects/quant-terminal/index.html"
+    "deskripsi": "Platform riset kuantitatif saham IDX dan USA: Yahoo Finance historical data, full-universe screener, strategy backtesting, walk-forward, portfolio analytics, Monte Carlo, stress testing, cross-sectional parameter optimisation, dan pairwise return correlation. Aplikasi interaktif berjalan di Streamlit Community Cloud; histori data perlu disinkronkan dan ketersediaan ticker mengikuti cakupan Yahoo Finance.",
+    "url": "https://quant-terminal-intel.streamlit.app/"
   },
   {
     "nama": "TSFA Dual Market V3",
