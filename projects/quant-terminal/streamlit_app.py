@@ -530,7 +530,7 @@ with tabs[12]:
     st.subheader("Perbarui seluruh universe Quant Terminal")
     st.caption("Mengunduh histori harian Yahoo Finance untuk seluruh simbol IDX dan Global yang terdaftar, dalam batch maksimal 30 simbol agar sesuai batas engine. Simbol yang tidak tersedia akan dicatat sebagai error; tidak diganti dengan harga simulasi.")
     if st.button("🌐 Update ALL market symbols from Yahoo Finance", type="primary", key="qt_yahoo_all_universe"):
-        universe_codes = list(dict.fromkeys(engine.GROUPS.get("IDX", []) + engine.GROUPS.get("Global", [])))
+        universe_codes = list(dict.fromkeys(list(engine.IDX.keys()) + list(engine.LQ45) + list(engine.GLOBAL.keys())))
         batches = [universe_codes[i:i + 30] for i in range(0, len(universe_codes), 30)]
         all_rows, all_errors = [], []
         progress = st.progress(0, text="Menyiapkan pembaruan universe Yahoo Finance…")
