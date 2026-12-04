@@ -244,7 +244,7 @@ with tabs[0]:
     group_labels={"Saham Indonesia (IDX)":"IDX","Global / Crypto":"Global"}
     available_groups=[label for label,key in group_labels.items() if key in engine.GROUPS]
     default_group=available_groups.index("Saham Indonesia (IDX)") if "Saham Indonesia (IDX)" in available_groups else 0
-    selected_group=st.selectbox("Market group",available_groups,index=default_group,key="screen_group")
+    selected_group=st.selectbox("Market group",available_groups,index=default_group,key="screen_group_v2")
     grp=group_labels[selected_group]
     screen_symbols=list(engine.GROUPS.get(grp, []))
     st.caption(f"Engine data source: {engine.SRC} · last common trading date: {engine.DATES[-1].isoformat() if engine.DATES else 'N/A'} · available symbols: {len(screen_symbols)}")
