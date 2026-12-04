@@ -602,8 +602,8 @@ class StreamlitReleaseTests(unittest.TestCase):
 
 class DynamicMarketUniverseTests(unittest.TestCase):
     def test_nasdaq_and_otherlisted_parser_filters_test_issues_and_etfs(self):
-        nasdaq = "Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares\\nAAPL|Apple Inc.|Q|N|N|100|N|N\\nFAKE|Fake Test Inc.|Q|Y|N|100|N|N\\nFUND|Example ETF|Q|N|N|100|Y|N\\n"
-        other = "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\\nBRK.B|Berkshire Hathaway Inc.|N|BRK.B|N|100|N|BRK.B\\n"
+        nasdaq = "Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot Size|ETF|NextShares\nAAPL|Apple Inc.|Q|N|N|100|N|N\nFAKE|Fake Test Inc.|Q|Y|N|100|N|N\nFUND|Example ETF|Q|N|N|100|Y|N\n"
+        other = "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol\nBRK.B|Berkshire Hathaway Inc.|N|BRK.B|N|100|N|BRK.B\n"
         with tempfile.TemporaryDirectory() as td, patch.object(market_universe, "_get", side_effect=[
             json.dumps({"data":[{"StockCode":"BBCA","StockName":"Bank Central Asia Tbk."}]}),
             nasdaq, other
@@ -630,9 +630,10 @@ class DynamicMarketUniverseTests(unittest.TestCase):
                 json.dump({"IDX":[{"symbol":"BBCA"},{"symbol":"IPO1"}]}, handle)
             for symbol, count in (("BBCA", 320), ("IPO1", 220)):
                 with open(os.path.join(td, symbol + ".JK.csv"), "w", encoding="utf-8") as handle:
-                    handle.write("Date,Close,Volume\\n")
+                    handle.write("Date,Close,Volume\n")
                     for i in range(count):
-                        day = date(2025, 1, 1) + __import__("datetime").timedelta(days=i)\n                        handle.write(f"{day.isoformat()},{100+i*0.1},1000\\n")
+                        day = date(2025, 1, 1) + __import__("datetime").timedelta(days=i)
+                        handle.write(f"{day.isoformat()},{100+i*0.1},1000\n")
             with patch.object(server, "DATA_DIR", td):
                 result = server.screen_full_universe("IDX")
             self.assertEqual(result["requested"], 2)
@@ -645,10 +646,11 @@ class DynamicMarketUniverseTests(unittest.TestCase):
                 json.dump({"IDX":[{"symbol":"AAA"},{"symbol":"BBB"}]}, handle)
             for symbol, multiplier in (("AAA",1.0),("BBB",1.4)):
                 with open(os.path.join(td, symbol + ".JK.csv"), "w", encoding="utf-8") as handle:
-                    handle.write("Date,Close,Volume\\n")
+                    handle.write("Date,Close,Volume\n")
                     for i in range(330):
                         price=100*multiplier + i*0.2*multiplier + ((i%9)-4)*0.03*multiplier
-                        day = date(2025, 1, 1) + __import__("datetime").timedelta(days=i)\n                        handle.write(f"{day.isoformat()},{price},10000\\n")
+                        day = date(2025, 1, 1) + __import__("datetime").timedelta(days=i)
+                        handle.write(f"{day.isoformat()},{price},10000\n")
             with patch.object(server, "DATA_DIR", td):
                 result = server.quantitative_research_matrix(["AAA","BBB"],"IDX","sma")
             self.assertEqual(result["eligible_symbols"],2)
