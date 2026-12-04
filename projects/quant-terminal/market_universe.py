@@ -118,6 +118,13 @@ def refresh_market_universe(data_dir):
         except Exception as exc:
             result["errors"].append({"market": market, "error": str(exc)[:300]})
     result["USA"] = list({row["symbol"]: row for row in result["USA"]}.values())
+    previous = load_market_universe(data_dir)
+    if not result["IDX"] and previous.get("IDX"):
+        result["IDX"] = previous["IDX"]
+        result["errors"].append({"market": "IDX", "error": "Menggunakan master IDX tersimpan karena endpoint bursa gagal; refresh berikutnya untuk mencoba kembali."})
+    if not result["USA"] and previous.get("USA"):
+        result["USA"] = previous["USA"]
+        result["errors"].append({"market": "USA", "error": "Menggunakan master USA tersimpan karena Nasdaq Trader gagal; refresh berikutnya untuk mencoba kembali."})
     if not result["USA"]:
         result["errors"].append({"market": "USA", "error": "Tidak ada simbol USA valid dari Nasdaq Trader."})
 
