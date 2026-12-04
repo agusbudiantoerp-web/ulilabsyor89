@@ -131,7 +131,7 @@ DATES, PRICES, VOL, GROUPS, SRC = csv_prices() or sim_prices()
 
 
 def reload_data():
-    """Muat ulang data setelah sinkronisasi Zapi menulis CSV baru."""
+    """Muat ulang dataset historis setelah Yahoo Finance atau Zapi menulis CSV baru."""
     global DATES, PRICES, VOL, GROUPS, SRC
     DATES, PRICES, VOL, GROUPS, SRC = csv_prices() or sim_prices()
 
