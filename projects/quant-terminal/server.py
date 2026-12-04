@@ -1244,7 +1244,7 @@ def yahoo_history_one(code, period="5y"):
         exchange_tz = ZoneInfo(timezone_name)
     except Exception:
         exchange_tz = zapi.WIB
-    incoming = {}
+    incoming, raw_incoming = {}, {}
     for i, stamp in enumerate(stamps):
         close = closes[i] if i < len(closes) else None
         if close is None:
@@ -1259,6 +1259,7 @@ def yahoo_history_one(code, period="5y"):
             day = datetime.fromtimestamp(int(stamp), exchange_tz).date().isoformat()
             # Store adjusted close for corporate-action-aware backtests; report raw market close separately.
             incoming[day] = (adjusted, volume)
+            raw_incoming[day] = close
         except (TypeError, ValueError, OverflowError):
             continue
     if not incoming:
@@ -1294,14 +1295,14 @@ def yahoo_history_one(code, period="5y"):
             os.remove(temp_path)
     ordered_incoming = sorted(incoming.items())
     latest_day, latest_values = ordered_incoming[-1]
-    previous_values = ordered_incoming[-2][1] if len(ordered_incoming) > 1 else None
-    latest_close = float(latest_values[0])
-    previous_close = float(previous_values[0]) if previous_values else None
-    daily_change_pct = ((latest_close / previous_close) - 1) * 100 if previous_close else None
-    raw_latest = float(closes[stamps.index(stamps[-1])]) if stamps and stamps[-1] in stamps and closes and closes[-1] is not None else latest_close
+    previous_day = ordered_incoming[-2][0] if len(ordered_incoming) > 1 else None
+    raw_latest = float(raw_incoming[latest_day])
+    previous_close = float(raw_incoming[previous_day]) if previous_day else None
+    latest_adjusted_close = float(latest_values[0])
+    daily_change_pct = ((raw_latest / previous_close) - 1) * 100 if previous_close else None
     row = {"symbol": code, "yahoo_ticker": ticker, "bars_downloaded": len(incoming),
            "bars_saved": len(merged), "first_date": min(incoming), "last_date": max(incoming),
-           "last_close_date": latest_day, "last_close": raw_latest, "last_adjusted_close": latest_close,
+           "last_close_date": latest_day, "last_close": raw_latest, "last_adjusted_close": latest_adjusted_close,
            "previous_close": previous_close, "daily_change_pct": daily_change_pct,
            "last_bar_note": "Candle harian Yahoo; dapat masih berjalan selama sesi bursa." if latest_day == datetime.now(exchange_tz).date().isoformat() else "Candle harian terakhir yang tersedia dari Yahoo Finance.",
            "file": filename}
