@@ -488,7 +488,7 @@ st.caption(f"Ulilabsyor · Quant Terminal · WIB {datetime.now(WIB).strftime('%Y
 with tabs[12]:
     st.subheader("Yahoo Finance — historical market data")
     st.caption("Unduh OHLCV harian dari Yahoo Finance untuk memperbarui dataset backtest. Tidak memerlukan ZAPI_KEY.")
-    yahoo_universe = engine.GROUPS.get("IDX", []) + engine.GROUPS.get("Global", [])
+    yahoo_universe = list(dict.fromkeys(list(engine.IDX.keys()) + list(engine.LQ45) + list(engine.GLOBAL.keys())))
     yahoo_default = [x for x in DEFAULT_WATCH if x in yahoo_universe][:10]
     yahoo_codes = st.multiselect("Pilih saham / aset", yahoo_universe, default=yahoo_default, max_selections=30, key="yahoo_history_symbols")
     yahoo_period = st.selectbox("Rentang historis", ["1y", "2y", "5y", "10y", "max"], index=2, key="yahoo_history_period")
