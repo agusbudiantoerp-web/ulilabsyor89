@@ -49,7 +49,7 @@ def _records(payload):
 
 def _clean_symbol(value):
     symbol = str(value or "").strip().upper()
-    if not re.fullmatch(r"[A-Z0-9]{1,6}", symbol):
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,9}", symbol):
         return ""
     return symbol
 
