@@ -650,6 +650,15 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         reload.assert_called_once()
         self.assertEqual(result["rows"][0]["symbol"], "BBCA")
 
+    def test_idx_screener_returns_indonesian_equities_from_loaded_csv(self):
+        prices = [100.0 + i * 0.2 + (i % 7) * 0.05 for i in range(300)]
+        with patch.object(server, "GROUPS", {"IDX": ["BBCA", "BBRI"], "Global": ["BTC"]}), \
+             patch.object(server, "PRICES", {"BBCA": prices, "BBRI": prices, "BTC": prices}), \
+             patch.object(server, "VOL", {"BBCA": [1000.0] * 300, "BBRI": [1200.0] * 300}):
+            rows = server.screen("IDX")
+        self.assertEqual({row["s"] for row in rows}, {"BBCA", "BBRI"})
+        self.assertTrue(all(row["last"] > 0 for row in rows))
+
     def test_streamlit_exposes_yahoo_historical_download_without_zapi(self):
         app_path = os.path.join(ROOT, "streamlit_app.py")
         with open(app_path, encoding="utf-8") as handle:
@@ -661,6 +670,10 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertIn("Yahoo daily close", app)
         self.assertIn("Refresh Yahoo data + run screener", app)
         self.assertIn("Run screener from loaded Yahoo CSV", app)
+        self.assertIn('group_labels={"Saham Indonesia (IDX)":"IDX","Global / Crypto":"Global"}', app)
+        self.assertIn('default_group=available_groups.index("Saham Indonesia (IDX)")', app)
+        self.assertIn('key="screen_group_v2"', app)
+        self.assertIn('st.dataframe(frame.astype(str)', app)
         self.assertIn("engine.SRC != \"CSV\"", app)
         self.assertIn("st.rerun()", app)
         self.assertIn("Update ALL market symbols from Yahoo Finance", app)
