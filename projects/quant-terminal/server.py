@@ -1203,11 +1203,13 @@ def market_data_status():
 
 def yahoo_history_ticker(code):
     code = str(code).strip().upper()
-    if code not in GROUPS.get("IDX", []) and code not in GROUPS.get("Global", []):
+    known_idx = set(IDX) | set(LQ45)
+    known_global = set(GLOBAL)
+    if code not in known_idx and code not in known_global:
         raise ValueError("Simbol tidak terdaftar di universe Quant Terminal: " + code)
     if code in _YAHOO_HISTORY_TICKERS:
         return _YAHOO_HISTORY_TICKERS[code]
-    return code + ".JK" if code in GROUPS.get("IDX", []) and code != "IHSG" else code
+    return code + ".JK" if code in known_idx and code != "IHSG" else code
 
 def yahoo_history_one(code, period="5y"):
     """Download daily OHLCV from Yahoo chart endpoint and atomically merge into DATA_DIR."""
@@ -1259,7 +1261,7 @@ def yahoo_history_one(code, period="5y"):
     os.makedirs(DATA_DIR, exist_ok=True)
     # IHSG is an IDX instrument too; keep the .JK suffix so csv_prices()
     # classifies it as IDX rather than Global.
-    filename = code + (".JK" if code in GROUPS.get("IDX", []) else "") + ".csv"
+    filename = code + (".JK" if code in (set(IDX) | set(LQ45)) else "") + ".csv"
     filepath = os.path.join(DATA_DIR, filename)
     merged = {}
     if os.path.exists(filepath):
@@ -1305,8 +1307,9 @@ def yahoo_history_sync(body):
     period = str(body.get("period", ["5y"])[0] if isinstance(body, dict) else "5y")
     if period not in _YAHOO_HISTORY_PERIODS:
         period = "5y"
+    known_symbols = set(IDX) | set(LQ45) | set(GLOBAL)
     codes = list(dict.fromkeys(x.strip().upper() for x in str(raw).replace(";", ",").split(",")
-                               if x.strip().upper() in GROUPS.get("IDX", []) + GROUPS.get("Global", [])))[:30]
+                               if x.strip().upper() in known_symbols))[:30]
     if not codes:
         return {"ok": False, "source": "Yahoo Finance", "error": "Pilih minimal satu simbol valid."}
     rows, errors = [], []
