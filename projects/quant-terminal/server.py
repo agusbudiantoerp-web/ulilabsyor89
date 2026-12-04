@@ -475,6 +475,7 @@ def screen_full_universe(market):
 def quantitative_research_matrix(symbols, market, strat="sma", stop=3.0, capital=100000000.0, fee=0.05, vm=1.5):
     """Cross-sectional mean-Sharpe parameter grid plus pairwise daily-return correlation."""
     selected = list(dict.fromkeys(str(item).strip().upper() for item in symbols if str(item).strip()))[:30]
+    CTX.tf = 0
     fs, ss, labels, valid = grid_for(strat)
     histories, returns, per_symbol = {}, {}, []
     for symbol in selected:
