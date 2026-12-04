@@ -117,7 +117,7 @@ def show_table(rows, title=None):
     # Keep numeric columns numeric; make missing values explicit instead of silently blank.
     for col in frame.columns:
         if pd.api.types.is_numeric_dtype(frame[col]):
-            frame[col] = frame[col].fillna(float("nan"))
+            frame[col] = frame[col].map(lambda value: "—" if pd.isna(value) else value)
         else:
             frame[col] = frame[col].map(lambda value: "—" if value is None or (not isinstance(value, (list, tuple, dict)) and pd.isna(value)) else value)
     st.dataframe(frame, use_container_width=True, hide_index=True, height=min(560, 46 + 36 * len(frame)))
