@@ -32,6 +32,8 @@ def handle(path, query=""):
             return 200, json.dumps({"error": "Mode live (streaming) tidak tersedia pada versi website. Gunakan tombol Segarkan.", "final": True})
         if path not in API:
             return 404, json.dumps({"error": "tidak ditemukan"})
+        if S.SRC != "CSV":
+            return 503, json.dumps({"error": "Market data belum aktif. Quant Terminal analytics dikunci karena engine masih menggunakan data simulasi. Muat CSV historis Yahoo Finance terlebih dahulu."})
         qd = parse_qs(query)
         if path == "/api/orderflow" and qd.get("src", [""])[0] == "zapi":
             return 200, json.dumps({"error": OFF})
