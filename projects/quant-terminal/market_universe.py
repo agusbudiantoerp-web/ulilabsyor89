@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-IDX_URL = "https://www.idx.co.id/umbraco/Surface/TradingSummary/GetStockSummary?start=0&length=2000"
+IDX_URL = "https://www.idx.co.id/primary/TradingSummary/GetStockSummary?start=0&length=2000"
 US_URLS = {
     "NASDAQ": "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
     "OTHER": "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
