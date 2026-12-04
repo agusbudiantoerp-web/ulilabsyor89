@@ -633,6 +633,9 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertEqual(server.yahoo_history_ticker("AAPL"), "AAPL")
         self.assertEqual(server.yahoo_history_ticker("BTC"), "BTC-USD")
         self.assertEqual(server.yahoo_history_ticker("NQ"), "NQ=F")
+        # Symbols remain downloadable even when the active CSV dataset contains only a subset.
+        with patch.object(server, "GROUPS", {"IDX": ["BBCA"], "Global": []}):
+            self.assertEqual(server.yahoo_history_ticker("ANTM"), "ANTM.JK")
         with self.assertRaises(ValueError):
             server.yahoo_history_ticker("UNKNOWN_SYMBOL")
 
@@ -662,6 +665,7 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertIn("st.rerun()", app)
         self.assertIn("Update ALL market symbols from Yahoo Finance", app)
         self.assertIn("universe_codes[i:i + 30]", app)
+        self.assertIn("list(engine.IDX.keys()) + list(engine.LQ45) + list(engine.GLOBAL.keys())", app)
         self.assertIn("DATA PASAR BELUM AKTIF", app)
         self.assertIn("engine.reload_data()", app)
         self.assertIn("market_status = engine.market_data_status()", app)
