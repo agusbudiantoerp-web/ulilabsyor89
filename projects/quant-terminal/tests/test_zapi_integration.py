@@ -664,7 +664,7 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertIn("universe_codes[i:i + 30]", app)
         self.assertIn("DATA PASAR BELUM AKTIF", app)
         self.assertIn("engine.reload_data()", app)
-        self.assertIn("market_data_status = engine.market_data_status()", app)
+        self.assertIn("market_status = engine.market_data_status()", app)
         self.assertIn("disabled=not market_ready", app)
         self.assertIn("Yahoo Finance provenance", app)
         self.assertIn('str(d.get("src", "")).upper() == "SIMULASI"', app)
@@ -686,3 +686,8 @@ class YahooManifestTests(unittest.TestCase):
             self.assertEqual(manifest["provider"], "Yahoo Finance")
             self.assertEqual(manifest["symbols"]["BBCA"]["ticker"], "BBCA.JK")
             self.assertEqual(manifest["symbols"]["BBCA"]["last_close_date"], row["last_close_date"])
+    def test_http_analytics_routes_are_locked_when_source_is_simulated(self):
+        source = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
+        self.assertIn('if SRC != "CSV":', source)
+        self.assertIn('code=503', source)
+
