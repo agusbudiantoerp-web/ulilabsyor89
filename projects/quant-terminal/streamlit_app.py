@@ -93,9 +93,34 @@ def equity_chart(dates, series, title):
     st.plotly_chart(px.line(frame,x="Date",y=list(series),title=title),use_container_width=True)
 
 def show_table(rows, title=None):
-    if rows:
+    """Render tabular engine output defensively without dropping valid numeric values."""
+    if rows is None:
         if title: st.markdown(f"**{title}**")
-        st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
+        st.info("Belum ada baris data yang dapat ditampilkan.")
+        return
+    try:
+        frame = rows.copy() if isinstance(rows, pd.DataFrame) else pd.DataFrame(list(rows))
+    except (TypeError, ValueError):
+        frame = pd.DataFrame()
+    if frame.empty:
+        if title: st.markdown(f"**{title}**")
+        st.info("Engine belum menghasilkan baris untuk tabel ini. Periksa parameter, periode, dan pesan diagnostik.")
+        return
+    if title: st.markdown(f"**{title}**")
+    # Streamlit tables do not display nested arrays/objects consistently. Preserve them as readable text.
+    for col in frame.columns:
+        if frame[col].map(lambda value: isinstance(value, (list, tuple, dict, set))).any():
+            frame[col] = frame[col].map(
+                lambda value: " | ".join(map(str, value)) if isinstance(value, (list, tuple, set))
+                else (str(value) if isinstance(value, dict) else value)
+            )
+    # Keep numeric columns numeric; make missing values explicit instead of silently blank.
+    for col in frame.columns:
+        if pd.api.types.is_numeric_dtype(frame[col]):
+            frame[col] = frame[col].fillna(float("nan"))
+        else:
+            frame[col] = frame[col].map(lambda value: "—" if value is None or (not isinstance(value, (list, tuple, dict)) and pd.isna(value)) else value)
+    st.dataframe(frame, use_container_width=True, hide_index=True, height=min(560, 46 + 36 * len(frame)))
 
 def qbase():
     engine.CTX.tf=int(trend_filter)
@@ -262,8 +287,20 @@ with tabs[1]:
         metric_row([("Buy & hold",pct(d.get("bs",{}).get("ret"))),("Strategies",str(len(d.get("rows",[]))))])
         rows=[]
         for r in d.get("rows",[]):
-            rows.append({k:v for k,v in r.items() if k!="eq"})
-        show_table(rows,"Strategy ranking & pass criteria")
+            item={k:v for k,v in r.items() if k not in ("eq",)}
+            criteria=item.get("crit")
+            if isinstance(criteria, (list, tuple)):
+                names=("Return > B&H","Sharpe > 0.5","Profit factor > 1.3","Trades >= 30")
+                item["criteria_detail"]=" | ".join(
+                    f"{name}: {'PASS' if bool(flag) else 'FAIL'}"
+                    for name,flag in zip(names,criteria)
+                )
+                item.pop("crit",None)
+            rows.append(item)
+        if rows:
+            show_table(rows,"Strategy ranking & pass criteria")
+        else:
+            st.warning("Engine tidak mengembalikan baris strategi. Tidak ada angka yang disembunyikan; jalankan ulang setelah memastikan histori instrumen mencukupi.")
         curves={"Buy & Hold":d.get("bh",[])}
         for r in sorted(d.get("rows",[]),key=lambda x:x.get("score",0),reverse=True)[:5]:
             curves[r["name"]+(f" SMA{r.get('tf')}" if r.get("tf") else "")]=r.get("eq",[])
