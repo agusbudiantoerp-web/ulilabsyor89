@@ -114,13 +114,16 @@ def show_table(rows, title=None):
                 lambda value: " | ".join(map(str, value)) if isinstance(value, (list, tuple, set))
                 else (str(value) if isinstance(value, dict) else value)
             )
-    # Keep numeric columns numeric; make missing values explicit instead of silently blank.
+    # Convert cells to display-safe scalars. Streamlit's interactive grid can render
+    # mixed object/None columns as visually empty; explicit text keeps every value visible.
     for col in frame.columns:
-        if pd.api.types.is_numeric_dtype(frame[col]):
-            frame[col] = frame[col].map(lambda value: "—" if pd.isna(value) else value)
-        else:
-            frame[col] = frame[col].map(lambda value: "—" if value is None or (not isinstance(value, (list, tuple, dict)) and pd.isna(value)) else value)
-    st.dataframe(frame, use_container_width=True, hide_index=True, height=min(560, 46 + 36 * len(frame)))
+        frame[col] = frame[col].map(
+            lambda value: "—" if value is None or
+            (not isinstance(value, (list, tuple, dict)) and pd.isna(value)) else
+            (f"{value:,.4f}" if isinstance(value, (int, float)) and not isinstance(value, bool) else value)
+        )
+    st.dataframe(frame.astype(str), use_container_width=True, hide_index=True,
+                 height=min(560, 46 + 36 * len(frame)))
 
 def qbase():
     engine.CTX.tf=int(trend_filter)
@@ -238,7 +241,11 @@ with tabs[0]:
         if snap.get("errors"): show_table(snap["errors"],"Provider errors")
     st.divider()
     st.subheader("Engine screener")
-    grp=st.selectbox("Market group",list(engine.GROUPS.keys()),key="screen_group")
+    group_labels={"Saham Indonesia (IDX)":"IDX","Global / Crypto":"Global"}
+    available_groups=[label for label,key in group_labels.items() if key in engine.GROUPS]
+    default_group=available_groups.index("Saham Indonesia (IDX)") if "Saham Indonesia (IDX)" in available_groups else 0
+    selected_group=st.selectbox("Market group",available_groups,index=default_group,key="screen_group")
+    grp=group_labels[selected_group]
     screen_symbols=list(engine.GROUPS.get(grp, []))
     st.caption(f"Engine data source: {engine.SRC} · last common trading date: {engine.DATES[-1].isoformat() if engine.DATES else 'N/A'} · available symbols: {len(screen_symbols)}")
     if st.button("⬇ Refresh Yahoo data + run screener", type="primary", disabled=not screen_symbols):
@@ -268,7 +275,13 @@ with tabs[0]:
     if engine.SRC == "CSV":
         if st.button("Run screener from loaded Yahoo CSV",disabled=not market_ready):
             st.session_state["qt_screen"]=engine.screen(grp)
-        show_table(st.session_state.get("qt_screen",[]),"Screener results · Yahoo historical CSV")
+        screen_rows=st.session_state.get("qt_screen",[])
+        if screen_rows:
+            st.caption(f"Menampilkan {len(screen_rows)} saham dengan minimal 210 bar historis pada universe {selected_group}.")
+            show_table(screen_rows,"Screener results · Yahoo historical CSV")
+        else:
+            st.warning(f"Belum ada saham yang lolos syarat data screener pada {selected_group}. Simbol tersedia: {', '.join(screen_symbols) if screen_symbols else 'tidak ada'}.")
+            st.caption("Screener memerlukan minimal 210 bar harga harian per saham. Perbarui Yahoo History untuk universe IDX dan periksa simbol yang gagal di tabel error.");
     else:
         st.info("Belum ada hasil screener berbasis data pasar. Jalankan Refresh Yahoo data + run screener.")
 
