@@ -215,7 +215,7 @@ if main_result:
 else:
     st.info("Atur instrumen dan parameter pada sidebar, lalu klik **Run backtest**. Hasil utama akan muncul di sini.")
 
-tabs=st.tabs(["Market & Screener","Strategy Comparison","Universe Backtest","Walk-forward","Portfolio","Portfolio WF","Multi-stock WF","Monte Carlo","Stress Test","Order Flow","Zapi Data","System & Data","Yahoo History"])
+tabs=st.tabs(["Market & Screener","Strategy Comparison","Universe Backtest","Walk-forward","Portfolio","Portfolio WF","Multi-stock WF","Monte Carlo","Stress Test","Order Flow","Zapi Data","System & Data","Yahoo History","IDX + USA Full Universe"])
 
 # 1. Market monitor and screener
 with tabs[0]:
@@ -629,3 +629,107 @@ with tabs[12]:
         else:
             st.error("Yahoo berhasil mengunduh sebagian file, tetapi engine belum membentuk dataset historis bersama minimal 300 bar. Data simulasi tetap diblokir dari screener.")
 
+
+
+# 14. Dynamic IDX + USA full universe and quantitative research matrix
+with tabs[13]:
+    st.subheader("IDX + USA Full Universe")
+    st.caption("Master directory dinamis dari IDX dan Nasdaq Trader. Daftar simbol bukan jaminan seluruhnya mempunyai histori Yahoo Finance; status download diperiksa per simbol.")
+    if st.button("↻ Refresh official exchange symbol directories", type="primary", key="qt_refresh_market_universe"):
+        with st.spinner("Mengambil master saham IDX dan USA dari sumber bursa…"):
+            try:
+                st.session_state["qt_market_universe_refresh"] = engine.refresh_market_universe()
+            except Exception as exc:
+                st.session_state["qt_market_universe_refresh"] = {"errors":[{"market":"MASTER","error":str(exc)}]}
+        st.rerun()
+    universe_status = engine.market_universe_status()
+    refresh_state = st.session_state.get("qt_market_universe_refresh")
+    metric_row([("IDX symbols",str(universe_status.get("idx_count",0))),
+                ("USA symbols",str(universe_status.get("usa_count",0))),
+                ("Directory updated",str(universe_status.get("updated_at") or "Belum diperbarui"))])
+    if refresh_state:
+        if refresh_state.get("errors"):
+            show_table(refresh_state["errors"],"Directory provider errors")
+        else:
+            st.success("Master direktori berhasil diperbarui.")
+    market_choice = st.selectbox("Exchange universe",["IDX","USA"],key="qt_full_universe_market")
+    directory_symbols = engine.available_universe_symbols(market_choice)
+    st.caption(f"{market_choice}: {len(directory_symbols):,} simbol dalam direktori lokal. Untuk USA, direktori mencakup saham common-equity yang lolos filter test issue dan ETF.")
+    if not directory_symbols:
+        st.warning("Direktori belum tersedia. Klik Refresh official exchange symbol directories terlebih dahulu.")
+    else:
+        selected_download = st.multiselect("Pilih maksimal 30 ticker untuk unduh / perbarui histori Yahoo",
+                                           directory_symbols, default=[s for s in (["BBCA","BBRI","BMRI"] if market_choice=="IDX" else ["AAPL","MSFT","NVDA"]) if s in directory_symbols][:10],
+                                           max_selections=30,key="qt_full_universe_download_symbols")
+        period_choice = st.selectbox("Historical period",["1y","2y","5y","10y","max"],index=2,key="qt_full_universe_period")
+        if st.button("⬇ Download selected Yahoo history (max 30 symbols)",disabled=not selected_download,key="qt_full_universe_download"):
+            with st.spinner(f"Mengunduh {len(selected_download)} ticker dari Yahoo Finance…"):
+                st.session_state["qt_full_universe_download_result"] = engine.yahoo_history_sync(
+                    {"codes":[",".join(selected_download)],"period":[period_choice]})
+            st.rerun()
+        download_result = st.session_state.get("qt_full_universe_download_result")
+        if download_result:
+            metric_row([("Requested",str(len(download_result.get("requested",selected_download)))),
+                        ("Downloaded",str(len(download_result.get("rows",[])))),
+                        ("Unavailable / errors",str(len(download_result.get("errors",[])))),
+                        ("Engine source",str(download_result.get("engine_source_after_reload","—")))])
+            show_table(download_result.get("rows",[]),"Yahoo history successfully downloaded")
+            if download_result.get("errors"):
+                show_table(download_result["errors"],"Yahoo history unavailable / failed symbols")
+        st.divider()
+        st.subheader("Full-universe screener")
+        st.caption("Menghitung setiap saham dari CSV masing-masing. IPO baru tidak dibuang hanya karena tanggal listing berbeda dari saham lama.")
+        if st.button("▶ Run full-universe screener",disabled=not directory_symbols,key="qt_full_universe_screen"):
+            with st.spinner(f"Menganalisis histori lokal untuk {len(directory_symbols):,} simbol {market_choice}…"):
+                st.session_state["qt_full_universe_screen_result"] = engine.screen_full_universe(market_choice)
+        screen_result = st.session_state.get("qt_full_universe_screen_result")
+        if screen_result and screen_result.get("market")==market_choice:
+            metric_row([("Directory symbols",str(screen_result.get("requested",0))),
+                        ("Eligible with ≥210 bars",str(screen_result.get("eligible",0))),
+                        ("Not ready / unavailable",str(len(screen_result.get("errors",[]))))])
+            show_table(screen_result.get("rows",[]),f"{market_choice} Full Universe Screener · 1M / 3M / RSI / SMA")
+            if screen_result.get("errors"):
+                with st.expander("Symbols without sufficient Yahoo history"):
+                    show_table(screen_result["errors"],"History coverage diagnostics")
+        st.divider()
+        st.subheader("Quantitative Research Matrix")
+        st.caption("Optimisation grid menggunakan rata-rata Sharpe lintas ticker terpilih. Korelasi dihitung pairwise dari tanggal return yang benar-benar beririsan; tidak ada forward-fill untuk mengarang return.")
+        matrix_symbols = st.multiselect("Research basket (2–30 symbols)",directory_symbols,
+                                        default=selected_download[:min(10,len(selected_download))],
+                                        max_selections=30,key="qt_research_matrix_symbols")
+        matrix_strategy = st.selectbox("Optimisation strategy",["sma","macd","rsi","bb","brk","obv"],
+                                       format_func=lambda x:STRAT_LABELS.get(x,x.upper()),key="qt_research_matrix_strategy")
+        m1,m2,m3 = st.columns(3)
+        matrix_stop = m1.number_input("Matrix stop loss (%)",0.0,50.0,3.0,0.5,key="qt_matrix_stop")
+        matrix_capital = m2.number_input("Matrix initial capital",1000.0,1000000000000.0,100000000.0,1000000.0,key="qt_matrix_capital")
+        matrix_fee = m3.number_input("Matrix fee (%)",0.0,5.0,0.05,0.01,key="qt_matrix_fee")
+        if st.button("▶ Calculate quantitative research matrix",type="primary",disabled=len(matrix_symbols)<2,key="qt_run_research_matrix"):
+            with st.spinner("Menghitung optimisasi lintas saham dan korelasi pairwise…"):
+                st.session_state["qt_research_matrix_result"] = engine.quantitative_research_matrix(
+                    matrix_symbols,market_choice,matrix_strategy,matrix_stop,matrix_capital,matrix_fee)
+        matrix_result = st.session_state.get("qt_research_matrix_result")
+        if matrix_result and matrix_result.get("market")==market_choice and matrix_result.get("strategy")==matrix_strategy:
+            metric_row([("Requested basket",str(matrix_result.get("requested_symbols",0))),
+                        ("Eligible symbols",str(matrix_result.get("eligible_symbols",0))),
+                        ("Optimisation grid",f"{len(matrix_result.get('fast_values',[]))} × {len(matrix_result.get('slow_values',[]))}")])
+            if matrix_result.get("grid"):
+                grid_df=pd.DataFrame(matrix_result["grid"],index=matrix_result["fast_values"],columns=matrix_result["slow_values"])
+                grid_df.index.name=matrix_result.get("fast_label","Fast")
+                grid_df.columns.name=matrix_result.get("slow_label","Slow")
+                st.plotly_chart(px.imshow(grid_df,aspect="auto",labels={"x":matrix_result.get("slow_label","Slow"),
+                                  "y":matrix_result.get("fast_label","Fast"),"color":"Mean Sharpe"},
+                                  title="Cross-sectional optimisation — mean Sharpe"),use_container_width=True)
+                grid_display=grid_df.copy()
+                grid_display.insert(0,matrix_result.get("fast_label","Fast"),grid_display.index)
+                show_table(grid_display.reset_index(drop=True).to_dict("records"),"Optimisation grid numeric values · mean Sharpe")
+            corr_values=matrix_result.get("correlation",[])
+            corr_symbols=matrix_result.get("correlation_symbols",[])
+            if corr_values and corr_symbols:
+                corr_df=pd.DataFrame(corr_values,index=corr_symbols,columns=corr_symbols)
+                st.plotly_chart(px.imshow(corr_df,zmin=-1,zmax=1,color_continuous_scale="RdBu",
+                                  title="Pairwise daily-return correlation"),use_container_width=True)
+                corr_display=corr_df.copy()
+                corr_display.insert(0,"Symbol",corr_display.index)
+                show_table(corr_display.reset_index(drop=True).to_dict("records"),"Correlation matrix numeric values")
+            show_table(matrix_result.get("symbol_status",[]),"Per-symbol history coverage")
+            st.caption("Catatan metodologi: optimisasi menggunakan histori harian Yahoo yang tersedia per simbol, tanpa IDX intraday fills; korelasi memakai minimal 60 hari return yang overlap. Angka adalah hasil historis, bukan prediksi.")
