@@ -24,6 +24,11 @@ except Exception:
     pass
 
 st.set_page_config(page_title="Quant Terminal | Ulilabsyor", page_icon="📈", layout="wide")
+if engine.SRC == "CSV":
+    latest_date = engine.DATES[-1].isoformat() if engine.DATES else "—"
+    st.success(f"Market-data engine aktif · sumber CSV historis Yahoo/Zapi · {len(engine.DATES)} bar · tanggal terakhir {latest_date}.")
+else:
+    st.error("DATA PASAR BELUM AKTIF: engine masih memakai data SIMULASI. Semua hasil backtest/portfolio/Monte Carlo di sesi ini bersifat sintetis, bukan harga atau performa pasar aktual. Buka tab Yahoo History dan unduh data terlebih dahulu.")
 st.markdown("""
 <style>
 .stApp{background:radial-gradient(ellipse at top left,#17213c 0%,#0a1020 42%,#070b14 100%)}
@@ -512,4 +517,38 @@ with tabs[12]:
             st.caption(history_result.get("note", ""))
     st.caption("Yahoo Finance bukan feed resmi IDX. Harga intraday dapat tertunda; harga daily close selalu ditampilkan bersama tanggal candle Yahoo. Jika pasar sedang berjalan, candle hari ini belum tentu merupakan penutupan final.")
     st.caption("Jika Engine source masih 'simulasi', jangan gunakan angka backtest sebagai harga atau performa pasar aktual.")
+    st.divider()
+    st.subheader("Perbarui seluruh universe Quant Terminal")
+    st.caption("Mengunduh histori harian Yahoo Finance untuk seluruh simbol IDX dan Global yang terdaftar, dalam batch maksimal 30 simbol agar sesuai batas engine. Simbol yang tidak tersedia akan dicatat sebagai error; tidak diganti dengan harga simulasi.")
+    if st.button("🌐 Update ALL market symbols from Yahoo Finance", type="primary", key="qt_yahoo_all_universe"):
+        universe_codes = list(dict.fromkeys(engine.GROUPS.get("IDX", []) + engine.GROUPS.get("Global", [])))
+        batches = [universe_codes[i:i + 30] for i in range(0, len(universe_codes), 30)]
+        all_rows, all_errors = [], []
+        progress = st.progress(0, text="Menyiapkan pembaruan universe Yahoo Finance…")
+        with st.spinner(f"Mengunduh histori {len(universe_codes)} simbol Yahoo Finance…"):
+            for batch_index, batch in enumerate(batches):
+                batch_result = engine.yahoo_history_sync({"codes": [",".join(batch)], "period": [yahoo_period]})
+                all_rows.extend(batch_result.get("rows", []))
+                all_errors.extend(batch_result.get("errors", []))
+                if not batch_result.get("ok") and not batch_result.get("errors"):
+                    all_errors.append({"symbol": ",".join(batch), "error": batch_result.get("error", "Download gagal.")})
+                progress.progress((batch_index + 1) / max(1, len(batches)), text=f"Batch {batch_index + 1}/{len(batches)} selesai")
+        engine.reload_data()
+        st.session_state["qt_yahoo_all_result"] = {
+            "ok": bool(all_rows), "source": "Yahoo Finance historical daily",
+            "requested": universe_codes, "rows": all_rows, "errors": all_errors,
+            "engine_source_after_reload": engine.SRC, "engine_bars_after_reload": len(engine.DATES),
+            "period": yahoo_period,
+        }
+        st.rerun()
+    all_result = st.session_state.get("qt_yahoo_all_result")
+    if all_result:
+        metric_row([("Universe requested", str(len(all_result.get("requested", [])))), ("Downloaded", str(len(all_result.get("rows", [])))), ("Failed / unavailable", str(len(all_result.get("errors", [])))), ("Engine source", str(all_result.get("engine_source_after_reload")))])
+        show_table(all_result.get("rows", []), "Yahoo full-universe download results")
+        if all_result.get("errors"):
+            show_table(all_result["errors"], "Yahoo symbols unavailable / errors")
+        if all_result.get("engine_source_after_reload") == "CSV":
+            st.success("Universe Yahoo berhasil dimuat sebagai sumber data engine. Periksa daftar simbol yang gagal/tidak tersedia sebelum menafsirkan hasil lintas aset.")
+        else:
+            st.error("Yahoo berhasil mengunduh sebagian file, tetapi engine belum membentuk dataset historis bersama minimal 300 bar. Data simulasi tetap diblokir dari screener.")
 
