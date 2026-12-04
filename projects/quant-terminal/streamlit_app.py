@@ -677,6 +677,33 @@ with tabs[13]:
             if download_result.get("errors"):
                 show_table(download_result["errors"],"Yahoo history unavailable / failed symbols")
         st.divider()
+        st.subheader("Download missing Yahoo history")
+        missing_symbols = []
+        for symbol in directory_symbols:
+            expected_file = symbol + (".JK" if market_choice == "IDX" else "") + ".csv"
+            if not (Path(engine.DATA_DIR) / expected_file).is_file():
+                missing_symbols.append(symbol)
+        metric_row([("Symbols in directory",str(len(directory_symbols))),
+                    ("History files present",str(len(directory_symbols)-len(missing_symbols))),
+                    ("Missing history files",str(len(missing_symbols)))])
+        if missing_symbols:
+            download_batch = missing_symbols[:30]
+            if st.button(f"⬇ Download next batch from Yahoo ({len(download_batch)} symbols)",key="qt_full_universe_download_missing"):
+                with st.spinner(f"Mengunduh {len(download_batch)} histori Yahoo Finance…"):
+                    st.session_state["qt_full_universe_missing_result"] = engine.yahoo_history_sync(
+                        {"codes":[",".join(download_batch)],"period":[period_choice]})
+                    engine.reload_data()
+                st.rerun()
+        missing_result = st.session_state.get("qt_full_universe_missing_result")
+        if missing_result:
+            metric_row([("Downloaded",str(len(missing_result.get("rows",[])))),
+                        ("Failed",str(len(missing_result.get("errors",[])))),
+                        ("Shared engine source",str(engine.SRC))])
+            if missing_result.get("rows"):
+                show_table(missing_result["rows"],"Yahoo downloads completed")
+            if missing_result.get("errors"):
+                show_table(missing_result["errors"],"Yahoo download errors")
+        st.divider()
         st.subheader("Full-universe screener")
         st.caption("Menghitung setiap saham dari CSV masing-masing. IPO baru tidak dibuang hanya karena tanggal listing berbeda dari saham lama.")
         if st.button("▶ Run full-universe screener",disabled=not directory_symbols,key="qt_full_universe_screen"):
@@ -703,12 +730,32 @@ with tabs[13]:
         matrix_stop = m1.number_input("Matrix stop loss (%)",0.0,50.0,3.0,0.5,key="qt_matrix_stop")
         matrix_capital = m2.number_input("Matrix initial capital",1000.0,1000000000000.0,100000000.0,1000000.0,key="qt_matrix_capital")
         matrix_fee = m3.number_input("Matrix fee (%)",0.0,5.0,0.05,0.01,key="qt_matrix_fee")
-        if st.button("▶ Calculate quantitative research matrix",type="primary",disabled=len(matrix_symbols)<2,key="qt_run_research_matrix"):
-            with st.spinner("Menghitung optimisasi lintas saham dan korelasi pairwise…"):
-                st.session_state["qt_research_matrix_result"] = engine.quantitative_research_matrix(
+        if st.button("▶ Download basket if needed + calculate matrix",type="primary",disabled=len(matrix_symbols)<2,key="qt_run_research_matrix"):
+            with st.spinner("Memastikan histori Yahoo tersedia untuk basket, lalu menghitung optimisasi dan korelasi…"):
+                missing_basket = []
+                for symbol in matrix_symbols:
+                    expected_file = symbol + (".JK" if market_choice == "IDX" else "") + ".csv"
+                    if not (Path(engine.DATA_DIR) / expected_file).is_file():
+                        missing_basket.append(symbol)
+                download_summary = None
+                if missing_basket:
+                    download_summary = engine.yahoo_history_sync(
+                        {"codes":[",".join(missing_basket[:30])],"period":[period_choice]})
+                    engine.reload_data()
+                matrix_result = engine.quantitative_research_matrix(
                     matrix_symbols,market_choice,matrix_strategy,matrix_stop,matrix_capital,matrix_fee)
+                if download_summary:
+                    matrix_result["download_summary"] = download_summary
+                st.session_state["qt_research_matrix_result"] = matrix_result
         matrix_result = st.session_state.get("qt_research_matrix_result")
         if matrix_result and matrix_result.get("market")==market_choice and matrix_result.get("strategy")==matrix_strategy:
+            download_summary = matrix_result.get("download_summary")
+            if download_summary:
+                metric_row([("Yahoo downloaded",str(len(download_summary.get("rows",[])))),
+                            ("Yahoo failed",str(len(download_summary.get("errors",[])))),
+                            ("Shared engine source",str(engine.SRC))])
+                if download_summary.get("errors"):
+                    show_table(download_summary["errors"],"Yahoo history download errors")
             metric_row([("Requested basket",str(matrix_result.get("requested_symbols",0))),
                         ("Eligible symbols",str(matrix_result.get("eligible_symbols",0))),
                         ("Optimisation grid",f"{len(matrix_result.get('fast_values',[]))} × {len(matrix_result.get('slow_values',[]))}")])
