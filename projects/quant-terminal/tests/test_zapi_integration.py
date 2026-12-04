@@ -664,3 +664,25 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertIn("universe_codes[i:i + 30]", app)
         self.assertIn("DATA PASAR BELUM AKTIF", app)
         self.assertIn("engine.reload_data()", app)
+        self.assertIn("market_data_status = engine.market_data_status()", app)
+        self.assertIn("disabled=not market_ready", app)
+        self.assertIn("Yahoo Finance provenance", app)
+        self.assertIn('str(d.get("src", "")).upper() == "SIMULASI"', app)
+
+
+class YahooManifestTests(unittest.TestCase):
+    def test_yahoo_download_records_symbol_provenance(self):
+        with tempfile.TemporaryDirectory() as td:
+            stamp1 = int(datetime(2025, 1, 2, 0, 0).timestamp())
+            stamp2 = int(datetime(2025, 1, 3, 0, 0).timestamp())
+            payload = {"chart": {"result": [{
+                "meta": {"exchangeTimezoneName": "Asia/Jakarta"},
+                "timestamp": [stamp1, stamp2],
+                "indicators": {"quote": [{"close": [9000, 9100], "volume": [1000, 1200]}]}
+            }], "error": None}}
+            with patch.object(server, "DATA_DIR", td), patch.object(server.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode())):
+                row = server.yahoo_history_one("BBCA", "5y")
+                manifest = server.yahoo_manifest()
+            self.assertEqual(manifest["provider"], "Yahoo Finance")
+            self.assertEqual(manifest["symbols"]["BBCA"]["ticker"], "BBCA.JK")
+            self.assertEqual(manifest["symbols"]["BBCA"]["last_close_date"], row["last_close_date"])
