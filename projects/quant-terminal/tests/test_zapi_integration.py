@@ -660,3 +660,7 @@ class YahooFinanceHistoricalImportTests(unittest.TestCase):
         self.assertIn("Run screener from loaded Yahoo CSV", app)
         self.assertIn("engine.SRC != \"CSV\"", app)
         self.assertIn("st.rerun()", app)
+        self.assertIn("Update ALL market symbols from Yahoo Finance", app)
+        self.assertIn("universe_codes[i:i + 30]", app)
+        self.assertIn("DATA PASAR BELUM AKTIF", app)
+        self.assertIn("engine.reload_data()", app)
