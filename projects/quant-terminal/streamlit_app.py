@@ -24,11 +24,18 @@ except Exception:
     pass
 
 st.set_page_config(page_title="Quant Terminal | Ulilabsyor", page_icon="📈", layout="wide")
-if engine.SRC == "CSV":
+market_status = engine.market_data_status()
+market_ready = engine.SRC == "CSV"
+if market_ready:
     latest_date = engine.DATES[-1].isoformat() if engine.DATES else "—"
-    st.success(f"Market-data engine aktif · sumber CSV historis Yahoo/Zapi · {len(engine.DATES)} bar · tanggal terakhir {latest_date}.")
+    st.success(f"Shared market dataset aktif · {len(engine.PRICES)} simbol · {len(engine.DATES)} bar bersama · {latest_date}. Semua backtest, screener, comparison, walk-forward, portfolio, Monte Carlo, dan stress membaca dataset harga yang sama.")
+    st.caption(f"Yahoo Finance provenance: {market_status['yahoo_symbol_count']}/{market_status['loaded_symbol_count']} simbol termuat · update manifest: {market_status['yahoo_manifest_updated_at'] or 'belum tercatat'} · source label: {engine.SRC}")
+    if market_status["yahoo_symbol_count"] < market_status["loaded_symbol_count"]:
+        st.warning("Sebagian file CSV belum memiliki catatan provenance Yahoo Finance. Jalankan pembaruan Yahoo untuk seluruh universe sebelum menganggap semua simbol berasal dari Yahoo.")
 else:
-    st.error("DATA PASAR BELUM AKTIF: engine masih memakai data SIMULASI. Semua hasil backtest/portfolio/Monte Carlo di sesi ini bersifat sintetis, bukan harga atau performa pasar aktual. Buka tab Yahoo History dan unduh data terlebih dahulu.")
+    st.error("DATA PASAR BELUM AKTIF: engine masih memakai data SIMULASI. Seluruh engine analitik dikunci sampai CSV historis Yahoo/Zapi valid berhasil dimuat. Buka tab Yahoo History, unduh data, lalu pastikan Engine source berubah menjadi CSV.")
+    for key in ("qt_main_result","qt_compare","qt_universe","qt_wf","qt_port","qt_pwf","qt_mwf","qt_mc","qt_stress","qt_screen"):
+        st.session_state.pop(key, None)
 st.markdown("""
 <style>
 .stApp{background:radial-gradient(ellipse at top left,#17213c 0%,#0a1020 42%,#070b14 100%)}
@@ -112,7 +119,7 @@ with st.sidebar:
     mode=st.selectbox("Position mode",["ls","lo"],format_func=lambda x:"Long / Short" if x=="ls" else "Long only")
     rules=st.checkbox("IDX board lot & tick rules",value=True)
     trend_filter=st.number_input("Trend filter SMA (0 = off)",0,500,0,10)
-    run_main=st.button("▶ Run backtest",type="primary",use_container_width=True)
+    run_main=st.button("▶ Run backtest",type="primary",use_container_width=True,disabled=not market_ready)
     st.divider()
     st.caption("Parameter yang sama dipakai sebagai basis analisis lanjutan. IDX otomatis long-only dan board-lot saat aturan IDX aktif.")
 
@@ -234,7 +241,7 @@ with tabs[0]:
     elif engine.SRC != "CSV":
         st.warning("Engine masih menggunakan data simulasi. Screener dinonaktifkan sampai data historis Yahoo berhasil dimuat.")
     if engine.SRC == "CSV":
-        if st.button("Run screener from loaded Yahoo CSV"):
+        if st.button("Run screener from loaded Yahoo CSV",disabled=not market_ready):
             st.session_state["qt_screen"]=engine.screen(grp)
         show_table(st.session_state.get("qt_screen",[]),"Screener results · Yahoo historical CSV")
     else:
@@ -245,7 +252,7 @@ with tabs[1]:
     st.subheader("Compare all six strategies")
     ftf=st.number_input("Trend-filter SMA comparison (0 = no filtered variants)",0,500,200,10,key="cmp_ftf")
     wfm=st.checkbox("Use walk-forward results for comparison (slower)",False,key="cmp_wfm")
-    if st.button("Run strategy comparison"):
+    if st.button("Run strategy comparison",disabled=not market_ready):
         q=qbase(); q.update({"ftf":[str(ftf)],"wfm":[str(int(wfm))]})
         with st.spinner("Comparing all available strategies on the same instrument and cost basis…"):
             st.session_state["qt_compare"]=engine.compare(q)
@@ -266,7 +273,7 @@ with tabs[1]:
 with tabs[2]:
     st.subheader("Cross-sectional universe backtest")
     only_lq=st.checkbox("LQ45 only",True,key="univ_lq")
-    if st.button("Run universe backtest"):
+    if st.button("Run universe backtest",disabled=not market_ready):
         q=qbase(); q["lq"]=[str(int(only_lq))]
         with st.spinner("Backtesting eligible symbols…"): st.session_state["qt_universe"]=engine.universe(q)
     d=st.session_state.get("qt_universe")
@@ -283,7 +290,7 @@ with tabs[3]:
     test=c2.number_input("Test bars",10,500,63,5,key="wf_test")
     anchored=c3.checkbox("Anchored training",False,key="wf_anchor")
     opt_stop=st.checkbox("Optimise stop-loss too",False,key="wf_stop")
-    if st.button("Run walk-forward"):
+    if st.button("Run walk-forward",disabled=not market_ready):
         q=qbase(); q.update({"train":[str(train)],"test":[str(test)],"anch":[str(int(anchored))],"ostop":[str(int(opt_stop))]})
         with st.spinner("Optimising on training windows and evaluating unseen test windows…"):
             st.session_state["qt_wf"]=engine.walkforward(q)
@@ -302,7 +309,7 @@ with tabs[4]:
     max_sector=p2.number_input("Maximum per sector (0 = unlimited)",0,20,0,key="port_sector")
     rank=p3.selectbox("Ranking priority",["liq","mom","rsi"],format_func=lambda x:{"liq":"Liquidity","mom":"3-month momentum","rsi":"Lowest RSI"}[x],key="port_rank")
     port_lq=st.checkbox("IDX: LQ45 only",True,key="port_lq")
-    if st.button("Run portfolio engine"):
+    if st.button("Run portfolio engine",disabled=not market_ready):
         q=qbase(); q.update({"k":[str(max_positions)],"smax":[str(max_sector)],"rank":[rank],"lq":[str(int(port_lq))]})
         with st.spinner("Running capital-constrained portfolio simulation…"): st.session_state["qt_port"]=engine.portfolio(q)
     d=st.session_state.get("qt_port")
@@ -324,7 +331,7 @@ with tabs[5]:
     pw_anchor=st.checkbox("Anchored training",False,key="pw_anchor")
     pw_stop=st.checkbox("Optimise stop loss",False,key="pw_stop")
     pw_lq=st.checkbox("IDX: LQ45 only",True,key="pw_lq")
-    if st.button("Run portfolio walk-forward"):
+    if st.button("Run portfolio walk-forward",disabled=not market_ready):
         q=qbase(); q.update({"train":[str(pw_train)],"test":[str(pw_test)],"anch":[str(int(pw_anchor))],"ostop":[str(int(pw_stop))],"lq":[str(int(pw_lq))],"rank":[rank]})
         with st.spinner("Optimising portfolio parameters and K across folds…"): st.session_state["qt_pwf"]=engine.pwf(q)
     d=st.session_state.get("qt_pwf")
@@ -342,7 +349,7 @@ with tabs[6]:
     mwf_test=st.number_input("Test bars",10,500,63,5,key="mwf_test")
     mwf_anchor=st.checkbox("Anchored training",False,key="mwf_anchor")
     mwf_stop=st.checkbox("Optimise stop-loss",False,key="mwf_stop")
-    if st.button("Run multi-stock walk-forward"):
+    if st.button("Run multi-stock walk-forward",disabled=not market_ready):
         q=qbase(); q.update({"lq":[str(int(mwf_lq))],"train":[str(mwf_train)],"test":[str(mwf_test)],"anch":[str(int(mwf_anchor))],"ostop":[str(int(mwf_stop))]})
         with st.spinner("Running walk-forward on each eligible instrument. This may take several minutes…"):
             st.session_state["qt_mwf"]=engine.mwf(q)
@@ -361,7 +368,7 @@ with tabs[7]:
     mc_k=st.number_input("Portfolio max positions",1,50,10,key="mc_k")
     mc_lq=st.checkbox("Portfolio: LQ45 only",True,key="mc_lq")
     mc_rank=st.selectbox("Portfolio ranking",["liq","mom","rsi"],key="mc_rank")
-    if st.button("Run Monte Carlo robustness"):
+    if st.button("Run Monte Carlo robustness",disabled=not market_ready):
         q=qbase(); q.update({"target":[mc_target],"n":[str(mc_n)],"k":[str(mc_k)],"lq":[str(int(mc_lq))],"rank":[mc_rank]})
         with st.spinner("Running trade-order shuffle, bootstrap, trade deletion and parameter perturbation…"):
             st.session_state["qt_mc"]=engine.montecarlo(q)
@@ -384,7 +391,7 @@ with tabs[8]:
     stress_rank=st.selectbox("Portfolio ranking",["liq","mom","rsi"],key="stress_rank")
     custom_start=st.text_input("Custom stress start (YYYY-MM-DD)", "")
     custom_end=st.text_input("Custom stress end (YYYY-MM-DD)", "")
-    if st.button("Run stress test"):
+    if st.button("Run stress test",disabled=not market_ready):
         q=qbase(); q.update({"target":[stress_target],"k":[str(stress_k)],"lq":[str(int(stress_lq))],"rank":[stress_rank],"sf":[custom_start],"st":[custom_end]})
         with st.spinner("Replaying historical stress windows and applying synthetic shocks…"): st.session_state["qt_stress"]=engine.stress(q)
     d=st.session_state.get("qt_stress")
@@ -414,8 +421,10 @@ with tabs[9]:
     d=st.session_state.get("qt_flow")
     if d:
         if show_error(d): pass
+        elif str(d.get("src", "")).upper() == "SIMULASI":
+            st.error("Order flow ini berasal dari generator simulasi, bukan Yahoo Finance atau transaksi bursa. Hasil sintetis disembunyikan. Gunakan Zapi atau file feed orderbook/tape yang benar-benar Anda miliki.")
         else:
-            st.caption(f"Source: {d.get('source','unknown')} · Updated: {d.get('updated_at',d.get('timestamp',''))}")
+            st.caption(f"Source: {d.get('src', d.get('source','unknown'))} · Updated: {d.get('updated_at',d.get('timestamp',''))}")
             for k in ["summary","imbalance","signal","warning","market_state"]: 
                 if k in d: st.write(f"**{k.title()}:**",d[k])
             for k in ["book","orderbook","trades","running_trades","brokers","tape"]:
