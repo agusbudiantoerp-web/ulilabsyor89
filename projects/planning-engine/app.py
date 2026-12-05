@@ -337,10 +337,12 @@ elif page == "Contract RAG":
         st.text_area("Prompt ter-grounding untuk AI eksternal / reviewer",ContractIndex.build_llm_prompt(report),height=180)
         st.markdown("#### Claude Contract Answer")
         st.caption("Jawaban hanya memakai klausul hasil retrieval dan wajib menyertakan sitasi. API key disimpan di Streamlit Secrets sebagai ANTHROPIC_API_KEY.")
-        claude_model=st.text_input("Claude model",value="claude-3-7-sonnet-latest",key="claude_contract_model")
+        claude_model=st.text_input("Claude model",value="claude-sonnet-4-5",key="claude_contract_model")
         if st.button("Generate grounded answer with Claude"):
             import os
-            api_key=st.secrets.get("ANTHROPIC_API_KEY",os.getenv("ANTHROPIC_API_KEY",""))
+            api_key=os.getenv("ANTHROPIC_API_KEY","")
+            try: api_key=st.secrets.get("ANTHROPIC_API_KEY",api_key)
+            except Exception: pass
             if not api_key:
                 st.error("ANTHROPIC_API_KEY belum tersedia. Tambahkan pada Streamlit App → Settings → Secrets.")
             else:
@@ -398,7 +400,7 @@ elif page == "Agentic Schedule Recovery":
         if r["date_comparison"] is not None:
             st.dataframe(r["date_comparison"],use_container_width=True,hide_index=True)
             show_download(r["date_comparison"],"p6_actual_date_variance.csv")
-        else: st.info("Tidak ditemukan tanggal target/aktual yang memadai pada kedua XER.")
+        else: st.info("Tidak ditemukan tanggal target/aktual yang memadai pada kedua XER. "+str(r.get("date_comparison_error") or ""))
         st.write("Update driving path:"," → ".join(map(str,r["driving_path"])))
         if r["delay_trace"]: st.json(r["delay_trace"])
         st.markdown("#### Recovery proposal")
