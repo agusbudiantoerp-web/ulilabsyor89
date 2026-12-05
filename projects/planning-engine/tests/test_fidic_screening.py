@@ -31,3 +31,17 @@ def test_screening_rejects_empty_extracted_text():
         assert "Teks tidak berhasil diekstrak" in str(exc)
     else:
         raise AssertionError("Expected a clear extraction error")
+
+
+
+def test_uploaded_licensed_reference_can_flag_candidate_gap():
+    contract = [{"name": "draft.txt", "priority": 10, "text": "Scope of work and lump sum payment terms."}]
+    references = [{
+        "name": "FIDIC_RED_reference.pdf",
+        "book_code": "RED",
+        "text": "Extension of time, variation, Engineer determination and interim payment.",
+    }]
+    report = FidicScreeningEngine().screen(contract, references)
+    red = next(item for item in report["book_results"] if item["code"] == "RED")
+    assert red["reference_loaded"] is True
+    assert any(item["status"] == "CONTRACT_REFERENCE_GAP_CANDIDATE" for item in report["findings"])
