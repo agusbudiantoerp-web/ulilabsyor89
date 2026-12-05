@@ -62,7 +62,7 @@ def test_nav_reconciliation_matches_only_with_complete_sources():
 
 def test_negative_calculated_nav_cannot_reconcile_within_tolerance():
     result = reconcile_nav(
-        opening_nav=1, contributions=0, withdrawals=0, realized_pnl=-0.5,
+        opening_nav=1, contributions=0, withdrawals=0, realized_pnl=-1.5,
         unrealized_pnl=0, income=0, fees=0, taxes=0,
         reported_closing_nav=0, currency="IDR", tolerance_amount=1,
     )
