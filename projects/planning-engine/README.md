@@ -1,31 +1,42 @@
 # Planning Engineer Intelligence System
 
-Streamlit application integrating the uploaded Planning Engineer Engine modules:
-- CPM / driving path / delay trace / recovery options
-- DCMA schedule quality checks (implemented subset: 9 indicators)
-- Earned Value Management and S-Curve
-- Primavera P6 XER parser
-- BOQ to WBS mapping (rules + optional ML fallback with human review)
-- Contract RAG retrieval with clause citations and addendum priority
-- Delay ML and Monte Carlo P50/P80/P90
+Standalone Streamlit application based on the seven uploaded source engines:
+CPM, Primavera XER, DCMA subset, EVM, BOQ/WBS, Contract RAG, and Delay ML/Monte Carlo.
+
+## New workflows
+
+- **Agentic Schedule Recovery:** upload baseline and update XER files; orchestrates CPM comparison, P6 target/actual date variance, critical-path delay tracing, recovery proposal, and human approval audit log. It never writes changes back to Primavera.
+- **BOQ/WBS Artifacts:** export mapped BOQ, WBS roll-up and validation sheets to Excel, plus CSV exports.
+- **Contract RAG + Claude:** reads TXT/MD/PDF/DOCX, retrieves clauses with document priority and citations, then can produce a grounded Claude answer. Configure `ANTHROPIC_API_KEY` in Streamlit Secrets. Never treat the output as a final legal opinion.
+- **Calendar Lookahead:** date-based 14-day lookahead from CPM with weekday or calendar-day mode and optional holidays.
+- **MCP server:** `mcp_server.py` exposes `load_schedule` and `get_two_week_lookahead` tools over MCP stdio. Configure an MCP client using `mcp_config.example.json`.
 
 ## Run locally
+
 ```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
 ## Streamlit Community Cloud
-Create a new app from this repository:
-- Repository: agusbudiantoerp-web/ulilabsyor89
-- Branch: feature/planning-engine-streamlit
-- Main file path: projects/planning-engine/app.py
 
-This app is standalone and does not overwrite the portfolio, AI Project Control, or Quant Terminal.
+- Repository: `agusbudiantoerp-web/ulilabsyor89`
+- Branch: `feature/planning-engine-streamlit`
+- Main file path: `projects/planning-engine/app.py`
 
-## Data and governance notes
-- Delay ML defaults to synthetic demonstration history until a real project history CSV is uploaded.
-- Contract RAG returns retrieved clauses and citations; it is not an autonomous legal opinion.
-- DCMA checks only the nine indicators implemented in the source engine, not all 14 points.
-- ML-mapped BOQ items are marked REVIEW and require human approval.
-- The app does not modify Primavera source files or approve recovery plans automatically.
+Set `ANTHROPIC_API_KEY` in App Settings → Secrets to enable Claude responses. The app still works without the key; clause retrieval and citations remain available.
+
+## MCP deployment note
+
+MCP stdio is a separate process started by an MCP host/client; it is not an HTTP endpoint exposed by the Streamlit Community Cloud web app. Install the same requirements in the MCP host environment and configure the absolute paths in `mcp_config.example.json`.
+
+## Important limitations
+
+- Date comparisons use P6 TASK target/actual date fields when available. If the XER does not contain usable dates, CPM comparison and recovery draft still run, and the app reports the missing date evidence.
+- Lookahead's weekday mode approximates Monday–Friday calendars and optional holidays. It does not reproduce custom P6 calendars, shifts, resource calendars, or exceptions.
+- Recovery is a proposal only. Human approval is recorded, but the app does not alter or publish the P6 schedule.
+- DCMA covers only the nine implemented indicators (1–8 and 14), not all 14 points.
+- Synthetic Delay ML history is demonstration data, not a validated project forecast.
+- EVM's current demo series remains a simplified interpolation unless actual weekly progress and cost history are supplied.
+
+Existing portfolio, Project Control, Quant Terminal, and other repository files are not overwritten by this standalone project folder.
