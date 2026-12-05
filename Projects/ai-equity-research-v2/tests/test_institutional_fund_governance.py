@@ -35,6 +35,13 @@ def test_position_limits_accept_existing_engine_dataframe_without_mutation():
     pd.testing.assert_frame_equal(frame, before)
 
 
+def test_empty_capital_allocation_is_insufficient_data():
+    result = evaluate_capital_allocation([], 100)
+    assert result["status"] == "INSUFFICIENT_DATA"
+    assert result["unallocated_capital"] == 100
+    assert result["trade_authorized"] is False
+
+
 def test_capital_allocation_budget_and_single_name_limit():
     result = evaluate_capital_allocation(
         [{"ticker": "AAA", "amount": 60}, {"ticker": "BBB", "amount": 50}],
@@ -51,6 +58,16 @@ def test_nav_reconciliation_matches_only_with_complete_sources():
     assert reconcile_nav(**args)["status"] == "RECONCILED"
     args["source_complete"] = False
     assert reconcile_nav(**args)["status"] == "INSUFFICIENT_SOURCE_DATA"
+
+
+def test_negative_calculated_nav_cannot_reconcile_within_tolerance():
+    result = reconcile_nav(
+        opening_nav=1, contributions=0, withdrawals=0, realized_pnl=-0.5,
+        unrealized_pnl=0, income=0, fees=0, taxes=0,
+        reported_closing_nav=0, currency="IDR", tolerance_amount=1,
+    )
+    assert result["status"] == "REVIEW_REQUIRED"
+    assert result["bridge_nonnegative"] is False
 
 
 def test_nav_difference_requires_review():
@@ -92,15 +109,25 @@ def test_report_requires_reconciled_nav_valid_audit_and_complete_sections():
     result = evaluate_institutional_report(
         sections=sections, as_of_date="2026-12-05", currency="IDR",
         source_lineage=["market-feed-1"], nav_result={"status": "RECONCILED"},
-        risk_result={"status": "READY_FOR_HUMAN_REVIEW"}, audit_result={"valid": True},
+        risk_result={"status": "READY_FOR_HUMAN_REVIEW"}, audit_result={"valid": True, "checked_events": 1},
     )
     assert result["status"] == "READY_FOR_HUMAN_REVIEW"
     assert result["report_release_authorized"] is False
 
 
+def test_empty_audit_chain_is_not_operationally_complete():
+    result = evaluate_operational_controls(
+        audit_result={"valid": True, "checked_events": 0},
+        maker_checker_complete=True, data_freshness_ok=True,
+        backup_verified=True, access_review_complete=True, unresolved_incidents=0,
+    )
+    assert result["status"] == "CONTROL_GAPS"
+    assert result["privileged_actions_authorized"] is False
+
+
 def test_operational_controls_fail_closed():
     result = evaluate_operational_controls(
-        audit_result={"valid": True}, maker_checker_complete=True,
+        audit_result={"valid": True, "checked_events": 1}, maker_checker_complete=True,
         data_freshness_ok=True, backup_verified=False,
         access_review_complete=True, unresolved_incidents=0,
     )
@@ -144,7 +171,7 @@ def test_report_does_not_treat_portfolio_limit_pass_as_risk_governance():
     result = evaluate_institutional_report(
         sections=sections, as_of_date="2026-12-05", currency="IDR",
         source_lineage=["market-feed-1"], nav_result={"status": "RECONCILED"},
-        risk_result={"status": "WITHIN_CONFIGURED_LIMITS"}, audit_result={"valid": True},
+        risk_result={"status": "WITHIN_CONFIGURED_LIMITS"}, audit_result={"valid": True, "checked_events": 1},
     )
     assert result["status"] == "REVIEW_REQUIRED"
     assert "risk_review" in result["missing_requirements"]
