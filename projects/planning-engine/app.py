@@ -19,6 +19,7 @@ from engine.evm import check_weights, planned_cumulative, earned_value, evm_metr
 from engine.p6_xer import decode_bytes, read_xer, xer_to_schedule
 from engine.boq_wbs import BoqWbsMapper, validate_boq, export_wbs_table
 from engine.contract_rag import ContractIndex
+from engine.fidic_screening import FidicScreeningEngine
 from engine.delay_ml import DelayModel, synthetic_history
 from engine.schedule_intelligence import normalize_p6_task_dates, calendar_lookahead, recovery_action_log
 from engine.agentic_recovery import run_schedule_recovery
@@ -299,25 +300,63 @@ elif page == "Contract RAG":
             with cols[i%len(cols)]:
                 priorities[file.name]=st.number_input(file.name,min_value=0,max_value=100,value=default_priority,key=f"priority_{file.name}")
         st.session_state["doc_priority"]=priorities
-    if uploads and st.button("Index dokumen kontrak"):
+    if uploads and st.button("Index dokumen & jalankan FIDIC screening 7-book",type="primary"):
         index=ContractIndex()
+        raw_documents=[]
         try:
             for i,file in enumerate(uploads):
                 suffix=Path(file.name).suffix.lower()
                 if suffix==".pdf":
                     from pypdf import PdfReader
-                    text="\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(file.getvalue())).pages)
+                    extracted="\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(file.getvalue())).pages)
                 elif suffix==".docx":
                     from docx import Document
-                    doc=Document(io.BytesIO(file.getvalue())); text="\\n".join(p.text for p in doc.paragraphs)
-                else: text=file.getvalue().decode("utf-8",errors="replace")
+                    doc=Document(io.BytesIO(file.getvalue()))
+                    extracted="\n".join(p.text for p in doc.paragraphs)
+                else:
+                    extracted=file.getvalue().decode("utf-8",errors="replace")
                 priority=priorities.get(file.name,i)
-                index.add_document(file.name,text,priority=priority)
+                raw_documents.append({"name":file.name,"text":extracted,"priority":priority})
+                index.add_document(file.name,extracted,priority=priority)
             index.build()
+            screening=FidicScreeningEngine().screen(raw_documents)
             st.session_state["contract_index"]=index
-            st.success(f"Index selesai: {len(index.chunks)} klausul terdeteksi.")
+            st.session_state["fidic_screening_report"]=screening
+            st.success(f"Index selesai: {len(index.chunks)} klausul terdeteksi · 7 profil FIDIC selesai diperiksa.")
         except Exception as exc:
-            st.error(f"Index dokumen gagal: {exc}")
+            st.error(f"Index / FIDIC screening gagal: {exc}")
+    if "fidic_screening_report" in st.session_state:
+        screening=st.session_state["fidic_screening_report"]
+        detected=screening["detected_family"]
+        st.markdown("### FIDIC 7-Book Contract Screening")
+        st.caption("Semua dokumen yang diunggah diperiksa otomatis terhadap tujuh profil. Ini adalah screening awal berbasis bukti teks, bukan sertifikasi kepatuhan resmi.")
+        c1,c2,c3=st.columns(3)
+        c1.metric("Detected contract family",detected["name"])
+        c2.metric("Detection confidence",f"{detected['confidence']:.0%}")
+        c3.metric("Review flags",len(screening["findings"]))
+        st.markdown("#### Screening matrix — all seven profiles")
+        matrix=pd.DataFrame([{
+            "FIDIC profile":b["name"],"Evidence coverage":f"{b['coverage']:.1f}%",
+            "Indicators found":b["evidence_found"],"Review flags":b["review_flags"]
+        } for b in screening["book_results"]])
+        st.dataframe(matrix,use_container_width=True,hide_index=True)
+        for book in screening["book_results"]:
+            with st.expander(f"{book['name']} · {book['coverage']:.1f}% evidence coverage · {book['review_flags']} flags"):
+                st.caption(book["focus"])
+                st.dataframe(pd.DataFrame(book["checks"]),use_container_width=True,hide_index=True)
+        st.markdown("#### Cross-book risk / missing-indicator register")
+        if screening["findings"]:
+            findings_df=pd.DataFrame(screening["findings"])
+            st.dataframe(findings_df,use_container_width=True,hide_index=True)
+            st.download_button("Download FIDIC screening register (CSV)",findings_df.to_csv(index=False).encode("utf-8-sig"),
+                file_name="fidic_7_book_screening_register.csv",mime="text/csv")
+        else:
+            st.success("Tidak ada flag indikator yang dihasilkan oleh rule set saat ini.")
+        st.info(screening["cross_book_note"])
+        with st.expander("Scope, limitations and reviewer controls"):
+            for limitation in screening["limitations"]:
+                st.write("• "+limitation)
+        st.warning("Jangan menafsirkan indikator yang tidak ditemukan sebagai bukti klausul tidak ada atau kontrak otomatis tidak patuh. Reviewer kontrak wajib memeriksa teks lengkap, edisi FIDIC, Particular Conditions dan hukum yang berlaku.")
     if query and st.button("Cari klausul"):
         if "contract_index" not in st.session_state:
             st.warning("Index dokumen terlebih dahulu.")
