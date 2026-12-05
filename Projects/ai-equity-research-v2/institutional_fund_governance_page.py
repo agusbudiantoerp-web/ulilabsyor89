@@ -53,7 +53,8 @@ def render_institutional_fund_governance() -> None:
 
     with tabs[0]:
         st.subheader("Portfolio risk limits")
-        existing = st.session_state.get("portfolio_result", {}).get("positions")
+        portfolio_state = st.session_state.get("portfolio_result")
+        existing = portfolio_state.get("positions") if isinstance(portfolio_state, dict) else None
         assessment_currency = st.selectbox(
             "Mata uang assessment",
             ["IDR", "USD", "SGD", "EUR"],
@@ -63,8 +64,9 @@ def render_institutional_fund_governance() -> None:
         )
         if isinstance(existing, pd.DataFrame) and not existing.empty:
             source = existing.copy()
-            if "Currency" not in source.columns:
-                st.warning("Kolom Currency tidak tersedia pada snapshot portfolio; gunakan input manual agar mata uang dapat diverifikasi.")
+            required_columns = {"Ticker", "Currency", "Market Value"}
+            if not required_columns.issubset(source.columns):
+                st.warning("Kolom inti snapshot portfolio tidak lengkap; masukkan snapshot manual dan verifikasi sumbernya.")
                 source = pd.DataFrame()
             else:
                 source = source.loc[source["Currency"].astype(str).str.upper() == assessment_currency].copy()
@@ -79,6 +81,12 @@ def render_institutional_fund_governance() -> None:
             else:
                 positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
                 st.info(f"Tidak ada posisi {assessment_currency} pada snapshot. Masukkan snapshot manual bila diperlukan.")
+        # Cash is an explicit editable line: the existing portfolio engine does not
+        # include cash in its equity positions DataFrame.
+        if not (positions["ticker"].astype(str).str.upper() == "CASH").any():
+            positions = pd.concat([positions, pd.DataFrame([{
+                "ticker": "CASH", "sector": "CASH", "market_value": 0.0, "asset_type": "CASH"
+            }])], ignore_index=True)
         else:
             positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
             st.info("Belum ada hasil portfolio tersimpan. Anda dapat memasukkan snapshot manual untuk assessment.")
@@ -87,13 +95,17 @@ def render_institutional_fund_governance() -> None:
             key="fund_gov_positions",
         )
         nav_default = float(pd.to_numeric(positions.get("market_value", pd.Series(dtype=float)), errors="coerce").fillna(0).sum())
+        st.caption("NAV harus diisi sebagai total aset bersih satu mata uang, termasuk kas dan kewajiban yang relevan. Nilai posisi saham saja bukan NAV.")
+        nav_verified = st.checkbox("NAV total sudah dicocokkan dengan ledger/statement sumber", value=False, key="fund_gov_nav_verified")
         c1, c2, c3 = st.columns(3)
-        nav = c1.number_input("NAV snapshot (satu mata uang)", min_value=0.01, value=max(nav_default, 0.01), key="fund_gov_nav")
+        nav = c1.number_input("NAV total terverifikasi (satu mata uang)", min_value=0.01, value=max(nav_default, 0.01), key="fund_gov_nav")
         max_position = c2.number_input("Batas posisi maksimum (%)", 0.0, 100.0, 20.0, key="fund_gov_max_position")
         max_sector = c3.number_input("Batas sektor maksimum (%)", 0.0, 100.0, 35.0, key="fund_gov_max_sector")
         min_cash = st.number_input("Kas minimum (%)", 0.0, 100.0, 0.0, key="fund_gov_min_cash")
         if st.button("Evaluasi risk limits", key="fund_gov_eval_limits"):
             try:
+                if not nav_verified:
+                    raise ValueError("NAV total harus diverifikasi terhadap ledger/statement sebelum risk limits dinilai.")
                 result = evaluate_portfolio_limits(
                     positions, nav,
                     {"max_position_pct": max_position, "max_sector_pct": max_sector, "min_cash_pct": min_cash},
