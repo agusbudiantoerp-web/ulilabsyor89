@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "planning-engine-lookahead": {
+      "command": "python",
+      "args": [
+        "C:/path/to/ulilabsyor89/projects/planning-engine/mcp_server.py",
+        "--tasks", "C:/project-data/tasks.csv",
+        "--rels", "C:/project-data/relationships.csv",
+        "--project-start", "2026-12-07",
+        "--calendar", "working"
+      ]
+    }
+  }
+}
