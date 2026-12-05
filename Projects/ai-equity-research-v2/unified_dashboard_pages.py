@@ -394,6 +394,7 @@ def render_portfolio_risk() -> None:
         st.caption(institutional_risk["methodology"])
         st.caption(institutional_risk["limitations"])
         governance = evaluate_risk_governance(institutional_risk)
+        st.session_state["portfolio_risk_governance_result"] = governance
         st.markdown("**Risk governance gate — pemeriksaan kelengkapan untuk tinjauan manusia**")
         governance_labels = {
             "NOT_ASSESSED": "NOT ASSESSED",
