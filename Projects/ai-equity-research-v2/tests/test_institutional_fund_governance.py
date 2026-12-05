@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 
 from institutional_fund_governance import (
@@ -21,6 +22,17 @@ def test_position_and_sector_limits_fail_closed():
     assert result["status"] == "LIMIT_BREACH"
     assert result["breach_count"] == 2
     assert result["trade_authorized"] is False
+
+
+def test_position_limits_accept_existing_engine_dataframe_without_mutation():
+    frame = pd.DataFrame([
+        {"ticker": "AAA", "sector": "TECH", "market_value": 10},
+        {"ticker": "CASH", "sector": "CASH", "asset_type": "CASH", "market_value": 90},
+    ])
+    before = frame.copy(deep=True)
+    result = evaluate_portfolio_limits(frame, 100)
+    assert result["status"] == "WITHIN_CONFIGURED_LIMITS"
+    pd.testing.assert_frame_equal(frame, before)
 
 
 def test_capital_allocation_budget_and_single_name_limit():
