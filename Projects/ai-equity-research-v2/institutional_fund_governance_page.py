@@ -81,15 +81,15 @@ def render_institutional_fund_governance() -> None:
             else:
                 positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
                 st.info(f"Tidak ada posisi {assessment_currency} pada snapshot. Masukkan snapshot manual bila diperlukan.")
+        else:
+            positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
+            st.info("Belum ada hasil portfolio tersimpan. Anda dapat memasukkan snapshot manual untuk assessment.")
         # Cash is an explicit editable line: the existing portfolio engine does not
         # include cash in its equity positions DataFrame.
         if not (positions["ticker"].astype(str).str.upper() == "CASH").any():
             positions = pd.concat([positions, pd.DataFrame([{
                 "ticker": "CASH", "sector": "CASH", "market_value": 0.0, "asset_type": "CASH"
             }])], ignore_index=True)
-        else:
-            positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
-            st.info("Belum ada hasil portfolio tersimpan. Anda dapat memasukkan snapshot manual untuk assessment.")
         positions = st.data_editor(
             positions, num_rows="dynamic", use_container_width=True, hide_index=True,
             key="fund_gov_positions",
