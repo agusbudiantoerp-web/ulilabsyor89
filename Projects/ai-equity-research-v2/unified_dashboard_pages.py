@@ -17,6 +17,7 @@ from daily_signal_backtest import backtest, walk_forward_backtest
 from advanced_stock_screener import ADVANCED_UNIVERSE, run_advanced_screener
 from portfolio_intelligence import analyze_portfolio, scenario_analysis, fx_scenario_analysis
 from institutional_risk import analyze_institutional_risk
+from risk_governance import evaluate_risk_governance
 from portfolio_optimization import optimize_portfolio
 from security_controls import has_permission, require_permission, record_audit_event
 from research_run_store import save_run
@@ -392,6 +393,21 @@ def render_portfolio_risk() -> None:
         st.dataframe(institutional_risk["stress"], use_container_width=True, hide_index=True)
         st.caption(institutional_risk["methodology"])
         st.caption(institutional_risk["limitations"])
+        governance = evaluate_risk_governance(institutional_risk)
+        st.markdown("**Risk governance gate — pemeriksaan kelengkapan untuk tinjauan manusia**")
+        governance_labels = {
+            "NOT_ASSESSED": "NOT ASSESSED",
+            "REVIEW_REQUIRED": "REVIEW REQUIRED",
+            "RISK_LIMIT_BREACH": "RISK LIMIT BREACH",
+            "READY_FOR_HUMAN_REVIEW": "READY FOR HUMAN REVIEW",
+        }
+        if governance["status"] == "READY_FOR_HUMAN_REVIEW":
+            st.success(governance_labels[governance["status"]])
+        else:
+            st.warning(governance_labels[governance["status"]])
+        for reason in governance["reasons"]:
+            st.write(f"- {reason}")
+        st.caption(governance["disclaimer"])
     except Exception as exc:
         st.error(f"Institutional risk analysis gagal: {type(exc).__name__}: {exc}")
 
