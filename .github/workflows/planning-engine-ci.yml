@@ -1,7 +1,9 @@
 name: Planning Engineer Streamlit CI
 on:
   push:
-    branches: [feature/planning-engine-streamlit]
+    branches:
+      - feature/planning-engine-streamlit
+      - feature/contract-clause-compliance-v2
     paths:
       - "projects/planning-engine/**"
       - ".github/workflows/planning-engine-ci.yml"
@@ -23,5 +25,5 @@ jobs:
           cache: pip
           cache-dependency-path: projects/planning-engine/requirements.txt
       - run: pip install -r requirements.txt pytest
-      - run: python -m compileall -q app.py engine
+      - run: python -m compileall -q app.py engine pages
       - run: pytest -q
