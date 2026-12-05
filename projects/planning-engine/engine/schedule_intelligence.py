@@ -75,13 +75,19 @@ def compare_p6_updates(baseline: pd.DataFrame, update: pd.DataFrame) -> pd.DataF
         raise ValueError("Kedua XER harus memiliki kolom task_id/task_code.")
     b_start = next((c for c in ("target_start_date","start_date","early_start_date") if c in b), None)
     b_finish = next((c for c in ("target_end_date","end_date","early_end_date") if c in b), None)
-    u_start = next((c for c in ("act_start_date","target_start_date","start_date","early_start_date") if c in u), None)
-    u_finish = next((c for c in ("act_end_date","target_end_date","end_date","early_end_date") if c in u), None)
+    u_start_cols = [c for c in ("act_start_date","target_start_date","start_date","early_start_date") if c in u]
+    u_finish_cols = [c for c in ("act_end_date","target_end_date","end_date","early_end_date") if c in u]
+    u_start = u_start_cols[0] if u_start_cols else None
+    u_finish = u_finish_cols[0] if u_finish_cols else None
     if not b_start or not b_finish or not u_start or not u_finish:
         raise ValueError("Kolom tanggal baseline/update tidak ditemukan. Pastikan XER memiliki target/actual dates.")
     left = b[["task_id", b_start, b_finish]].rename(columns={b_start:"baseline_start",b_finish:"baseline_finish"})
     right_cols = ["task_id",u_start,u_finish] + [c for c in ("status_code","phys_complete_pct","remain_drtn_hr_cnt") if c in u]
     right = u[right_cols].rename(columns={u_start:"update_start",u_finish:"update_finish"})
+    if "act_start_date" in u and "target_start_date" in u and u_start == "act_start_date":
+        right["update_start"] = right["update_start"].fillna(pd.to_datetime(u["target_start_date"], errors="coerce").values)
+    if "act_end_date" in u and "target_end_date" in u and u_finish == "act_end_date":
+        right["update_finish"] = right["update_finish"].fillna(pd.to_datetime(u["target_end_date"], errors="coerce").values)
     m = left.merge(right,on="task_id",how="inner")
     m["start_variance_days"] = (m["update_start"]-m["baseline_start"]).dt.days
     m["finish_variance_days"] = (m["update_finish"]-m["baseline_finish"]).dt.days
