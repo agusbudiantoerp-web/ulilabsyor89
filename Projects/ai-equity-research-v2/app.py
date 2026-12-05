@@ -8,6 +8,7 @@ from cross_market_simulation_page import render_cross_market_simulation
 from corporate_action_calendar_page import render_corporate_action_calendar
 from investment_thesis_page import render_investment_thesis
 from thesis_review_page import render_thesis_reviews
+from institutional_fund_governance_page import render_institutional_fund_governance
 
 from auth import audit_login_once, get_claim, logout, oidc_is_configured, oidc_provider_name, resolve_streamlit_identity
 from equity_research_page import render_equity_research
@@ -86,6 +87,7 @@ PAGES = {
     "1. Equity Research": (render_equity_research, "run_analysis"),
     "2. Daily Stock Signal": (render_daily_signal, "run_analysis"),
     "3. Portfolio & Risk Management": (render_portfolio_risk, "manage_portfolio"),
+    "3h. Institutional Fund Governance": (render_institutional_fund_governance, "manage_portfolio"),
     "3a. Advanced Technical Intelligence": (render_technical_intelligence, "run_analysis"),
     "3b. Cash Flow & Return Ledger": (render_portfolio_cashflow, "manage_portfolio"),
     "3c. Valuation Intelligence": (render_valuation_intelligence, "run_analysis"),
