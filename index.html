@@ -305,6 +305,21 @@ footer{border-top:1px solid rgba(119,160,183,.14);line-height:1.8}
  .btn,.card,.project,.floating-job,.links a,.filters button{transition:none!important}
 }
 
+
+/* Brand name scale refinement */
+.brand{
+  font-size:clamp(1.08rem,1.25vw,1.28rem);
+  letter-spacing:-.04em;
+  line-height:1.15;
+  flex:0 0 auto;
+}
+@media(max-width:980px){
+  .brand{font-size:1.12rem;max-width:calc(100% - 112px)}
+}
+@media(max-width:620px){
+  .brand{font-size:1rem;max-width:calc(100% - 104px);white-space:normal}
+}
+
 </style>
 </head>
 <body>
