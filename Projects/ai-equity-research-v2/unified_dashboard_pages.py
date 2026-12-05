@@ -365,6 +365,7 @@ def render_portfolio_risk() -> None:
         st.info(f"Portfolio optimizer belum dapat dijalankan: {exc}")
     st.subheader("Institutional Risk Management")
     st.caption("VaR historis, Expected Shortfall, VaR parametrik, konsentrasi dan stress test. Risiko dihitung per mata uang asli dan coverage ditampilkan.")
+    st.session_state.pop("portfolio_risk_governance_result", None)
     try:
         institutional_risk = analyze_institutional_risk(
             frame, result["returns"],
@@ -395,6 +396,12 @@ def render_portfolio_risk() -> None:
         st.caption(institutional_risk["limitations"])
         governance = evaluate_risk_governance(institutional_risk)
         st.session_state["portfolio_risk_governance_result"] = governance
+        _audit_action(
+            "PORTFOLIO_RISK_GOVERNANCE", "portfolio_risk", "",
+            {"status": governance["status"], "breach_count": governance["breach_count"],
+             "complete_currencies": governance["complete_currencies"],
+             "total_currencies": governance["total_currencies"]},
+        )
         st.markdown("**Risk governance gate — pemeriksaan kelengkapan untuk tinjauan manusia**")
         governance_labels = {
             "NOT_ASSESSED": "NOT ASSESSED",
