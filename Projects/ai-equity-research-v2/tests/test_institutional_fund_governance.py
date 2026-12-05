@@ -117,7 +117,7 @@ def test_invalid_nav_tolerance_rejected(bad):
 
 
 def test_portfolio_limits_reject_empty_snapshot():
-    with pytest.raises(ValueError, match="snapshot posisi kosong"):
+    with pytest.raises(ValueError, match="Snapshot posisi kosong"):
         evaluate_portfolio_limits([], 100)
 
 
