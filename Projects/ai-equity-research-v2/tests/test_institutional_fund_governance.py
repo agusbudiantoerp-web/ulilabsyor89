@@ -62,7 +62,7 @@ def test_nav_difference_requires_review():
 
 
 def _fold(i, start, end, ret):
-    return {"train_end": start, "test_start": end, "oos_observations": 25,
+    return {"train_end": start, "test_start": end, "test_end": end, "oos_observations": 25,
             "oos_return_pct": ret, "transaction_costs_included": True,
             "point_in_time_data": True, "universe_bias_reviewed": True}
 
@@ -127,3 +127,32 @@ def test_portfolio_limits_flag_assets_above_nav():
     )
     assert result["status"] == "LIMIT_BREACH"
     assert any(item["type"] == "ASSET_VALUE_EXCEEDS_NAV" for item in result["breaches"])
+
+
+def test_nav_source_complete_requires_explicit_boolean_true():
+    result = reconcile_nav(
+        opening_nav=100, contributions=0, withdrawals=0, realized_pnl=0,
+        unrealized_pnl=0, income=0, fees=0, taxes=0,
+        reported_closing_nav=100, currency="IDR", source_complete="false",
+    )
+    assert result["status"] == "INSUFFICIENT_SOURCE_DATA"
+
+
+def test_report_does_not_treat_portfolio_limit_pass_as_risk_governance():
+    sections = ["executive_summary", "portfolio", "valuation", "risk", "performance",
+                "nav_reconciliation", "data_quality", "audit_trail", "disclosures"]
+    result = evaluate_institutional_report(
+        sections=sections, as_of_date="2026-12-05", currency="IDR",
+        source_lineage=["market-feed-1"], nav_result={"status": "RECONCILED"},
+        risk_result={"status": "WITHIN_CONFIGURED_LIMITS"}, audit_result={"valid": True},
+    )
+    assert result["status"] == "REVIEW_REQUIRED"
+    assert "risk_review" in result["missing_requirements"]
+
+
+def test_walk_forward_rejects_overlapping_oos_test_windows():
+    folds = [_fold(1, "2024-01-31", "2024-02-01", 2),
+             _fold(2, "2024-03-31", "2024-04-01", 1),
+             _fold(3, "2024-05-31", "2024-06-01", -1)]
+    folds[1]["test_start"] = "2024-02-15"
+    assert evaluate_walk_forward(folds)["status"] == "REVIEW_REQUIRED"
