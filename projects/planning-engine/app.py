@@ -291,7 +291,7 @@ elif page == "Contract RAG":
     st.caption("Mesin mengambil klausul relevan, tanggal, durasi dan sitasi. Bukan opini hukum otomatis.")
     uploads = st.file_uploader("Upload kontrak / addendum (TXT, MD, PDF, DOCX)",type=["txt","md","pdf","docx"],accept_multiple_files=True)
     query = st.text_input("Pertanyaan kontrak",placeholder="Contoh: berapa durasi penyelesaian dan ketentuan perpanjangan waktu?")
-    reference_uploads = st.file_uploader("Upload referensi FIDIC berlisensi (opsional; nama file harus memuat Red/Yellow/Green/Silver/Black/Orange/White)",type=["txt","md","pdf","docx"],accept_multiple_files=True,key="fidic_reference_uploads")
+    reference_uploads = st.file_uploader("Upload referensi FIDIC berlisensi (opsional; nama file harus memuat Red/Yellow/Green/Silver/Gold/Black/Orange/White)",type=["txt","md","pdf","docx"],accept_multiple_files=True,key="fidic_reference_uploads")
     if uploads:
         st.markdown("Prioritas dokumen (angka lebih tinggi = lebih mengikat). Atur kontrak asli lebih rendah daripada addendum yang berlaku.")
         priorities={}
@@ -301,7 +301,7 @@ elif page == "Contract RAG":
             with cols[i%len(cols)]:
                 priorities[file.name]=st.number_input(file.name,min_value=0,max_value=100,value=default_priority,key=f"priority_{file.name}")
         st.session_state["doc_priority"]=priorities
-    if uploads and st.button("Index dokumen & jalankan FIDIC screening 7-book",type="primary"):
+    if uploads and st.button("Index dokumen & jalankan FIDIC screening 8-book",type="primary"):
         index=ContractIndex()
         raw_documents=[]
         try:
@@ -341,19 +341,19 @@ elif page == "Contract RAG":
             screening=FidicScreeningEngine().screen(raw_documents,reference_documents)
             st.session_state["contract_index"]=index
             st.session_state["fidic_screening_report"]=screening
-            st.success(f"Index selesai: {len(index.chunks)} klausul terdeteksi · 7 profil FIDIC selesai diperiksa.")
+            st.success(f"Index selesai: {len(index.chunks)} klausul terdeteksi · 8 profil FIDIC selesai diperiksa.")
         except Exception as exc:
             st.error(f"Index / FIDIC screening gagal: {exc}")
     if "fidic_screening_report" in st.session_state:
         screening=st.session_state["fidic_screening_report"]
         detected=screening["detected_family"]
-        st.markdown("### FIDIC 7-Book Contract Screening")
-        st.caption("Semua kontrak diperiksa terhadap tujuh profil. Jika referensi FIDIC berlisensi diunggah terpisah, indikatornya juga dibandingkan per buku; tanpa referensi, sistem menjalankan checklist screening awal.")
+        st.markdown("### FIDIC 8-Book Contract Screening")
+        st.caption("Semua kontrak diperiksa terhadap delapan profil. Jika referensi FIDIC berlisensi diunggah terpisah, indikatornya juga dibandingkan per buku; tanpa referensi, sistem menjalankan checklist screening awal.")
         c1,c2,c3=st.columns(3)
         c1.metric("Detected contract family",detected["name"])
         c2.metric("Detection confidence",f"{detected['confidence']:.0%}")
         c3.metric("Review flags",len(screening["findings"]))
-        st.markdown("#### Screening matrix — all seven profiles")
+        st.markdown("#### Screening matrix — all eight profiles")
         matrix=pd.DataFrame([{
             "FIDIC profile":b["name"],"Evidence coverage":f"{b['coverage']:.1f}%",
             "Indicators found":b["evidence_found"],"Review flags":b["review_flags"],"Licensed reference loaded":"Yes" if b["reference_loaded"] else "No"
@@ -368,7 +368,7 @@ elif page == "Contract RAG":
             findings_df=pd.DataFrame(screening["findings"])
             st.dataframe(findings_df,use_container_width=True,hide_index=True)
             st.download_button("Download FIDIC screening register (CSV)",findings_df.to_csv(index=False).encode("utf-8-sig"),
-                file_name="fidic_7_book_screening_register.csv",mime="text/csv")
+                file_name="fidic_8_book_screening_register.csv",mime="text/csv")
         else:
             st.success("Tidak ada flag indikator yang dihasilkan oleh rule set saat ini.")
         st.info(screening["cross_book_note"])
