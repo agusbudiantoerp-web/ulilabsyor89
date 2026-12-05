@@ -15,7 +15,7 @@ def test_position_and_sector_limits_fail_closed():
     result = evaluate_portfolio_limits(
         [{"ticker": "AAA", "sector": "BANK", "market_value": 30},
          {"ticker": "BBB", "sector": "BANK", "market_value": 20},
-         {"ticker": "CASH", "sector": "CASH", "asset_type": "CASH", "market_value": 50}],
+         {"ticker": "CASH", "sector": "CASH", "asset_type": "CASH", "market_value": 10}],
         100, {"max_position_pct": 25, "max_sector_pct": 40, "min_cash_pct": 10},
     )
     assert result["status"] == "LIMIT_BREACH"
