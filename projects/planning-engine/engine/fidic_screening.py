@@ -50,7 +50,7 @@ BOOKS = {
     "GOLD": {
         "name": "FIDIC Gold Book",
         "focus": "Design, Build and Operate (DBO); review integrated design/construction obligations, operating service period, operational performance, handover and lifecycle responsibilities.",
-        "signals": ["gold book", "design build operate", "design-build-operate", "dbo", "operate period", "operating period", "masa operasi", "operasi dan pemeliharaan"],
+        "signals": ["gold book", "design build operate", "design-build-operate", "dbo", "operate period", "operating period", "operation period", "operation and maintenance", "operations and maintenance", "operational performance", "masa operasi", "operasi dan pemeliharaan"],
         "domains": ["scope", "design_responsibility", "employer_requirements", "time_eot", "variation", "price_payment", "testing_performance", "payment", "claims_disputes", "insurance", "taking_over_defects", "operation_services", "termination"]
     },
     "WHITE": {
