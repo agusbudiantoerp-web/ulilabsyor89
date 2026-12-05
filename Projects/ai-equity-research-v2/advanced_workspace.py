@@ -420,6 +420,17 @@ def render_research_exports(latest: dict | None, history: list | None, owner_id:
         saved_frame = st.session_state.get(state_key)
         if isinstance(saved_frame, pd.DataFrame) and not saved_frame.empty:
             extra_sheets[sheet_name] = saved_frame.copy()
+    governance = st.session_state.get("portfolio_risk_governance_result") or {}
+    if governance:
+        metrics.update({
+            "Risk governance status": governance.get("status"),
+            "Risk governance eligible for human review": governance.get("eligible_for_human_review"),
+            "Risk governance breach count": governance.get("breach_count"),
+            "Risk governance complete currencies": governance.get("complete_currencies"),
+            "Risk governance total currencies": governance.get("total_currencies"),
+            "Risk governance disclaimer": governance.get("disclaimer"),
+        })
+
     fx_metrics = st.session_state.get("portfolio_fx_scenario_metrics") or {}
     if fx_metrics:
         metrics.update({
