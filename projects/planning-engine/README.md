@@ -11,6 +11,12 @@ CPM, Primavera XER, DCMA subset, EVM, BOQ/WBS, Contract RAG, and Delay ML/Monte 
 - **Calendar Lookahead:** date-based 14-day lookahead from CPM with weekday or calendar-day mode and optional holidays.
 - **MCP server:** `mcp_server.py` exposes `load_schedule` and `get_two_week_lookahead` tools over MCP stdio. Configure an MCP client using `mcp_config.example.json`.
 
+## FIDIC 7-Book Contract Screening
+
+The Contract RAG page now runs an automatic, transparent screening pass over every uploaded contract/addendum against seven requested profiles: Red, Yellow, Green, Silver, Black, Orange and White. It displays an indicative family detection, evidence coverage by profile, missing-indicator review flags, a cross-book register and CSV export.
+
+The screening engine is deliberately an issue-spotting layer, not an official FIDIC compliance certification or clause-by-clause legal review. A missing keyword is only a review flag; it does not prove a clause is absent. Black Book and Orange Book references require confirmation of the exact publication/edition intended. For comparison against actual FIDIC text, upload only licensed reference material that the user is authorized to use. The engine does not embed or reproduce copyrighted FIDIC standard-form text. Reviewers must validate the correct edition, Particular Conditions, document precedence, governing law and project-specific amendments.
+
 ## Run locally
 
 ```bash
