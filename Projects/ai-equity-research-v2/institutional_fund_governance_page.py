@@ -176,7 +176,7 @@ def render_institutional_fund_governance() -> None:
         st.subheader("Walk-forward validation evidence")
         st.caption("Isi tanggal train/test dan bukti OOS dari hasil backtest yang sudah ada. Jangan memasukkan in-sample metrics sebagai OOS.")
         folds = st.data_editor(
-            pd.DataFrame(columns=["train_end", "test_start", "oos_observations", "oos_return_pct",
+            pd.DataFrame(columns=["train_end", "test_start", "test_end", "oos_observations", "oos_return_pct",
                                   "transaction_costs_included", "point_in_time_data", "universe_bias_reviewed"]),
             num_rows="dynamic", use_container_width=True, hide_index=True, key="fund_gov_folds",
         )
