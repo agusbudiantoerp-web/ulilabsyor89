@@ -49,6 +49,8 @@ def _date(value, label):
 def evaluate_portfolio_limits(positions, nav, limits=None):
     """Check position/sector/cash concentration from marked position values."""
     rows = _records(positions, "positions")
+    if not rows:
+        raise ValueError("Snapshot posisi kosong; risk limits tidak dapat dinilai.")
     nav_value = _finite(nav, "NAV", minimum=0, allow_zero=False)
     limits = dict(limits or {})
     max_position = _finite(limits.get("max_position_pct", 20), "max_position_pct", minimum=0)
@@ -79,6 +81,9 @@ def evaluate_portfolio_limits(positions, nav, limits=None):
         if weight > max_sector + 1e-9:
             breaches.append({"type": "SECTOR_LIMIT", "key": sector, "observed_pct": weight, "limit_pct": max_sector})
     cash_pct = cash_value / nav_value * 100
+    total_assets = sum(exposures.values()) + cash_value
+    if total_assets > nav_value + max(1e-8, nav_value * 1e-9):
+        breaches.append({"type": "ASSET_VALUE_EXCEEDS_NAV", "key": "TOTAL", "observed_amount": total_assets, "nav": nav_value})
     if cash_pct + 1e-9 < min_cash:
         breaches.append({"type": "MINIMUM_CASH", "key": "CASH", "observed_pct": cash_pct, "limit_pct": min_cash})
     invested_pct = sum(exposures.values()) / nav_value * 100
