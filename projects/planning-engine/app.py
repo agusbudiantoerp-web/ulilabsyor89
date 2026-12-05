@@ -277,6 +277,15 @@ elif page == "Contract RAG":
     st.caption("Mesin mengambil klausul relevan, tanggal, durasi dan sitasi. Bukan opini hukum otomatis.")
     uploads = st.file_uploader("Upload kontrak / addendum (TXT, MD, PDF, DOCX)",type=["txt","md","pdf","docx"],accept_multiple_files=True)
     query = st.text_input("Pertanyaan kontrak",placeholder="Contoh: berapa durasi penyelesaian dan ketentuan perpanjangan waktu?")
+    if uploads:
+        st.markdown("Prioritas dokumen (angka lebih tinggi = lebih mengikat). Atur kontrak asli lebih rendah daripada addendum yang berlaku.")
+        priorities={}
+        cols=st.columns(min(3,len(uploads)))
+        for i,file in enumerate(uploads):
+            default_priority=(len(uploads)-i)*10
+            with cols[i%len(cols)]:
+                priorities[file.name]=st.number_input(file.name,min_value=0,max_value=100,value=default_priority,key=f"priority_{file.name}")
+        st.session_state["doc_priority"]=priorities
     if uploads and st.button("Index dokumen kontrak"):
         index=ContractIndex()
         try:
@@ -284,26 +293,18 @@ elif page == "Contract RAG":
                 suffix=Path(file.name).suffix.lower()
                 if suffix==".pdf":
                     from pypdf import PdfReader
-                    text="\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(file.getvalue())).pages)
+                    text="\\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(file.getvalue())).pages)
                 elif suffix==".docx":
                     from docx import Document
-                    doc=Document(io.BytesIO(file.getvalue())); text="\n".join(p.text for p in doc.paragraphs)
+                    doc=Document(io.BytesIO(file.getvalue())); text="\\n".join(p.text for p in doc.paragraphs)
                 else: text=file.getvalue().decode("utf-8",errors="replace")
-                priority=st.session_state.get("doc_priority",{}).get(file.name, i)
+                priority=priorities.get(file.name,i)
                 index.add_document(file.name,text,priority=priority)
             index.build()
             st.session_state["contract_index"]=index
             st.success(f"Index selesai: {len(index.chunks)} klausul terdeteksi.")
         except Exception as exc:
             st.error(f"Index dokumen gagal: {exc}")
-    if uploads:
-        st.markdown("Prioritas dokumen (angka lebih tinggi = lebih mengikat). Default mengikuti urutan upload.")
-        priorities={}
-        cols=st.columns(min(3,len(uploads)))
-        for i,file in enumerate(uploads):
-            with cols[i%len(cols)]:
-                priorities[file.name]=st.number_input(file.name,min_value=0,max_value=100,value=(len(uploads)-i)*10,key=f"priority_{file.name}")
-        st.session_state["doc_priority"]=priorities
     if query and st.button("Cari klausul"):
         if "contract_index" not in st.session_state:
             st.warning("Index dokumen terlebih dahulu.")
