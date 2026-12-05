@@ -134,6 +134,36 @@
     "files": []
   },
   {
+    "judul": "Planning Engineer Intelligence System",
+    "kategori": [
+      "Planning & Scheduling",
+      "Project Controls",
+      "Contract Intelligence",
+      "Aplikasi"
+    ],
+    "konteks": "Live Streamlit application · mining, construction, EPC and infrastructure planning",
+    "ringkas": "Integrated planning workspace connecting Primavera P6 XER, CPM/DCMA schedule diagnostics, EVM and S-Curve, BOQ-to-WBS, contract RAG, FIDIC 8-book screening including Gold Book, agentic schedule recovery, two-week lookahead and Monte Carlo delay risk.",
+    "hasil": [
+      "Primavera P6 XER intake, WBS/activity analysis, CPM and schedule diagnostics",
+      "EVM, S-Curve and BOQ-to-WBS planning workflows",
+      "Contract RAG with evidence citations and FIDIC 8-profile screening, including Gold Book DBO indicators",
+      "Schedule recovery proposals, two-week lookahead and delay-risk simulation"
+    ],
+    "catatan": "FIDIC screening is keyword/evidence-based issue spotting, not official compliance certification. Verify licensed editions, Particular Conditions and contract amendments.",
+    "tech": [
+      "Python 3.11",
+      "Streamlit",
+      "Primavera P6 XER",
+      "Groq",
+      "Pandas",
+      "Monte Carlo",
+      "GitHub Actions"
+    ],
+    "detail": "planning-engine-app.html",
+    "launch": "https://planning-engine-ulilabsyor89.streamlit.app/",
+    "files": []
+  },
+  {
     "judul": "AI Project Control",
     "kategori": [
       "Project Controls",
