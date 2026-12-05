@@ -14,8 +14,12 @@ def run_schedule_recovery(baseline_tasks: pd.DataFrame, baseline_rels: pd.DataFr
     upd_cpm = compute_cpm(update_tasks, update_rels)
     cpm_delta = compare_schedules(base_cpm, upd_cpm)
     date_delta = None
+    date_error = None
     if baseline_dates is not None and update_dates is not None:
-        date_delta = compare_p6_updates(baseline_dates, update_dates)
+        try:
+            date_delta = compare_p6_updates(baseline_dates, update_dates)
+        except ValueError as exc:
+            date_error = str(exc)
     delayed = cpm_delta[cpm_delta["slip_finish"] > 0].copy()
     candidates = delayed["task_id"].tolist()
     focus_id = candidates[0] if candidates else (driving_path(upd_cpm, update_rels) or [None])[-1]
@@ -27,7 +31,7 @@ def run_schedule_recovery(baseline_tasks: pd.DataFrame, baseline_rels: pd.DataFr
         trace = trace_delay(update_tasks, update_rels, focus_id, delay)
     recovery = recovery_options(update_tasks, update_rels, recovery_days, crash_limit_pct)
     return {"baseline_cpm":base_cpm,"update_cpm":upd_cpm,"cpm_comparison":cpm_delta,
-            "date_comparison":date_delta,"delayed_tasks":delayed,"driving_path":driving_path(upd_cpm,update_rels),
+            "date_comparison":date_delta,"date_comparison_error":date_error,"delayed_tasks":delayed,"driving_path":driving_path(upd_cpm,update_rels),
             "delay_trace":trace,"recovery":recovery,
             "agent_steps":["Baseline & update parsed","CPM calculated for both schedules",
                            "Variance and critical-path activities identified","Delay impact traced",
