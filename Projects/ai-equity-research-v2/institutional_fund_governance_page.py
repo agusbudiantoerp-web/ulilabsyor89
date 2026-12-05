@@ -54,15 +54,31 @@ def render_institutional_fund_governance() -> None:
     with tabs[0]:
         st.subheader("Portfolio risk limits")
         existing = st.session_state.get("portfolio_result", {}).get("positions")
+        assessment_currency = st.selectbox(
+            "Mata uang assessment",
+            ["IDR", "USD", "SGD", "EUR"],
+            index=0,
+            key="fund_gov_assessment_currency",
+            help="Jangan gabungkan nilai IDR dan USD. Pilih satu mata uang untuk setiap assessment.",
+        )
         if isinstance(existing, pd.DataFrame) and not existing.empty:
             source = existing.copy()
-            positions = pd.DataFrame({
-                "ticker": source["Ticker"].astype(str),
-                "sector": source.get("Sector", pd.Series(["UNCLASSIFIED"] * len(source))).fillna("UNCLASSIFIED").astype(str),
-                "market_value": pd.to_numeric(source["Market Value"], errors="coerce"),
-                "asset_type": "EQUITY",
-            })
-            st.caption("Posisi diambil read-only dari hasil Portfolio & Risk Management yang sudah ada.")
+            if "Currency" not in source.columns:
+                st.warning("Kolom Currency tidak tersedia pada snapshot portfolio; gunakan input manual agar mata uang dapat diverifikasi.")
+                source = pd.DataFrame()
+            else:
+                source = source.loc[source["Currency"].astype(str).str.upper() == assessment_currency].copy()
+            if not source.empty:
+                positions = pd.DataFrame({
+                    "ticker": source["Ticker"].astype(str),
+                    "sector": source.get("Sector", pd.Series(["UNCLASSIFIED"] * len(source), index=source.index)).fillna("UNCLASSIFIED").astype(str),
+                    "market_value": pd.to_numeric(source["Market Value"], errors="coerce"),
+                    "asset_type": "EQUITY",
+                })
+                st.caption(f"Posisi diambil read-only dari Portfolio & Risk Management · {assessment_currency} saja.")
+            else:
+                positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
+                st.info(f"Tidak ada posisi {assessment_currency} pada snapshot. Masukkan snapshot manual bila diperlukan.")
         else:
             positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
             st.info("Belum ada hasil portfolio tersimpan. Anda dapat memasukkan snapshot manual untuk assessment.")
