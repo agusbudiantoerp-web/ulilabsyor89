@@ -1,7 +1,7 @@
-from engine.fidic_screening import BOOKS, FidicScreeningEngine, detect_contract_family
+from engine.fidic_screening import BOOKS, FidicScreeningEngine, detect_contract_family, infer_reference_book
 
 
-def test_all_seven_requested_fidic_profiles_are_screened():
+def test_all_eight_requested_fidic_profiles_are_screened():
     docs = [{
         "name": "sample-contract.txt",
         "priority": 10,
@@ -12,7 +12,7 @@ def test_all_seven_requested_fidic_profiles_are_screened():
         ),
     }]
     report = FidicScreeningEngine().screen(docs)
-    assert len(report["book_results"]) == 7
+    assert len(report["book_results"]) == 8
     assert {item["code"] for item in report["book_results"]} == set(BOOKS)
     assert report["needs_human_review"] is True
     assert report["detected_family"]["code"] in BOOKS
@@ -45,3 +45,25 @@ def test_uploaded_licensed_reference_can_flag_candidate_gap():
     red = next(item for item in report["book_results"] if item["code"] == "RED")
     assert red["reference_loaded"] is True
     assert any(item["status"] == "CONTRACT_REFERENCE_GAP_CANDIDATE" for item in report["findings"])
+
+
+def test_gold_book_dbo_profile_and_operation_period_are_screened():
+    docs = [{
+        "name": "dbo-contract.txt",
+        "priority": 10,
+        "text": (
+            "FIDIC Gold Book Design Build Operate agreement. Contractor design responsibility, "
+            "Employer's Requirements, operation period, operation and maintenance, operational "
+            "performance, testing, payment, claims and termination."
+        ),
+    }]
+    report = FidicScreeningEngine().screen(docs)
+    gold = next(item for item in report["book_results"] if item["code"] == "GOLD")
+    assert gold["name"] == "FIDIC Gold Book"
+    operation = next(item for item in gold["checks"] if item["domain"] == "operation_services")
+    assert operation["status"] == "EVIDENCE_FOUND"
+    assert report["detected_family"]["code"] == "GOLD"
+
+
+def test_gold_book_reference_filename_is_detected():
+    assert infer_reference_book("FIDIC_GOLD_2008.pdf") == "GOLD"
