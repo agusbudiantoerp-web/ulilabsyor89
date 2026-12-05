@@ -148,7 +148,7 @@ def reconcile_nav(*, opening_nav, contributions, withdrawals, realized_pnl,
     tolerance = _finite(tolerance_amount, "tolerance_amount", minimum=0)
     calculated = opening + flows["contributions"] - flows["withdrawals"] + flows["realized_pnl"] + flows["unrealized_pnl"] + flows["income"] - flows["fees"] - flows["taxes"]
     difference = closing - calculated
-    complete = bool(source_complete) and bool(currency and str(currency).strip())
+    complete = source_complete is True and bool(currency and str(currency).strip())
     matched = complete and abs(difference) <= tolerance
     return {
         "status": "RECONCILED" if matched else ("REVIEW_REQUIRED" if complete else "INSUFFICIENT_SOURCE_DATA"),
@@ -173,11 +173,18 @@ def evaluate_walk_forward(folds, *, minimum_folds=3, minimum_oos_observations=20
     if ratio_floor > 1:
         raise ValueError("minimum_positive_fold_ratio harus 0–1.")
     issues, positive, observations, oos_returns = [], 0, 0, []
+    previous_test_end = None
     for index, row in enumerate(rows, start=1):
         train_end = _date(row.get("train_end"), f"fold {index} train_end")
         test_start = _date(row.get("test_start"), f"fold {index} test_start")
+        test_end = _date(row.get("test_end"), f"fold {index} test_end")
         if train_end >= test_start:
             issues.append(f"Fold {index}: temporal leakage/overlap (train_end must precede test_start).")
+        if test_end < test_start:
+            issues.append(f"Fold {index}: test_end must be on or after test_start.")
+        if index > 1 and test_start <= previous_test_end:
+            issues.append(f"Fold {index}: out-of-sample test window overlaps or is not chronological.")
+        previous_test_end = test_end
         count = row.get("oos_observations", 0)
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError(f"Fold {index}: oos_observations harus integer >= 0.")
@@ -252,7 +259,7 @@ def evaluate_institutional_report(*, sections, as_of_date, currency, source_line
         missing.append("source_lineage")
     if not isinstance(nav_result, Mapping) or nav_result.get("status") != "RECONCILED":
         missing.append("reconciled_nav")
-    if not isinstance(risk_result, Mapping) or risk_result.get("status") not in {"READY_FOR_HUMAN_REVIEW", "WITHIN_CONFIGURED_LIMITS"}:
+    if not isinstance(risk_result, Mapping) or risk_result.get("status") != "READY_FOR_HUMAN_REVIEW":
         missing.append("risk_review")
     if not isinstance(audit_result, Mapping) or audit_result.get("valid") is not True:
         missing.append("valid_audit_chain")
