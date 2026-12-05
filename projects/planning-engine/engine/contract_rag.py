@@ -12,6 +12,7 @@ def extract_durations(text): return [f"{n} {u} {k}".strip() for n,u,k in DUR_RE.
 class ContractIndex:
     def __init__(self): self.chunks=[]; self._vec=None; self._mat=None
     def add_document(self,name,text,priority=0):
+        before=len(self.chunks)
         cur=None
         for line in text.splitlines():
             m=CLAUSE_RE.match(line)
@@ -20,6 +21,14 @@ class ContractIndex:
                 cur=dict(doc=name,clause=m.group(1).strip(),text=m.group(2).strip(),priority=priority)
             elif cur and line.strip(): cur["text"]+=" "+line.strip()
         if cur: self.chunks.append(cur)
+        # Contracts without explicit numbered headings are still indexable.
+        # Use clearly labelled automatic sections rather than inventing clause numbers.
+        if len(self.chunks)==before and text.strip():
+            clean=re.sub(r"\\s+"," ",text).strip()
+            width=1800
+            parts=[clean[i:i+width] for i in range(0,len(clean),width)]
+            for i,part in enumerate(parts,1):
+                self.chunks.append(dict(doc=name,clause=f"Section {i} (auto chunk; no clause heading)",text=part,priority=priority))
         self._vec=None; return self
     def build(self):
         if not self.chunks: raise ValueError("Tidak ditemukan struktur klausul. Gunakan heading Pasal/Klausul/Clause.")
