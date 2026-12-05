@@ -114,3 +114,16 @@ def test_invalid_nav_tolerance_rejected(bad):
         reconcile_nav(opening_nav=100, contributions=0, withdrawals=0, realized_pnl=0,
             unrealized_pnl=0, income=0, fees=0, taxes=0,
             reported_closing_nav=100, tolerance_amount=bad, currency="IDR")
+
+
+def test_portfolio_limits_reject_empty_snapshot():
+    with pytest.raises(ValueError, match="snapshot posisi kosong"):
+        evaluate_portfolio_limits([], 100)
+
+
+def test_portfolio_limits_flag_assets_above_nav():
+    result = evaluate_portfolio_limits(
+        [{"ticker": "AAA", "sector": "TECH", "market_value": 120}], 100
+    )
+    assert result["status"] == "LIMIT_BREACH"
+    assert any(item["type"] == "ASSET_VALUE_EXCEEDS_NAV" for item in result["breaches"])
