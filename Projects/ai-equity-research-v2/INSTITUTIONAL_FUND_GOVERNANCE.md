@@ -20,8 +20,16 @@ This package adds a deterministic governance layer around existing AI Equity Res
 - Attribution is arithmetic and indicative; it is not Brinson attribution, TWR or money-weighted return.
 - Walk-forward evidence completeness does not prove future profitability.
 
+## Dashboard integration
+The Streamlit page is available as **3h. Institutional Fund Governance** for roles with `manage_portfolio`. It is an additive page and does not alter the existing Portfolio & Risk, Backtesting, Cash Flow & Return Ledger, Performance Dashboard, or Security & Audit workflows.
+
+- Portfolio positions are read from the existing Portfolio & Risk session result when available; the assessment works on a copy.
+- NAV bridge, allocation proposal, walk-forward fold evidence and benchmark-period returns are entered or reviewed by the operator. Missing source evidence remains a review condition.
+- Report readiness calls the existing `verify_audit_chain()` function; operational checks use the same audit-chain verifier and shared `record_audit_event()` writer.
+- The page writes assessment audit events only. It does not create accounting transactions, mutate portfolio positions, or run schema migrations.
+
 ## Integration contract
-Call `build_fund_governance_packet` with outputs already produced by existing portfolio, NAV, backtest, risk, performance and audit workflows. Inputs are read-only mappings/lists; no existing engine result is mutated. The individual evaluators can also be called independently.
+Call `build_fund_governance_packet` with outputs already produced by existing portfolio, NAV, backtest, risk, performance and audit workflows, including the explicit `risk_governance_result`. Inputs are read-only mappings/lists/DataFrames; no existing engine result is mutated. The individual evaluators can also be called independently.
 
 ## Validation
 Run from the project directory:
