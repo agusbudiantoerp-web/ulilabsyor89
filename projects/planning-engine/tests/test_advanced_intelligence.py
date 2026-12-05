@@ -1,3 +1,7 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import pandas as pd
 from engine.schedule_intelligence import calendar_lookahead, compare_p6_updates
 from engine.agentic_recovery import run_schedule_recovery
