@@ -19,7 +19,7 @@ from engine.evm import check_weights, planned_cumulative, earned_value, evm_metr
 from engine.p6_xer import decode_bytes, read_xer, xer_to_schedule
 from engine.boq_wbs import BoqWbsMapper, validate_boq, export_wbs_table
 from engine.contract_rag import ContractIndex
-from engine.fidic_screening import FidicScreeningEngine
+from engine.fidic_screening import FidicScreeningEngine, infer_reference_book
 from engine.delay_ml import DelayModel, synthetic_history
 from engine.schedule_intelligence import normalize_p6_task_dates, calendar_lookahead, recovery_action_log
 from engine.agentic_recovery import run_schedule_recovery
@@ -291,6 +291,7 @@ elif page == "Contract RAG":
     st.caption("Mesin mengambil klausul relevan, tanggal, durasi dan sitasi. Bukan opini hukum otomatis.")
     uploads = st.file_uploader("Upload kontrak / addendum (TXT, MD, PDF, DOCX)",type=["txt","md","pdf","docx"],accept_multiple_files=True)
     query = st.text_input("Pertanyaan kontrak",placeholder="Contoh: berapa durasi penyelesaian dan ketentuan perpanjangan waktu?")
+    reference_uploads = st.file_uploader("Upload referensi FIDIC berlisensi (opsional; nama file harus memuat Red/Yellow/Green/Silver/Black/Orange/White)",type=["txt","md","pdf","docx"],accept_multiple_files=True,key="fidic_reference_uploads")
     if uploads:
         st.markdown("Prioritas dokumen (angka lebih tinggi = lebih mengikat). Atur kontrak asli lebih rendah daripada addendum yang berlaku.")
         priorities={}
@@ -318,8 +319,26 @@ elif page == "Contract RAG":
                 priority=priorities.get(file.name,i)
                 raw_documents.append({"name":file.name,"text":extracted,"priority":priority})
                 index.add_document(file.name,extracted,priority=priority)
+            reference_documents=[]
+            for ref_file in (reference_uploads or []):
+                book_code=infer_reference_book(ref_file.name)
+                if not book_code:
+                    st.warning(f"Referensi {ref_file.name} dilewati: nama file belum memuat nama buku FIDIC.")
+                    continue
+                ref_suffix=Path(ref_file.name).suffix.lower()
+                if ref_suffix==".pdf":
+                    from pypdf import PdfReader
+                    ref_text="\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(ref_file.getvalue())).pages)
+                elif ref_suffix==".docx":
+                    from docx import Document
+                    ref_doc=Document(io.BytesIO(ref_file.getvalue()))
+                    ref_text="\n".join(p.text for p in ref_doc.paragraphs)
+                else:
+                    ref_text=ref_file.getvalue().decode("utf-8",errors="replace")
+                reference_documents.append({"name":ref_file.name,"book_code":book_code,"text":ref_text})
+                index.add_document("FIDIC reference · "+ref_file.name,ref_text,priority=-100)
             index.build()
-            screening=FidicScreeningEngine().screen(raw_documents)
+            screening=FidicScreeningEngine().screen(raw_documents,reference_documents)
             st.session_state["contract_index"]=index
             st.session_state["fidic_screening_report"]=screening
             st.success(f"Index selesai: {len(index.chunks)} klausul terdeteksi · 7 profil FIDIC selesai diperiksa.")
@@ -329,7 +348,7 @@ elif page == "Contract RAG":
         screening=st.session_state["fidic_screening_report"]
         detected=screening["detected_family"]
         st.markdown("### FIDIC 7-Book Contract Screening")
-        st.caption("Semua dokumen yang diunggah diperiksa otomatis terhadap tujuh profil. Ini adalah screening awal berbasis bukti teks, bukan sertifikasi kepatuhan resmi.")
+        st.caption("Semua kontrak diperiksa terhadap tujuh profil. Jika referensi FIDIC berlisensi diunggah terpisah, indikatornya juga dibandingkan per buku; tanpa referensi, sistem menjalankan checklist screening awal.")
         c1,c2,c3=st.columns(3)
         c1.metric("Detected contract family",detected["name"])
         c2.metric("Detection confidence",f"{detected['confidence']:.0%}")
@@ -337,7 +356,7 @@ elif page == "Contract RAG":
         st.markdown("#### Screening matrix — all seven profiles")
         matrix=pd.DataFrame([{
             "FIDIC profile":b["name"],"Evidence coverage":f"{b['coverage']:.1f}%",
-            "Indicators found":b["evidence_found"],"Review flags":b["review_flags"]
+            "Indicators found":b["evidence_found"],"Review flags":b["review_flags"],"Licensed reference loaded":"Yes" if b["reference_loaded"] else "No"
         } for b in screening["book_results"]])
         st.dataframe(matrix,use_container_width=True,hide_index=True)
         for book in screening["book_results"]:
