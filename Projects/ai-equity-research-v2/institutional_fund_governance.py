@@ -64,10 +64,11 @@ def evaluate_portfolio_limits(positions, nav, limits=None):
         value = _finite(row.get("market_value"), f"market_value {ticker}", minimum=0)
         kind = str(row.get("asset_type", "EQUITY")).strip().upper()
         sector = str(row.get("sector", "UNCLASSIFIED")).strip() or "UNCLASSIFIED"
-        exposures[ticker] = exposures.get(ticker, 0.0) + value
-        sectors[sector] += value
         if kind == "CASH":
             cash_value += value
+            continue
+        exposures[ticker] = exposures.get(ticker, 0.0) + value
+        sectors[sector] += value
     breaches = []
     for ticker, value in sorted(exposures.items()):
         weight = value / nav_value * 100
