@@ -179,15 +179,57 @@ def render_institutional_fund_governance() -> None:
     with tabs[2]:
         st.subheader("Walk-forward validation evidence")
         st.caption("Isi tanggal train/test dan bukti OOS dari hasil backtest yang sudah ada. Jangan memasukkan in-sample metrics sebagai OOS.")
-        folds = st.data_editor(
-            pd.DataFrame(columns=["train_end", "test_start", "test_end", "oos_observations", "oos_return_pct",
-                                  "transaction_costs_included", "point_in_time_data", "universe_bias_reviewed"]),
-            num_rows="dynamic", use_container_width=True, hide_index=True, key="fund_gov_folds",
+        fold_count = st.number_input(
+            "Jumlah fold pengujian", min_value=1, max_value=20, value=3, step=1,
+            key="fund_gov_fold_count",
         )
-        if st.button("Evaluasi walk-forward governance", key="fund_gov_eval_wf"):
+        folds = []
+        with st.form("fund_gov_walk_forward_form"):
+            for index in range(int(fold_count)):
+                st.markdown(f"**Fold {index + 1}**")
+                cols = st.columns(4)
+                train_end = cols[0].text_input(
+                    "Train end (YYYY-MM-DD)", key=f"fund_gov_fold_{index}_train_end",
+                    placeholder="2024-12-31",
+                )
+                test_start = cols[1].text_input(
+                    "Test start (YYYY-MM-DD)", key=f"fund_gov_fold_{index}_test_start",
+                    placeholder="2025-01-01",
+                )
+                test_end = cols[2].text_input(
+                    "Test end (YYYY-MM-DD)", key=f"fund_gov_fold_{index}_test_end",
+                    placeholder="2025-06-30",
+                )
+                observations = cols[3].number_input(
+                    "OOS observations", min_value=0, step=1, value=0,
+                    key=f"fund_gov_fold_{index}_observations",
+                )
+                cols = st.columns(4)
+                oos_return = cols[0].number_input(
+                    "OOS return (%)", value=0.0, format="%.4f",
+                    key=f"fund_gov_fold_{index}_return",
+                )
+                costs_included = cols[1].checkbox(
+                    "Transaction costs included", key=f"fund_gov_fold_{index}_costs",
+                )
+                point_in_time = cols[2].checkbox(
+                    "Point-in-time data", key=f"fund_gov_fold_{index}_pit",
+                )
+                universe_reviewed = cols[3].checkbox(
+                    "Universe bias reviewed", key=f"fund_gov_fold_{index}_universe",
+                )
+                folds.append({
+                    "train_end": train_end, "test_start": test_start, "test_end": test_end,
+                    "oos_observations": int(observations), "oos_return_pct": oos_return,
+                    "transaction_costs_included": costs_included,
+                    "point_in_time_data": point_in_time,
+                    "universe_bias_reviewed": universe_reviewed,
+                })
+            submitted = st.form_submit_button("Evaluasi walk-forward governance")
+        if submitted:
             st.session_state.pop("fund_governance_walk_forward", None)
             try:
-                result = evaluate_walk_forward(folds.to_dict("records"))
+                result = evaluate_walk_forward(folds)
                 _audit("WALK_FORWARD_GOVERNANCE_ASSESSMENT", {"status": result["status"], "fold_count": result["fold_count"]})
                 st.session_state["fund_governance_walk_forward"] = result
             except Exception as exc:
@@ -198,15 +240,41 @@ def render_institutional_fund_governance() -> None:
 
     with tabs[3]:
         st.subheader("Investment performance attribution")
-        performance = st.data_editor(
-            pd.DataFrame(columns=["period", "portfolio_return_pct", "benchmark_return_pct"]),
-            num_rows="dynamic", use_container_width=True, hide_index=True, key="fund_gov_performance",
+        st.caption("Masukkan return dalam persen untuk setiap periode. Gunakan frekuensi yang konsisten dengan data benchmark.")
+        period_count = st.number_input(
+            "Jumlah periode", min_value=2, max_value=120, value=3, step=1,
+            key="fund_gov_performance_period_count",
         )
-        periods_per_year = st.selectbox("Periods per year", [12, 52, 252], index=2, key="fund_gov_periods_year")
-        if st.button("Calculate performance attribution", key="fund_gov_eval_performance"):
+        performance = []
+        with st.form("fund_gov_performance_form"):
+            periods_per_year = st.selectbox(
+                "Periods per year", [12, 52, 252], index=2, key="fund_gov_periods_year",
+            )
+            for index in range(int(period_count)):
+                cols = st.columns(3)
+                st.markdown(f"**Periode {index + 1}**")
+                period = cols[0].text_input(
+                    "Period label", key=f"fund_gov_performance_{index}_period",
+                    placeholder=f"2026-{index + 1:02d}",
+                )
+                portfolio_return = cols[1].number_input(
+                    "Portfolio return (%)", value=0.0, format="%.4f",
+                    key=f"fund_gov_performance_{index}_portfolio",
+                )
+                benchmark_return = cols[2].number_input(
+                    "Benchmark return (%)", value=0.0, format="%.4f",
+                    key=f"fund_gov_performance_{index}_benchmark",
+                )
+                performance.append({
+                    "period": period,
+                    "portfolio_return_pct": portfolio_return,
+                    "benchmark_return_pct": benchmark_return,
+                })
+            submitted = st.form_submit_button("Calculate performance attribution")
+        if submitted:
             st.session_state.pop("fund_governance_performance", None)
             try:
-                result = calculate_performance_attribution(performance.to_dict("records"), periods_per_year=periods_per_year)
+                result = calculate_performance_attribution(performance, periods_per_year=periods_per_year)
                 _audit("PERFORMANCE_ATTRIBUTION_ASSESSMENT", {"status": result["status"], "period_count": result["period_count"]})
                 st.session_state["fund_governance_performance"] = result
             except Exception as exc:
