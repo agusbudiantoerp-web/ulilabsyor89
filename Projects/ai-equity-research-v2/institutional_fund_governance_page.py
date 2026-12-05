@@ -17,16 +17,17 @@ from security_controls import require_permission, record_audit_event, verify_aud
 from ui_theme import render_page_hero
 
 
-def _audit(action: str, details: dict) -> None:
-    try:
-        record_audit_event(
-            str(st.session_state.get("_auth_subject_id") or ""),
-            st.session_state.get("_auth_role"),
-            action, "institutional_fund_governance", "",
-            details=details,
-        )
-    except Exception as exc:
-        st.warning(f"Assessment selesai, tetapi audit event gagal dicatat ({type(exc).__name__}).")
+def _audit(action: str, details: dict) -> int:
+    """Persist the audit event before an assessment is marked complete."""
+    event_id = record_audit_event(
+        str(st.session_state.get("_auth_subject_id") or ""),
+        st.session_state.get("_auth_role"),
+        action, "institutional_fund_governance", "",
+        details=details,
+    )
+    if not isinstance(event_id, int) or event_id <= 0:
+        raise RuntimeError("Audit event tidak mengembalikan ID yang valid.")
+    return event_id
 
 
 def _show_result(title: str, result: dict) -> None:
@@ -110,8 +111,8 @@ def render_institutional_fund_governance() -> None:
                     positions, nav,
                     {"max_position_pct": max_position, "max_sector_pct": max_sector, "min_cash_pct": min_cash},
                 )
-                st.session_state["fund_governance_portfolio_limits"] = result
                 _audit("PORTFOLIO_LIMIT_ASSESSMENT", {"status": result["status"], "breach_count": result["breach_count"]})
+                st.session_state["fund_governance_portfolio_limits"] = result
             except Exception as exc:
                 st.error(f"Assessment gagal: {type(exc).__name__}: {exc}")
         if st.session_state.get("fund_governance_portfolio_limits"):
@@ -128,8 +129,8 @@ def render_institutional_fund_governance() -> None:
         if st.button("Evaluasi capital allocation", key="fund_gov_eval_capital"):
             try:
                 result = evaluate_capital_allocation(allocations, capital, max_single_allocation_pct=max_alloc)
-                st.session_state["fund_governance_capital"] = result
                 _audit("CAPITAL_ALLOCATION_ASSESSMENT", {"status": result["status"], "breach_count": len(result["breaches"])})
+                st.session_state["fund_governance_capital"] = result
             except Exception as exc:
                 st.error(f"Assessment gagal: {type(exc).__name__}: {exc}")
         if st.session_state.get("fund_governance_capital"):
@@ -164,8 +165,8 @@ def render_institutional_fund_governance() -> None:
                     fees=fees, taxes=taxes, reported_closing_nav=closing,
                     tolerance_amount=tolerance, currency=currency, source_complete=complete,
                 )
-                st.session_state["fund_governance_nav"] = result
                 _audit("NAV_RECONCILIATION_ASSESSMENT", {"status": result["status"], "currency": currency})
+                st.session_state["fund_governance_nav"] = result
             except Exception as exc:
                 st.error(f"Rekonsiliasi gagal: {type(exc).__name__}: {exc}")
         if st.session_state.get("fund_governance_nav"):
@@ -183,8 +184,8 @@ def render_institutional_fund_governance() -> None:
         if st.button("Evaluasi walk-forward governance", key="fund_gov_eval_wf"):
             try:
                 result = evaluate_walk_forward(folds.to_dict("records"))
-                st.session_state["fund_governance_walk_forward"] = result
                 _audit("WALK_FORWARD_GOVERNANCE_ASSESSMENT", {"status": result["status"], "fold_count": result["fold_count"]})
+                st.session_state["fund_governance_walk_forward"] = result
             except Exception as exc:
                 st.error(f"Validasi gagal: {type(exc).__name__}: {exc}")
         if st.session_state.get("fund_governance_walk_forward"):
@@ -201,8 +202,8 @@ def render_institutional_fund_governance() -> None:
         if st.button("Calculate performance attribution", key="fund_gov_eval_performance"):
             try:
                 result = calculate_performance_attribution(performance.to_dict("records"), periods_per_year=periods_per_year)
-                st.session_state["fund_governance_performance"] = result
                 _audit("PERFORMANCE_ATTRIBUTION_ASSESSMENT", {"status": result["status"], "period_count": result["period_count"]})
+                st.session_state["fund_governance_performance"] = result
             except Exception as exc:
                 st.error(f"Attribution gagal: {type(exc).__name__}: {exc}")
         if st.session_state.get("fund_governance_performance"):
@@ -235,8 +236,8 @@ def render_institutional_fund_governance() -> None:
                     nav_result=nav_result, risk_result=risk, audit_result=audit,
                     unresolved_exceptions=int(unresolved),
                 )
-                st.session_state["fund_governance_report"] = result
                 _audit("INSTITUTIONAL_REPORT_READINESS", {"status": result["status"]})
+                st.session_state["fund_governance_report"] = result
             except Exception as exc:
                 st.error(f"Report readiness gagal: {type(exc).__name__}: {exc}")
         if st.session_state.get("fund_governance_report"):
@@ -264,8 +265,11 @@ def render_institutional_fund_governance() -> None:
                 data_freshness_ok=freshness, backup_verified=backup,
                 access_review_complete=access, unresolved_incidents=int(incidents),
             )
-            st.session_state["fund_governance_operations"] = result
-            _audit("OPERATIONAL_CONTROLS_ASSESSMENT", {"status": result["status"], "incident_count": int(incidents)})
+            try:
+                _audit("OPERATIONAL_CONTROLS_ASSESSMENT", {"status": result["status"], "incident_count": int(incidents)})
+                st.session_state["fund_governance_operations"] = result
+            except Exception as exc:
+                st.error(f"Assessment tidak disimpan karena audit gagal: {type(exc).__name__}: {exc}")
         if st.session_state.get("fund_governance_operations"):
             _show_result("Operational controls", st.session_state["fund_governance_operations"])
 
