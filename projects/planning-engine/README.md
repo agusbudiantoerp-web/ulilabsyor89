@@ -7,7 +7,7 @@ CPM, Primavera XER, DCMA subset, EVM, BOQ/WBS, Contract RAG, and Delay ML/Monte 
 
 - **Agentic Schedule Recovery:** upload baseline and update XER files; orchestrates CPM comparison, P6 target/actual date variance, critical-path delay tracing, recovery proposal, and human approval audit log. It never writes changes back to Primavera.
 - **BOQ/WBS Artifacts:** export mapped BOQ, WBS roll-up and validation sheets to Excel, plus CSV exports.
-- **Contract RAG + Claude:** reads TXT/MD/PDF/DOCX, retrieves clauses with document priority and citations, then can produce a grounded Claude answer. Configure `ANTHROPIC_API_KEY` in Streamlit Secrets. Never treat the output as a final legal opinion.
+- **Contract RAG + Groq:** reads TXT/MD/PDF/DOCX, retrieves clauses with document priority and citations, then can produce a grounded answer through Groq API. Configure `GROQ_API_KEY` in Streamlit Secrets. Default model is `openai/gpt-oss-20b`; larger models can be selected in the app. Never treat the output as a final legal opinion.
 - **Calendar Lookahead:** date-based 14-day lookahead from CPM with weekday or calendar-day mode and optional holidays.
 - **MCP server:** `mcp_server.py` exposes `load_schedule` and `get_two_week_lookahead` tools over MCP stdio. Configure an MCP client using `mcp_config.example.json`.
 
@@ -24,7 +24,7 @@ streamlit run app.py
 - Branch: `feature/planning-engine-streamlit`
 - Main file path: `projects/planning-engine/app.py`
 
-Set `ANTHROPIC_API_KEY` in App Settings → Secrets to enable Claude responses. The app still works without the key; clause retrieval and citations remain available.
+Set `GROQ_API_KEY` in App Settings → Secrets to enable Groq-generated contract answers. The app still works without the key; clause retrieval and citations remain available. The default model is `openai/gpt-oss-20b`.
 
 ## MCP deployment note
 
