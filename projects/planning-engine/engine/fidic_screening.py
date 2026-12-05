@@ -89,6 +89,14 @@ BOOK_DOMAIN_KEYS = {
     "WHITE": ["scope_services","standard_of_care","consultant_liability","payment","intellectual_property","time_services","claims_disputes","insurance","termination"],
 }
 
+def infer_reference_book(filename: str) -> str | None:
+    name = filename.lower().replace('-', ' ').replace('_', ' ')
+    for code in ('RED', 'YELLOW', 'GREEN', 'SILVER', 'BLACK', 'ORANGE', 'WHITE'):
+        if code.lower() in name:
+            return code
+    return None
+
+
 def _matched_terms(text: str, terms: list[str]) -> list[str]:
     low = text.lower()
     return [term for term in terms if term in low]
@@ -108,13 +116,19 @@ def detect_contract_family(text: str) -> dict:
 
 class FidicScreeningEngine:
     """Run transparent evidence-presence checks against all requested book profiles."""
-    def screen(self, documents: list[dict]) -> dict:
+    def screen(self, documents: list[dict], reference_documents: list[dict] | None = None) -> dict:
         if not documents:
             raise ValueError("Tidak ada dokumen kontrak untuk diperiksa.")
         combined = "\n\n".join(d.get("text", "") for d in documents if d.get("text"))
         if not combined.strip():
             raise ValueError("Teks tidak berhasil diekstrak dari dokumen. Periksa apakah PDF berupa hasil scan/OCR.")
         detected = detect_contract_family(combined)
+        reference_documents = reference_documents or []
+        reference_by_code = {}
+        for reference in reference_documents:
+            code = reference.get('book_code')
+            if code in BOOKS and reference.get('text'):
+                reference_by_code.setdefault(code, []).append(reference)
         findings = []
         book_results = []
         for code, profile in BOOKS.items():
@@ -123,23 +137,31 @@ class FidicScreeningEngine:
                 label, terms = DOMAIN_RULES[key]
                 matched = _matched_terms(combined, terms)
                 status = "EVIDENCE_FOUND" if matched else "NOT_FOUND_REVIEW"
-                checks.append({"domain": key, "label": label, "status": status, "matched_terms": matched[:8]})
+                reference_text = chr(10).join(r.get('text', '') for r in reference_by_code.get(code, []))
+                reference_terms = _matched_terms(reference_text, terms) if reference_text else []
+                reference_status = 'REFERENCE_LOADED_INDICATOR_FOUND' if reference_terms else ('REFERENCE_LOADED_INDICATOR_NOT_FOUND' if reference_text else 'REFERENCE_NOT_LOADED')
+                checks.append({"domain": key, "label": label, "status": status, "matched_terms": matched[:8], "reference_status": reference_status, "reference_matched_terms": reference_terms[:8]})
                 if not matched:
                     findings.append({
                         "book": code, "book_name": profile["name"], "domain": label,
                         "status": status, "severity": "HIGH" if key in {"scope","time_eot","payment","claims_disputes","design_responsibility"} else "MEDIUM",
-                        "finding": "Indikator kata kunci tidak ditemukan; ini bukan bukti klausul tidak ada. Periksa dokumen lengkap dan edisi referensi.",
+                        "finding": "Indikator kata kunci tidak ditemukan dalam kontrak; ini bukan bukti klausul tidak ada. Periksa dokumen lengkap dan edisi referensi.",
                         "documents": [d.get("name","") for d in documents]
                     })
+                if reference_text and reference_terms and not matched:
+                    findings.append({"book": code, "book_name": profile["name"], "domain": label, "status": "CONTRACT_REFERENCE_GAP_CANDIDATE", "severity": "HIGH" if key in {"scope","time_eot","payment","claims_disputes","design_responsibility"} else "MEDIUM", "finding": "Istilah terkait ditemukan dalam referensi yang diunggah tetapi tidak terdeteksi dalam kontrak. Ini kandidat gap untuk verifikasi reviewer, bukan kesimpulan ketidakpatuhan.", "documents": [d.get("name","") for d in documents], "reference_documents": [r.get("name","") for r in reference_by_code.get(code, [])]})
             found = sum(c["status"] == "EVIDENCE_FOUND" for c in checks)
             book_results.append({
                 "code": code, "name": profile["name"], "focus": profile["focus"],
                 "coverage": round(found / max(1,len(checks)) * 100, 1),
-                "evidence_found": found, "review_flags": len(checks)-found, "checks": checks
+                "evidence_found": found, "review_flags": len(checks)-found, "checks": checks,
+                "reference_loaded": bool(reference_by_code.get(code)),
+                "reference_sources": [r.get("name","") for r in reference_by_code.get(code, [])]
             })
         return {
             "detected_family": detected,
             "documents": [{"name":d.get("name",""),"priority":d.get("priority",0),"characters":len(d.get("text",""))} for d in documents],
+            "reference_documents": [{"name":r.get("name",""),"book_code":r.get("book_code"),"characters":len(r.get("text",""))} for r in reference_documents],
             "book_results": book_results,
             "findings": findings,
             "cross_book_note": "Semua tujuh profil dimunculkan sebagai pembanding awal. Profil yang tidak sesuai jenis pengadaan dapat menghasilkan flag yang tidak relevan; reviewer harus memilih edisi/form yang benar.",
@@ -148,7 +170,7 @@ class FidicScreeningEngine:
                 "NOT_FOUND_REVIEW berarti indikator tidak terdeteksi, bukan otomatis klausul tidak ada.",
                 "Nomor klausul, Particular Conditions, urutan prioritas dokumen, hukum yang berlaku dan edisi FIDIC harus diverifikasi manual.",
                 "Black Book dan Orange Book memerlukan konfirmasi judul, edisi dan ruang lingkup referensi yang dimaksud.",
-                "Untuk penilaian berbasis teks standar, unggah salinan referensi FIDIC berlisensi yang boleh digunakan."
+                "Untuk penilaian berbasis teks standar, unggah salinan referensi FIDIC berlisensi yang boleh digunakan. Nama file harus mencantumkan nama buku agar dapat dipetakan."
             ],
             "needs_human_review": True
         }
