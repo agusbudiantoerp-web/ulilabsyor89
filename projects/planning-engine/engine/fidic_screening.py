@@ -47,6 +47,12 @@ BOOKS = {
         "signals": ["orange book", "design build", "design-build", "turnkey", "turn-key"],
         "domains": ["scope", "design_responsibility", "employer_requirements", "time_eot", "variation", "payment", "testing_performance", "claims_disputes", "insurance", "taking_over_defects"]
     },
+    "GOLD": {
+        "name": "FIDIC Gold Book",
+        "focus": "Design, Build and Operate (DBO); review integrated design/construction obligations, operating service period, operational performance, handover and lifecycle responsibilities.",
+        "signals": ["gold book", "design build operate", "design-build-operate", "dbo", "operate period", "operating period", "masa operasi", "operasi dan pemeliharaan"],
+        "domains": ["scope", "design_responsibility", "employer_requirements", "time_eot", "variation", "price_payment", "testing_performance", "payment", "claims_disputes", "insurance", "taking_over_defects", "operation_services", "termination"]
+    },
     "WHITE": {
         "name": "FIDIC White Book",
         "focus": "Client/consultant services; review scope of services, standard of care, liability, payment, IP and termination.",
@@ -70,6 +76,7 @@ DOMAIN_RULES = {
     "claims_disputes": ("Claims and dispute resolution", ["claim", "claims", "dispute", "dispute avoidance", "adjudication", "arbitration", "klaim", "sengketa", "arbitrase", "dewan sengketa"]),
     "insurance": ("Insurance and indemnities", ["insurance", "indemnity", "asuransi", "ganti rugi"]),
     "taking_over_defects": ("Taking-over and defects", ["taking over", "taking-over", "defects notification", "defects liability", "defect", "serah terima", "cacat pekerjaan", "masa pemeliharaan"]),
+    "operation_services": ("Operation period, services and lifecycle performance", ["operation period", "operating period", "operation services", "operation and maintenance", "operations and maintenance", "dbo", "masa operasi", "operasi dan pemeliharaan", "kinerja operasi", "operational performance"]),
     "termination": ("Suspension and termination", ["suspension", "termination", "terminate", "penghentian", "pemutusan kontrak"]),
     "scope_services": ("Consultant scope of services", ["scope of services", "services", "terms of reference", "kerangka acuan kerja", "lingkup jasa"]),
     "standard_of_care": ("Professional standard of care", ["reasonable skill", "due care", "standard of care", "professional skill", "standar profesi", "kehati-hatian profesional"]),
@@ -87,11 +94,12 @@ BOOK_DOMAIN_KEYS = {
     "BLACK": ["scope","design_responsibility","time_eot","variation","payment","claims_disputes","insurance","defects","termination"],
     "ORANGE": ["scope","design_responsibility","employer_requirements","time_eot","variation","payment","testing_performance","claims_disputes","insurance","taking_over_defects","termination"],
     "WHITE": ["scope_services","standard_of_care","consultant_liability","payment","intellectual_property","time_services","claims_disputes","insurance","termination"],
+    "GOLD": ["scope","design_responsibility","employer_requirements","time_eot","variation","price_payment","testing_performance","payment","claims_disputes","insurance","taking_over_defects","operation_services","termination"],
 }
 
 def infer_reference_book(filename: str) -> str | None:
     name = filename.lower().replace('-', ' ').replace('_', ' ')
-    for code in ('RED', 'YELLOW', 'GREEN', 'SILVER', 'BLACK', 'ORANGE', 'WHITE'):
+    for code in ('RED', 'YELLOW', 'GREEN', 'SILVER', 'GOLD', 'BLACK', 'ORANGE', 'WHITE'):
         if code.lower() in name:
             return code
     return None
@@ -164,12 +172,13 @@ class FidicScreeningEngine:
             "reference_documents": [{"name":r.get("name",""),"book_code":r.get("book_code"),"characters":len(r.get("text",""))} for r in reference_documents],
             "book_results": book_results,
             "findings": findings,
-            "cross_book_note": "Semua tujuh profil dimunculkan sebagai pembanding awal. Profil yang tidak sesuai jenis pengadaan dapat menghasilkan flag yang tidak relevan; reviewer harus memilih edisi/form yang benar.",
+            "cross_book_note": "Semua delapan profil dimunculkan sebagai pembanding awal. Profil yang tidak sesuai jenis pengadaan dapat menghasilkan flag yang tidak relevan; reviewer harus memilih edisi/form yang benar.",
             "limitations": [
                 "Pemeriksaan ini adalah screening indikator berbasis kata kunci, bukan validasi klausul atau sertifikasi kepatuhan resmi FIDIC.",
                 "NOT_FOUND_REVIEW berarti indikator tidak terdeteksi, bukan otomatis klausul tidak ada.",
                 "Nomor klausul, Particular Conditions, urutan prioritas dokumen, hukum yang berlaku dan edisi FIDIC harus diverifikasi manual.",
                 "Black Book dan Orange Book memerlukan konfirmasi judul, edisi dan ruang lingkup referensi yang dimaksud.",
+                "Gold Book screening menambahkan indikator DBO dan masa operasi; verifikasi edisi, kewajiban operasi, KPI, performance regime, handback dan pembagian risiko lifecycle pada dokumen berlisensi.",
                 "Untuk penilaian berbasis teks standar, unggah salinan referensi FIDIC berlisensi yang boleh digunakan. Nama file harus mencantumkan nama buku agar dapat dipetakan."
             ],
             "needs_human_review": True
