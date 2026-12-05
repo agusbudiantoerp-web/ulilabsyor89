@@ -24,7 +24,7 @@ class ContractIndex:
         # Contracts without explicit numbered headings are still indexable.
         # Use clearly labelled automatic sections rather than inventing clause numbers.
         if len(self.chunks)==before and text.strip():
-            clean=re.sub(r"\s+," ",text).strip()
+            clean=re.sub(r"\s+"," ",text).strip()
             width=1800
             parts=[clean[i:i+width] for i in range(0,len(clean),width)]
             for i,part in enumerate(parts,1):
