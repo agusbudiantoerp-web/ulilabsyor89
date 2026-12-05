@@ -154,5 +154,6 @@ def test_walk_forward_rejects_overlapping_oos_test_windows():
     folds = [_fold(1, "2024-01-31", "2024-02-01", 2),
              _fold(2, "2024-03-31", "2024-04-01", 1),
              _fold(3, "2024-05-31", "2024-06-01", -1)]
+    folds[0]["test_end"] = "2024-02-20"
     folds[1]["test_start"] = "2024-02-15"
     assert evaluate_walk_forward(folds)["status"] == "REVIEW_REQUIRED"
