@@ -25,8 +25,14 @@ def _finite(value, label: str, *, minimum=None, allow_zero=True) -> float:
 
 
 def _records(items, label):
+    # Accept record-oriented DataFrames returned by existing portfolio engines.
+    if hasattr(items, "to_dict") and callable(items.to_dict):
+        try:
+            items = items.to_dict("records")
+        except (TypeError, ValueError):
+            raise ValueError(f"{label} DataFrame tidak dapat dikonversi menjadi record.") from None
     if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
-        raise ValueError(f"{label} harus berupa daftar record.")
+        raise ValueError(f"{label} harus berupa daftar record atau DataFrame.")
     if any(not isinstance(item, Mapping) for item in items):
         raise ValueError(f"Setiap item {label} harus berupa mapping.")
     return list(items)
@@ -285,7 +291,8 @@ def evaluate_operational_controls(*, audit_result, maker_checker_complete,
 
 def build_fund_governance_packet(*, positions, nav, position_limits, allocations,
                                  available_capital, nav_bridge, walk_forward_folds,
-                                 performance_periods, report_inputs, operations_inputs):
+                                 performance_periods, report_inputs, operations_inputs,
+                                 risk_governance_result):
     """Compose the six governance domains without mutating underlying engine outputs."""
     portfolio = evaluate_portfolio_limits(positions, nav, position_limits)
     capital = evaluate_capital_allocation(allocations, available_capital)
@@ -295,7 +302,7 @@ def build_fund_governance_packet(*, positions, nav, position_limits, allocations
     operations = evaluate_operational_controls(**dict(operations_inputs))
     report = evaluate_institutional_report(
         **dict(report_inputs), nav_result=nav_result,
-        risk_result={"status": "READY_FOR_HUMAN_REVIEW"} if portfolio["status"] == "WITHIN_CONFIGURED_LIMITS" else {"status": "REVIEW_REQUIRED"},
+        risk_result=dict(risk_governance_result or {}),
         audit_result=dict(operations_inputs.get("audit_result") or {}),
     )
     return {
