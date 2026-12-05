@@ -1,0 +1,246 @@
+"""Streamlit interface for the additive institutional fund governance layer."""
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+
+from institutional_fund_governance import (
+    calculate_performance_attribution,
+    evaluate_capital_allocation,
+    evaluate_institutional_report,
+    evaluate_operational_controls,
+    evaluate_portfolio_limits,
+    evaluate_walk_forward,
+    reconcile_nav,
+)
+from security_controls import require_permission, record_audit_event, verify_audit_chain
+from ui_theme import render_page_hero
+
+
+def _audit(action: str, details: dict) -> None:
+    try:
+        record_audit_event(
+            str(st.session_state.get("_auth_subject_id") or ""),
+            st.session_state.get("_auth_role"),
+            action, "institutional_fund_governance", "",
+            details=details,
+        )
+    except Exception as exc:
+        st.warning(f"Assessment selesai, tetapi audit event gagal dicatat ({type(exc).__name__}).")
+
+
+def _show_result(title: str, result: dict) -> None:
+    st.markdown(f"**{title}: {result.get('status', 'UNKNOWN')}**")
+    st.json(result)
+
+
+def render_institutional_fund_governance() -> None:
+    require_permission(st.session_state.get("_auth_role"), "manage_portfolio")
+    render_page_hero(
+        "FUND GOVERNANCE OFFICE",
+        "Institutional Fund Governance",
+        "Portfolio limits, capital budget, NAV bridge, walk-forward evidence, performance attribution and operational controls.",
+        "READ-ONLY ASSESSMENTS  ·  HUMAN REVIEW REQUIRED  ·  NO ORDER EXECUTION",
+    )
+    st.warning(
+        "Semua hasil merupakan pemeriksaan dan bukti tata kelola. Tidak ada fungsi yang "
+        "menyetujui strategi, menerbitkan laporan final, atau mengirim order."
+    )
+    tabs = st.tabs([
+        "Risk Limits & Capital", "NAV & Accounting", "Quant Validation",
+        "Performance Attribution", "Institutional Report", "Operations & Audit",
+    ])
+
+    with tabs[0]:
+        st.subheader("Portfolio risk limits")
+        existing = st.session_state.get("portfolio_result", {}).get("positions")
+        if isinstance(existing, pd.DataFrame) and not existing.empty:
+            source = existing.copy()
+            positions = pd.DataFrame({
+                "ticker": source["Ticker"].astype(str),
+                "sector": source.get("Sector", pd.Series(["UNCLASSIFIED"] * len(source))).fillna("UNCLASSIFIED").astype(str),
+                "market_value": pd.to_numeric(source["Market Value"], errors="coerce"),
+                "asset_type": "EQUITY",
+            })
+            st.caption("Posisi diambil read-only dari hasil Portfolio & Risk Management yang sudah ada.")
+        else:
+            positions = pd.DataFrame(columns=["ticker", "sector", "market_value", "asset_type"])
+            st.info("Belum ada hasil portfolio tersimpan. Anda dapat memasukkan snapshot manual untuk assessment.")
+        positions = st.data_editor(
+            positions, num_rows="dynamic", use_container_width=True, hide_index=True,
+            key="fund_gov_positions",
+        )
+        nav_default = float(pd.to_numeric(positions.get("market_value", pd.Series(dtype=float)), errors="coerce").fillna(0).sum())
+        c1, c2, c3 = st.columns(3)
+        nav = c1.number_input("NAV snapshot (satu mata uang)", min_value=0.01, value=max(nav_default, 0.01), key="fund_gov_nav")
+        max_position = c2.number_input("Batas posisi maksimum (%)", 0.0, 100.0, 20.0, key="fund_gov_max_position")
+        max_sector = c3.number_input("Batas sektor maksimum (%)", 0.0, 100.0, 35.0, key="fund_gov_max_sector")
+        min_cash = st.number_input("Kas minimum (%)", 0.0, 100.0, 0.0, key="fund_gov_min_cash")
+        if st.button("Evaluasi risk limits", key="fund_gov_eval_limits"):
+            try:
+                result = evaluate_portfolio_limits(
+                    positions, nav,
+                    {"max_position_pct": max_position, "max_sector_pct": max_sector, "min_cash_pct": min_cash},
+                )
+                st.session_state["fund_governance_portfolio_limits"] = result
+                _audit("PORTFOLIO_LIMIT_ASSESSMENT", {"status": result["status"], "breach_count": result["breach_count"]})
+            except Exception as exc:
+                st.error(f"Assessment gagal: {type(exc).__name__}: {exc}")
+        if st.session_state.get("fund_governance_portfolio_limits"):
+            _show_result("Portfolio limit assessment", st.session_state["fund_governance_portfolio_limits"])
+
+        st.subheader("Capital allocation budget")
+        allocations = st.data_editor(
+            pd.DataFrame(columns=["ticker", "amount"]), num_rows="dynamic",
+            use_container_width=True, hide_index=True, key="fund_gov_allocations",
+        )
+        cap1, cap2 = st.columns(2)
+        capital = cap1.number_input("Available capital", min_value=0.01, value=100000000.0, key="fund_gov_capital")
+        max_alloc = cap2.number_input("Batas alokasi tunggal (%)", 0.0, 100.0, 25.0, key="fund_gov_max_alloc")
+        if st.button("Evaluasi capital allocation", key="fund_gov_eval_capital"):
+            try:
+                result = evaluate_capital_allocation(allocations, capital, max_single_allocation_pct=max_alloc)
+                st.session_state["fund_governance_capital"] = result
+                _audit("CAPITAL_ALLOCATION_ASSESSMENT", {"status": result["status"], "breach_count": len(result["breaches"])})
+            except Exception as exc:
+                st.error(f"Assessment gagal: {type(exc).__name__}: {exc}")
+        if st.session_state.get("fund_governance_capital"):
+            _show_result("Capital allocation assessment", st.session_state["fund_governance_capital"])
+
+    with tabs[1]:
+        st.subheader("NAV reconciliation bridge")
+        st.caption("Masukkan angka dari ledger dan statement yang sudah direkonsiliasi sumbernya. Gunakan satu mata uang dan satu periode.")
+        with st.form("fund_gov_nav_form"):
+            cols = st.columns(3)
+            opening = cols[0].number_input("Opening NAV", min_value=0.0, value=0.0)
+            closing = cols[1].number_input("Reported closing NAV", min_value=0.0, value=0.0)
+            tolerance = cols[2].number_input("Tolerance amount", min_value=0.0, value=1.0)
+            cols = st.columns(3)
+            contributions = cols[0].number_input("Contributions", min_value=0.0, value=0.0)
+            withdrawals = cols[1].number_input("Withdrawals", min_value=0.0, value=0.0)
+            realized = cols[2].number_input("Realized P&L", value=0.0)
+            cols = st.columns(3)
+            unrealized = cols[0].number_input("Unrealized P&L", value=0.0)
+            income = cols[1].number_input("Income / dividends", value=0.0)
+            fees = cols[2].number_input("Fees", min_value=0.0, value=0.0)
+            cols = st.columns(3)
+            taxes = cols[0].number_input("Taxes", min_value=0.0, value=0.0)
+            currency = cols[1].selectbox("Currency", ["IDR", "USD", "SGD", "EUR"])
+            complete = cols[2].checkbox("Source statements complete and independently checked", value=False)
+            submitted = st.form_submit_button("Reconcile NAV")
+        if submitted:
+            try:
+                result = reconcile_nav(
+                    opening_nav=opening, contributions=contributions, withdrawals=withdrawals,
+                    realized_pnl=realized, unrealized_pnl=unrealized, income=income,
+                    fees=fees, taxes=taxes, reported_closing_nav=closing,
+                    tolerance_amount=tolerance, currency=currency, source_complete=complete,
+                )
+                st.session_state["fund_governance_nav"] = result
+                _audit("NAV_RECONCILIATION_ASSESSMENT", {"status": result["status"], "currency": currency})
+            except Exception as exc:
+                st.error(f"Rekonsiliasi gagal: {type(exc).__name__}: {exc}")
+        if st.session_state.get("fund_governance_nav"):
+            _show_result("NAV reconciliation", st.session_state["fund_governance_nav"])
+        st.caption("Ini internal NAV bridge; bukan konfirmasi kustodian, laporan keuangan audit, perhitungan pajak, atau statutory fund account.")
+
+    with tabs[2]:
+        st.subheader("Walk-forward validation evidence")
+        st.caption("Isi tanggal train/test dan bukti OOS dari hasil backtest yang sudah ada. Jangan memasukkan in-sample metrics sebagai OOS.")
+        folds = st.data_editor(
+            pd.DataFrame(columns=["train_end", "test_start", "oos_observations", "oos_return_pct",
+                                  "transaction_costs_included", "point_in_time_data", "universe_bias_reviewed"]),
+            num_rows="dynamic", use_container_width=True, hide_index=True, key="fund_gov_folds",
+        )
+        if st.button("Evaluasi walk-forward governance", key="fund_gov_eval_wf"):
+            try:
+                result = evaluate_walk_forward(folds.to_dict("records"))
+                st.session_state["fund_governance_walk_forward"] = result
+                _audit("WALK_FORWARD_GOVERNANCE_ASSESSMENT", {"status": result["status"], "fold_count": result["fold_count"]})
+            except Exception as exc:
+                st.error(f"Validasi gagal: {type(exc).__name__}: {exc}")
+        if st.session_state.get("fund_governance_walk_forward"):
+            _show_result("Walk-forward assessment", st.session_state["fund_governance_walk_forward"])
+        st.caption("Evidence completeness tidak membuktikan profitabilitas masa depan dan bukan persetujuan deployment modal.")
+
+    with tabs[3]:
+        st.subheader("Investment performance attribution")
+        performance = st.data_editor(
+            pd.DataFrame(columns=["period", "portfolio_return_pct", "benchmark_return_pct"]),
+            num_rows="dynamic", use_container_width=True, hide_index=True, key="fund_gov_performance",
+        )
+        periods_per_year = st.selectbox("Periods per year", [12, 52, 252], index=2, key="fund_gov_periods_year")
+        if st.button("Calculate performance attribution", key="fund_gov_eval_performance"):
+            try:
+                result = calculate_performance_attribution(performance.to_dict("records"), periods_per_year=periods_per_year)
+                st.session_state["fund_governance_performance"] = result
+                _audit("PERFORMANCE_ATTRIBUTION_ASSESSMENT", {"status": result["status"], "period_count": result["period_count"]})
+            except Exception as exc:
+                st.error(f"Attribution gagal: {type(exc).__name__}: {exc}")
+        if st.session_state.get("fund_governance_performance"):
+            _show_result("Performance attribution", st.session_state["fund_governance_performance"])
+        st.caption("Perhitungan indikatif arithmetic active return/tracking error; bukan Brinson attribution, TWR, atau money-weighted return.")
+
+    with tabs[4]:
+        st.subheader("Institutional reporting readiness")
+        section_names = [
+            "executive_summary", "portfolio", "valuation", "risk", "performance",
+            "nav_reconciliation", "data_quality", "audit_trail", "disclosures",
+        ]
+        selected_sections = st.multiselect("Report sections available", section_names, default=[])
+        as_of = st.date_input("As-of date")
+        report_currency = st.selectbox("Reporting currency", ["IDR", "USD", "SGD", "EUR"], key="fund_gov_report_currency")
+        lineage = st.text_area("Source lineage (one source/system per line)")
+        unresolved = st.number_input("Unresolved report exceptions", min_value=0, step=1, value=0)
+        if st.button("Evaluate report pack", key="fund_gov_eval_report"):
+            try:
+                try:
+                    audit = verify_audit_chain()
+                except Exception as exc:
+                    audit = {"valid": False, "error": type(exc).__name__}
+                risk = st.session_state.get("portfolio_risk_governance_result") or {}
+                nav_result = st.session_state.get("fund_governance_nav") or {}
+                result = evaluate_institutional_report(
+                    sections=selected_sections, as_of_date=as_of.isoformat(),
+                    currency=report_currency,
+                    source_lineage=[line.strip() for line in lineage.splitlines() if line.strip()],
+                    nav_result=nav_result, risk_result=risk, audit_result=audit,
+                    unresolved_exceptions=int(unresolved),
+                )
+                st.session_state["fund_governance_report"] = result
+                _audit("INSTITUTIONAL_REPORT_READINESS", {"status": result["status"]})
+            except Exception as exc:
+                st.error(f"Report readiness gagal: {type(exc).__name__}: {exc}")
+        if st.session_state.get("fund_governance_report"):
+            _show_result("Institutional report readiness", st.session_state["fund_governance_report"])
+
+    with tabs[5]:
+        st.subheader("Operational controls & audit")
+        try:
+            audit = verify_audit_chain()
+            if audit.get("valid"):
+                st.success(f"Audit chain valid · {audit.get('checked_events', 0)} event diperiksa.")
+            else:
+                st.error(f"Audit chain invalid · failed event: {audit.get('failed_event_id')}")
+        except Exception as exc:
+            audit = {"valid": False, "error": type(exc).__name__}
+            st.error(f"Audit chain tidak dapat diverifikasi: {type(exc).__name__}")
+        maker = st.checkbox("Maker-checker evidence independently verified", value=False)
+        freshness = st.checkbox("Data freshness / stale-data checks passed", value=False)
+        backup = st.checkbox("Backup completed and restore verification passed", value=False)
+        access = st.checkbox("User access review completed", value=False)
+        incidents = st.number_input("Unresolved operational incidents", min_value=0, step=1, value=0)
+        if st.button("Evaluate operational controls", key="fund_gov_eval_ops"):
+            result = evaluate_operational_controls(
+                audit_result=audit, maker_checker_complete=maker,
+                data_freshness_ok=freshness, backup_verified=backup,
+                access_review_complete=access, unresolved_incidents=int(incidents),
+            )
+            st.session_state["fund_governance_operations"] = result
+            _audit("OPERATIONAL_CONTROLS_ASSESSMENT", {"status": result["status"], "incident_count": int(incidents)})
+        if st.session_state.get("fund_governance_operations"):
+            _show_result("Operational controls", st.session_state["fund_governance_operations"])
+
+    st.divider()
+    st.error("Status keseluruhan: REVIEW REQUIRED sampai seluruh bukti independen tervalidasi dan disetujui manusia.")
+    st.caption("Analisis AI hanya interpretasi atas data sumber; verifikasi angka dan jangan jadikan satu-satunya dasar keputusan.")
