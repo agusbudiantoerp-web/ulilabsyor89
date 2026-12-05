@@ -268,15 +268,16 @@ elif page == "BOQ → WBS":
             st.dataframe(rollup,use_container_width=True,hide_index=True)
             st.plotly_chart(px.bar(rollup,x="wbs_code",y="nilai",color="wbs_name",title="BOQ value by WBS"),use_container_width=True)
             show_download(rollup,"wbs_rollup.csv")
-            excel_buffer=io.BytesIO()
-            with pd.ExcelWriter(excel_buffer,engine="openpyxl") as writer:
-                mapped.to_excel(writer,sheet_name="BOQ Mapping",index=False)
+        excel_buffer=io.BytesIO()
+        with pd.ExcelWriter(excel_buffer,engine="openpyxl") as writer:
+            mapped.to_excel(writer,sheet_name="BOQ Mapping",index=False)
+            if "rollup" in locals():
                 rollup.to_excel(writer,sheet_name="WBS Rollup",index=False)
-                if {"no","satuan","volume"}.issubset(mapped.columns):
-                    validate_boq(mapped).to_excel(writer,sheet_name="Validation",index=False)
-            st.download_button("Download BOQ + WBS Excel",excel_buffer.getvalue(),
-                file_name="boq_wbs_artifacts.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+            if {"no","satuan","volume"}.issubset(mapped.columns):
+                validate_boq(mapped).to_excel(writer,sheet_name="Validation",index=False)
+        st.download_button("Download BOQ + WBS Excel",excel_buffer.getvalue(),
+            file_name="boq_wbs_artifacts.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         show_download(mapped,"boq_wbs_mapping.csv")
         if (mapped["status"]=="REVIEW").any():
             st.warning("Item berstatus REVIEW berasal dari ML dan harus diperiksa serta disetujui manusia.")
@@ -439,6 +440,9 @@ elif page == "MCP · 2-Week Lookahead":
         st.metric("Aktivitas dalam lookahead",len(look))
         st.dataframe(look,use_container_width=True,hide_index=True)
         show_download(look,"two_week_lookahead.csv")
+        col_tasks,col_rels=st.columns(2)
+        with col_tasks: show_download(tasks,"mcp_tasks.csv","Download MCP tasks CSV")
+        with col_rels: show_download(rels,"mcp_relationships.csv","Download MCP relationships CSV")
     st.markdown("#### MCP server connection")
     st.code("python projects/planning-engine/mcp_server.py --tasks tasks.csv --rels relationships.csv --project-start 2026-12-07 --calendar working",language="bash")
     st.caption("MCP server berjalan sebagai proses stdio pada komputer/host MCP client. Streamlit Community Cloud tidak membuka endpoint MCP stdio dari aplikasi web; file server dan contoh konfigurasi tersedia di repository.")
