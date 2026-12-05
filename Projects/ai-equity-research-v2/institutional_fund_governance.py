@@ -122,6 +122,14 @@ def evaluate_capital_allocation(allocations, available_capital, *, max_single_al
             breaches.append({"type": "SINGLE_ALLOCATION_LIMIT", "key": key, "observed_pct": weight, "limit_pct": maximum})
     if total > capital + 1e-8:
         breaches.append({"type": "BUDGET_OVERALLOCATION", "key": "TOTAL", "observed_amount": total, "available_capital": capital})
+    if not rows:
+        return {
+            "status": "INSUFFICIENT_DATA",
+            "available_capital": capital, "proposed_total": 0.0,
+            "unallocated_capital": capital, "allocations": [],
+            "breaches": [], "issues": ["Belum ada usulan alokasi untuk dievaluasi."],
+            "trade_authorized": False,
+        }
     return {
         "status": "REVIEW_REQUIRED" if breaches else "BUDGET_WITHIN_LIMITS",
         "available_capital": capital, "proposed_total": total,
@@ -149,7 +157,8 @@ def reconcile_nav(*, opening_nav, contributions, withdrawals, realized_pnl,
     calculated = opening + flows["contributions"] - flows["withdrawals"] + flows["realized_pnl"] + flows["unrealized_pnl"] + flows["income"] - flows["fees"] - flows["taxes"]
     difference = closing - calculated
     complete = source_complete is True and bool(currency and str(currency).strip())
-    matched = complete and abs(difference) <= tolerance
+    nonnegative_bridge = calculated >= 0
+    matched = complete and nonnegative_bridge and abs(difference) <= tolerance
     return {
         "status": "RECONCILED" if matched else ("REVIEW_REQUIRED" if complete else "INSUFFICIENT_SOURCE_DATA"),
         "currency": str(currency).strip().upper() if currency else None,
@@ -157,6 +166,8 @@ def reconcile_nav(*, opening_nav, contributions, withdrawals, realized_pnl,
         "reported_closing_nav": closing, "difference": difference,
         "tolerance_amount": tolerance, "bridge": flows,
         "source_complete": complete, "nav_reconciled": matched,
+        "bridge_nonnegative": nonnegative_bridge,
+        "issues": [] if nonnegative_bridge else ["Calculated closing NAV is negative; reconciliation cannot pass."],
         "limitations": "Internal NAV bridge only; not custodian-confirmed, audited financial statements, or statutory fund accounts.",
     }
 
@@ -261,8 +272,12 @@ def evaluate_institutional_report(*, sections, as_of_date, currency, source_line
         missing.append("reconciled_nav")
     if not isinstance(risk_result, Mapping) or risk_result.get("status") != "READY_FOR_HUMAN_REVIEW":
         missing.append("risk_review")
-    if not isinstance(audit_result, Mapping) or audit_result.get("valid") is not True:
-        missing.append("valid_audit_chain")
+    if (not isinstance(audit_result, Mapping)
+            or audit_result.get("valid") is not True
+            or isinstance(audit_result.get("checked_events"), bool)
+            or not isinstance(audit_result.get("checked_events"), int)
+            or audit_result.get("checked_events", 0) < 1):
+        missing.append("valid_nonempty_audit_chain")
     if isinstance(unresolved_exceptions, bool) or not isinstance(unresolved_exceptions, int) or unresolved_exceptions < 0:
         raise ValueError("unresolved_exceptions harus integer >= 0.")
     if unresolved_exceptions:
@@ -281,8 +296,12 @@ def evaluate_operational_controls(*, audit_result, maker_checker_complete,
                                   access_review_complete, unresolved_incidents=0):
     """Fail-closed operational control assessment; no privileged action is performed."""
     issues = []
-    if not isinstance(audit_result, Mapping) or audit_result.get("valid") is not True:
-        issues.append("Audit hash chain is missing or invalid.")
+    if (not isinstance(audit_result, Mapping)
+            or audit_result.get("valid") is not True
+            or isinstance(audit_result.get("checked_events"), bool)
+            or not isinstance(audit_result.get("checked_events"), int)
+            or audit_result.get("checked_events", 0) < 1):
+        issues.append("Audit hash chain is missing, invalid, or contains no verified events.")
     for key, label in (
         (maker_checker_complete, "Maker-checker evidence incomplete."),
         (data_freshness_ok, "Data freshness check failed or is missing."),
