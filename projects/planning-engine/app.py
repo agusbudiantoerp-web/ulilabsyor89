@@ -263,6 +263,7 @@ elif page == "BOQ → WBS":
             issues=validate_boq(mapped); st.dataframe(issues,use_container_width=True,hide_index=True)
         else:
             st.info("Validasi duplikasi nomor, satuan dan volume memerlukan kolom no, satuan, volume.")
+        rollup=None
         if {"no","volume","harga_satuan"}.issubset(mapped.columns):
             rollup=export_wbs_table(mapped); st.markdown("#### WBS value roll-up")
             st.dataframe(rollup,use_container_width=True,hide_index=True)
@@ -271,7 +272,7 @@ elif page == "BOQ → WBS":
         excel_buffer=io.BytesIO()
         with pd.ExcelWriter(excel_buffer,engine="openpyxl") as writer:
             mapped.to_excel(writer,sheet_name="BOQ Mapping",index=False)
-            if "rollup" in locals():
+            if rollup is not None:
                 rollup.to_excel(writer,sheet_name="WBS Rollup",index=False)
             if {"no","satuan","volume"}.issubset(mapped.columns):
                 validate_boq(mapped).to_excel(writer,sheet_name="Validation",index=False)
