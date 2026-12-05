@@ -104,6 +104,7 @@ def render_institutional_fund_governance() -> None:
         max_sector = c3.number_input("Batas sektor maksimum (%)", 0.0, 100.0, 35.0, key="fund_gov_max_sector")
         min_cash = st.number_input("Kas minimum (%)", 0.0, 100.0, 0.0, key="fund_gov_min_cash")
         if st.button("Evaluasi risk limits", key="fund_gov_eval_limits"):
+            st.session_state.pop("fund_governance_portfolio_limits", None)
             try:
                 if not nav_verified:
                     raise ValueError("NAV total harus diverifikasi terhadap ledger/statement sebelum risk limits dinilai.")
@@ -127,6 +128,7 @@ def render_institutional_fund_governance() -> None:
         capital = cap1.number_input("Available capital", min_value=0.01, value=100000000.0, key="fund_gov_capital")
         max_alloc = cap2.number_input("Batas alokasi tunggal (%)", 0.0, 100.0, 25.0, key="fund_gov_max_alloc")
         if st.button("Evaluasi capital allocation", key="fund_gov_eval_capital"):
+            st.session_state.pop("fund_governance_capital", None)
             try:
                 result = evaluate_capital_allocation(allocations, capital, max_single_allocation_pct=max_alloc)
                 _audit("CAPITAL_ALLOCATION_ASSESSMENT", {"status": result["status"], "breach_count": len(result["breaches"])})
@@ -158,6 +160,7 @@ def render_institutional_fund_governance() -> None:
             complete = cols[2].checkbox("Source statements complete and independently checked", value=False)
             submitted = st.form_submit_button("Reconcile NAV")
         if submitted:
+            st.session_state.pop("fund_governance_nav", None)
             try:
                 result = reconcile_nav(
                     opening_nav=opening, contributions=contributions, withdrawals=withdrawals,
@@ -182,6 +185,7 @@ def render_institutional_fund_governance() -> None:
             num_rows="dynamic", use_container_width=True, hide_index=True, key="fund_gov_folds",
         )
         if st.button("Evaluasi walk-forward governance", key="fund_gov_eval_wf"):
+            st.session_state.pop("fund_governance_walk_forward", None)
             try:
                 result = evaluate_walk_forward(folds.to_dict("records"))
                 _audit("WALK_FORWARD_GOVERNANCE_ASSESSMENT", {"status": result["status"], "fold_count": result["fold_count"]})
@@ -200,6 +204,7 @@ def render_institutional_fund_governance() -> None:
         )
         periods_per_year = st.selectbox("Periods per year", [12, 52, 252], index=2, key="fund_gov_periods_year")
         if st.button("Calculate performance attribution", key="fund_gov_eval_performance"):
+            st.session_state.pop("fund_governance_performance", None)
             try:
                 result = calculate_performance_attribution(performance.to_dict("records"), periods_per_year=periods_per_year)
                 _audit("PERFORMANCE_ATTRIBUTION_ASSESSMENT", {"status": result["status"], "period_count": result["period_count"]})
@@ -222,6 +227,7 @@ def render_institutional_fund_governance() -> None:
         lineage = st.text_area("Source lineage (one source/system per line)")
         unresolved = st.number_input("Unresolved report exceptions", min_value=0, step=1, value=0)
         if st.button("Evaluate report pack", key="fund_gov_eval_report"):
+            st.session_state.pop("fund_governance_report", None)
             try:
                 try:
                     audit = verify_audit_chain()
@@ -260,6 +266,7 @@ def render_institutional_fund_governance() -> None:
         access = st.checkbox("User access review completed", value=False)
         incidents = st.number_input("Unresolved operational incidents", min_value=0, step=1, value=0)
         if st.button("Evaluate operational controls", key="fund_gov_eval_ops"):
+            st.session_state.pop("fund_governance_operations", None)
             result = evaluate_operational_controls(
                 audit_result=audit, maker_checker_complete=maker,
                 data_freshness_ok=freshness, backup_verified=backup,
