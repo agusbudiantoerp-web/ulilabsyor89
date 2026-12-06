@@ -10,11 +10,11 @@ APP_DIR = Path(__file__).resolve().parents[1]
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
 from engine.contract_intelligence import flatten_candidate_rows
-from engine.contract_intelligence_v35 import analyse_contract_v33, build_executive_report
+from engine.contract_intelligence_v33 import analyse_contract_v33, build_executive_report
 
 st.set_page_config(page_title="AI Contract Intelligence v3.5", page_icon="⚖️", layout="wide")
 st.title("⚖️ AI Contract Intelligence System — v3.5")
-st.caption("VERSION 3.4 · Semantic Deviation Review · False Positive Calibration · Commercial Exposure · Cross-Clause Analysis · Executive Risk Report")
+st.caption("VERSION 3.5 · Semantic Deviation Review · False Positive Calibration · Commercial Exposure · Cross-Clause Analysis · Executive Risk Report")
 st.info("Peningkatan v3.5 bersifat additive. FIDIC Screening 8-book, AI Contract Compliance v2, dan engine v3.2 tetap dipertahankan.")
 
 def extract_upload(upload: object) -> dict:
