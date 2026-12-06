@@ -16,7 +16,7 @@ from engine.contract_intelligence import analyse_contract, flatten_candidate_row
 
 st.set_page_config(page_title="AI Contract Intelligence", page_icon="⚖️", layout="wide")
 st.title("⚖️ AI Contract Intelligence System")
-st.caption("Three-layer evidence-based contract review · Document Intelligence · Contract Intelligence · Management Intelligence")
+st.caption("Three-layer evidence-based contract review · Risk Calibration v3.1 · Mapping Confidence · Deviation Indicators · Management Intelligence")
 st.info("Modul baru ini bersifat tambahan. FIDIC Screening 8-book dan AI Contract Compliance v2 tetap dipertahankan.")
 
 def extract_upload(upload: object) -> dict:
@@ -54,7 +54,7 @@ references = st.file_uploader(
 
 with st.expander("Konfigurasi analisis", expanded=False):
     top_k = st.slider("Jumlah kandidat referensi per klausul", 3, 10, 5)
-    min_score = st.slider("Ambang minimum kandidat (ranking aid)", 0.00, 0.60, 0.10, 0.01)
+    min_score = st.slider("Ambang mapping untuk perbandingan (ranking aid)", 0.00, 0.60, 0.30, 0.01)
     st.caption("Skor ini hanya membantu mengurutkan hasil pencarian. Bukan persentase compliance, probabilitas risiko, atau penilaian hukum.")
 
 if st.button("Jalankan Three-Layer Contract Intelligence", type="primary", disabled=not (contracts and references)):
@@ -75,12 +75,15 @@ if result:
     a.metric("Contract clauses / segments", summary["contract_clause_count"])
     b.metric("Reference clauses / segments", summary["reference_clause_count"])
     c.metric("Topics detected", len(summary["topic_counts"]))
+    st.caption("Risk Calibration v3.1 memisahkan mapping confidence, inherent risk, dan deviation indicators.")
     st.caption("PDF menggunakan nomor halaman; DOCX menggunakan nomor paragraf atau tabel; TXT/MD menggunakan lokasi halaman yang tidak tersedia.")
     st.markdown("## Layer 2 · Contract Intelligence")
     d, e, f = st.columns(3)
     d.metric("Strong candidates", summary["strong_candidate_count"])
     e.metric("Partial candidates", summary["partial_candidate_count"])
-    f.metric("No strong candidate", summary["no_strong_candidate_count"])
+    f.metric("No reliable mapping", summary["unmapped_count"])
+    st.metric("Reliable mappings", summary["reliable_mapping_count"])
+    st.metric("Low mapping confidence", summary["low_confidence_count"])
     frame = pd.DataFrame([{
         "Contract document": r["contract_document"],
         "Clause": r["contract_clause"],
@@ -88,6 +91,10 @@ if result:
         "Source location": r["contract_location"],
         "Mapping status": r["mapping_status"],
         "Best retrieval score": r["best_retrieval_score"],
+        "Mapping confidence": r["mapping_confidence"],
+        "Mapping confidence score": r["mapping_confidence_score"],
+        "Inherent risk": r["inherent_risk_score"],
+        "Deviation indicators": r["deviation_indicator_score"],
         "Risk priority": r["risk_priority"],
         "Risk score (triage)": r["risk_score"],
         "Reviewer decision": r["reviewer_decision"],
@@ -118,10 +125,16 @@ if result:
                     f"retrieval ranking={candidate['retrieval_rank_score']:.4f} · shared topics={', '.join(candidate['shared_topics']) or 'not detected'}"
                 )
                 st.write(candidate["reference_evidence"])
+            st.markdown("**Mapping confidence**")
+            st.write(f"{row['mapping_confidence']} · {row['mapping_confidence_score']}/100 · {row['mapping_status']}")
             st.markdown("**Detected differences — heuristic signals, not legal conclusions**")
-            st.json(row["comparison_signals"])
+            if row["comparison_performed"]:
+                st.json(row["comparison_signals"])
+            else:
+                st.warning("Perbandingan deviasi tidak dijalankan: mapping referensi belum cukup andal. Tidak ada kesimpulan deviasi dari kandidat lemah.")
             st.markdown("**Management Intelligence**")
             st.write(f"Risk triage: {row['risk_score']}/100 · {row['risk_priority']}")
+            st.write(f"Inherent risk: {row['inherent_risk_score']} · Deviation indicator: {row['deviation_indicator_score']} · Basis: {row['risk_basis']}")
             for reason in row["risk_reasons"]:
                 st.write("• " + reason)
             st.write("Potential impact areas:")
@@ -148,17 +161,17 @@ if result:
     st.download_button(
         "Download Contract Intelligence Register (CSV)",
         pd.DataFrame(export_rows).to_csv(index=False).encode("utf-8-sig"),
-        file_name="contract_intelligence_register_v3.csv", mime="text/csv")
+        file_name="contract_intelligence_register_v3_1.csv", mime="text/csv")
     st.download_button(
         "Download Top Reference Candidates (CSV)",
         pd.DataFrame(flatten_candidate_rows(result)).to_csv(index=False).encode("utf-8-sig"),
-        file_name="contract_reference_candidates_v3.csv", mime="text/csv")
+        file_name="contract_reference_candidates_v3_1.csv", mime="text/csv")
     with st.expander("Analysis warnings and reviewer controls"):
         for warning in result["warnings"]:
             st.write("• " + warning)
 else:
     st.markdown("### Workflow")
-    st.write("Upload dokumen kontrak terlebih dahulu, kemudian upload referensi. Jalankan analisis untuk memperoleh struktur klausul, lima kandidat pembanding, indikator perbedaan, prioritas risiko, dan rekomendasi review.")
+    st.write("Upload dokumen kontrak terlebih dahulu, kemudian upload referensi. Jalankan analisis untuk memperoleh struktur klausul, kandidat pembanding, mapping confidence, indikator deviasi hanya pada mapping andal, prioritas risiko, dan rekomendasi review.")
     st.markdown("### Output yang disiapkan")
     st.write("- Document register: nomor klausul, subklausul, halaman/lokasi dan kualitas ekstraksi.")
     st.write("- Clause mapping: beberapa kandidat referensi beserta bukti dan skor retrieval.")
