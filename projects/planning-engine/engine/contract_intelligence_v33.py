@@ -85,7 +85,7 @@ def _cross_clause_analysis(rows: list[dict]) -> list[dict]:
     for left,right in combinations(rows,2):
         lt,rt=set(left.get("contract_topics",[])),set(right.get("contract_topics",[]))
         for required,title,explanation in PAIR_RULES:
-            if required.issubset(lt|rt) and required&lt and required&rt:
+            if required.issubset(lt|rt) and bool(required.intersection(lt)) and bool(required.intersection(rt)):
                 issues.append({"issue":title,"clauses":[f"{left.get('contract_clause')} — {left.get('contract_heading')}",f"{right.get('contract_clause')} — {right.get('contract_heading')}"],"explanation":explanation,"status":"INTERFACE_REVIEW_REQUIRED","not_a_conflict_finding":True})
                 break
     return issues
