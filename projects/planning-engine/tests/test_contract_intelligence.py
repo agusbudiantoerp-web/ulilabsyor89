@@ -78,3 +78,43 @@ def test_unnumbered_intro_is_classified_as_preamble_and_not_scored_as_clause():
     intro = next(r for r in result["rows"] if r["segment_type"] == "PREAMBLE")
     assert intro["inherent_risk_score"] == 0
     assert intro["comparison_performed"] is False
+
+
+def test_v32_extracts_notice_payment_ld_and_defects_controls():
+    from engine.contract_intelligence import _extract_contract_controls
+    controls = _extract_contract_controls(
+        "The Contractor shall notify the Employer within 14 days of the event. "
+        "The Employer shall pay invoices within 30 days. "
+        "Delay damages are 0.1 percent per day and shall not exceed 10 percent. "
+        "The defects notification period is 24 months."
+    )
+    assert controls["parameters"]["NOTICE_PERIOD"] == ["14 days"]
+    assert controls["parameters"]["PAYMENT_PERIOD"] == ["30 days"]
+    assert controls["parameters"]["LD_RATE"] == ["0.1 percent day"]
+    assert controls["parameters"]["LD_CAP"] == ["10 percent"]
+    assert controls["parameters"]["DEFECTS_PERIOD"] == ["24 months"]
+    assert controls["obligation_evidence"]
+    assert "CONTRACTOR" in controls["parties_detected"]
+
+
+def test_v32_does_not_infer_missing_values_as_zero_or_deviation():
+    from engine.contract_intelligence import _extract_contract_controls, _parameter_differences
+    empty = _extract_contract_controls("The parties shall cooperate in good faith.")
+    other = _extract_contract_controls("The parties shall cooperate in good faith.")
+    assert empty["parameters"] == {}
+    assert empty["parameter_extraction_status"] == "NO_CONFIDENT_VALUE_DETECTED"
+    assert _parameter_differences(empty, other) == []
+
+
+def test_v32_structured_differences_only_when_reliable_mapping_exists():
+    contract = [{"name": "C.txt", "text":
+        "Clause 8.3 Extension of Time\nThe Contractor shall notify the Employer within 14 days of delay and request extension of time."}]
+    reference = [{"name": "R.txt", "text":
+        "Sub-Clause 8.5 Extension of Time\nThe Contractor shall notify the Employer within 28 days of delay and request extension of time."}]
+    result = analyse_contract(contract, reference, min_candidate_score=0.0)
+    row = result["rows"][0]
+    assert row["contract_controls"]["parameters"]["NOTICE_PERIOD"] == ["14 days"]
+    if row["comparison_performed"]:
+        assert row["structured_control_differences"]
+    else:
+        assert row["structured_control_differences"] == []
