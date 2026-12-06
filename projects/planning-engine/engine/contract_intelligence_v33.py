@@ -5,7 +5,7 @@ from itertools import combinations
 from typing import Any
 from engine.contract_intelligence import analyse_contract as analyse_v32
 
-PERCENT_RE = re.compile(r"(?i)(\\d+(?:[.,]\\d+)?)\\s*(?:%|percent|persen)")
+PERCENT_RE = re.compile(r"(?i)(\d+(?:[.,]\d+)?)\s*(?:%|percent|persen)")
 PAIR_RULES = [
 ({"TIME_AND_DELAY","PAYMENT_AND_CASHFLOW"},"TIME–PAYMENT INTERFACE","Keterlambatan, perpanjangan waktu, sertifikasi, dan jatuh tempo pembayaran dapat saling memengaruhi arus kas proyek."),
 ({"LD_AND_PERFORMANCE","TIME_AND_DELAY"},"DELAY–LD INTERFACE","Periksa konsistensi tanggal penyelesaian, extension of time, trigger LD, masa tenggang, dan batas maksimum."),
@@ -116,4 +116,4 @@ def build_executive_report(result: dict, project_name: str="Contract Review") ->
     lines += ["","## Commercial exposure (indicative)",f"- Status: {exposure.get('status')}",f"- Currency: {exposure.get('currency')}; contract value: {exposure.get('contract_value')}"]
     for item in exposure.get("items",[]): lines.append(f"- {item['clause']} {item['control']}: {item['percentage']}% ≈ {item['currency']} {item['indicative_amount']:,.2f}")
     lines += ["","## Management actions","1. Contract Manager validates each material indicator against the complete clause, definitions and cross-references.","2. Commercial/Finance validates monetary base, units, triggers, caps, exclusions and assumptions.","3. Planning/Project validates schedule interfaces using the approved baseline and project data.","4. Legal counsel reviews legal effect and negotiation position before formal decisions.","","> Decision-support draft only; not legal advice, FIDIC certification, probability of loss, or expected-loss valuation."]
-    return "\\n".join(lines)
+    return chr(10).join(lines)
