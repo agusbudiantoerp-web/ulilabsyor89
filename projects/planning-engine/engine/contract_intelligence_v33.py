@@ -6,7 +6,7 @@ from typing import Any
 from engine.contract_intelligence import analyse_contract as analyse_v32
 
 PERCENT_RE = re.compile(r"(?i)(\d+(?:[.,]\d+)?)\s*(?:%|percent|persen)")
-RETENTION_RE = re.compile(r"(?i)(?:retention|retensi)[^.;\\n]{0,80}?(\\d+(?:[.,]\\d+)?)\\s*(?:%|percent|persen)")
+RETENTION_RE = re.compile(r"(?i)(?:retention|retensi)[^.;\n]{0,80}?(\d+(?:[.,]\d+)?)\s*(?:%|percent|persen)")
 PAIR_RULES = [
 ({"TIME_AND_DELAY","PAYMENT_AND_CASHFLOW"},"TIME–PAYMENT INTERFACE","Keterlambatan, perpanjangan waktu, sertifikasi, dan jatuh tempo pembayaran dapat saling memengaruhi arus kas proyek."),
 ({"LD_AND_PERFORMANCE","TIME_AND_DELAY"},"DELAY–LD INTERFACE","Periksa konsistensi tanggal penyelesaian, extension of time, trigger LD, masa tenggang, dan batas maksimum."),
