@@ -98,7 +98,7 @@ def _commercial_exposure(rows: list[dict], contract_value: float | None, currenc
 
 ROLE_EVIDENCE = {
     "TIME_AND_DELAY": re.compile(r"(?i)\b(?:extension of time|time for completion|delay|delayed|programme|milestone|perpanjangan waktu|keterlambatan|jadwal pelaksanaan)\b"),
-    "PAYMENT_AND_CASHFLOW": re.compile(r"(?i)\b(?:payment|invoice|payment certificate|payment period|amount due|pembayaran|tagihan|sertifikat pembayaran|jatuh tempo)\b"),
+    "PAYMENT_AND_CASHFLOW": re.compile(r"(?i)\b(?:payment|pay|invoice(?:s)?|payment certificate|payment period|amount due|pembayaran|tagihan|sertifikat pembayaran|jatuh tempo)\b"),
     "LD_AND_PERFORMANCE": re.compile(r"(?i)\b(?:liquidated damages|delay damages|performance damages|denda keterlambatan)\b"),
     "LIABILITY_AND_INDEMNITY": re.compile(r"(?i)\b(?:limitation of liability|liability cap|indemnity|consequential loss|pembatasan tanggung jawab|ganti rugi)\b"),
     "INSURANCE_AND_SECURITY": re.compile(r"(?i)\b(?:insurance policy|insurance cover|performance security|advance payment security|asuransi|jaminan pelaksanaan)\b"),
