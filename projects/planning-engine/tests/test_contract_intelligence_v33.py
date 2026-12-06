@@ -32,8 +32,8 @@ def test_commercial_exposure_calculates_only_explicit_percentages():
 
 def test_cross_clause_engine_flags_interfaces_not_conflicts():
     rows = [
-        {"contract_clause": "8.1", "contract_heading": "Delay", "contract_topics": ["TIME_AND_DELAY"]},
-        {"contract_clause": "5.1", "contract_heading": "Payment", "contract_topics": ["PAYMENT_AND_CASHFLOW"]}]
+        {"contract_clause": "8.1", "contract_heading": "Extension of Time", "contract_evidence": "The Contractor may claim an extension of time for delay.", "contract_topics": ["TIME_AND_DELAY"]},
+        {"contract_clause": "5.1", "contract_heading": "Payment", "contract_evidence": "The Owner shall pay certified invoices within 28 days.", "contract_topics": ["PAYMENT_AND_CASHFLOW"]}]
     issues = _cross_clause_analysis(rows)
     assert len(issues) == 1
     assert issues[0]["status"] == "INTERFACE_REVIEW_REQUIRED"
@@ -67,3 +67,32 @@ def test_cross_clause_requires_distinct_topic_roles():
          "contract_topics": ["PAYMENT_AND_CASHFLOW"]},
     ]
     assert _cross_clause_analysis(rows) == []
+
+
+def test_definition_and_governing_law_do_not_receive_operational_high_risk():
+    from engine.contract_intelligence_v33 import _calibrated_risk
+    for row in [
+        {"contract_clause":"1.2","contract_heading":"Tanggal Penyelesaian","contract_evidence":"Tanggal Penyelesaian berarti tanggal seluruh pekerjaan selesai sesuai Klausul 10.","contract_topics":["TIME_AND_DELAY"],"segment_type":"CLAUSE"},
+        {"contract_clause":"19.4","contract_heading":"Governing Law","contract_evidence":"Kontrak ini diatur dan ditafsirkan berdasarkan hukum Republik Indonesia.","contract_topics":[],"segment_type":"CLAUSE"},
+        {"contract_clause":"1.5","contract_heading":"Interpretation","contract_evidence":"Judul klausul hanya untuk kemudahan dan tidak memengaruhi penafsiran. Kata tunggal mencakup jamak.","contract_topics":[],"segment_type":"CLAUSE"},
+    ]:
+        risk=_calibrated_risk(row,{"material_indicators":["heuristic signal"]})
+        assert risk["risk_priority"] != "HIGH"
+
+def test_cross_clause_excludes_definition_and_interpretation_pairs():
+    from engine.contract_intelligence_v33 import _cross_clause_analysis
+    rows=[
+        {"contract_clause":"1.2","contract_heading":"Completion Date","contract_evidence":"Completion Date means the date of completion.","contract_topics":["TIME_AND_DELAY"]},
+        {"contract_clause":"5.1","contract_heading":"Payment","contract_evidence":"The Owner shall pay each amount due under the Contract.","contract_topics":["PAYMENT_AND_CASHFLOW"]},
+    ]
+    assert _cross_clause_analysis(rows)==[]
+
+def test_cross_clause_requires_direct_role_specific_text_in_both_clauses():
+    from engine.contract_intelligence_v33 import _cross_clause_analysis
+    rows=[
+        {"contract_clause":"5.1","contract_heading":"Payment","contract_evidence":"The Owner shall pay certified invoices within 28 days.","contract_topics":["PAYMENT_AND_CASHFLOW"]},
+        {"contract_clause":"8.4","contract_heading":"Extension of Time","contract_evidence":"The Contractor may claim an extension of time for delay caused by the Owner.","contract_topics":["TIME_AND_DELAY"]},
+    ]
+    issues=_cross_clause_analysis(rows)
+    assert len(issues)==1
+    assert issues[0]["issue"]=="TIME–PAYMENT INTERFACE"

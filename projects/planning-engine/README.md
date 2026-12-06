@@ -126,3 +126,15 @@ The v3.4 update is additive on top of the v3.3 enhancement module and preserves 
 - Regression tests cover both false-positive patterns observed in EPC contract review.
 
 The engine remains heuristic decision support. A flagged interface is not proof of a contractual conflict, and a risk category is not a legal conclusion. Human contract, commercial, project and legal validation remains mandatory.
+
+
+## AI Contract Intelligence v3.5 — Operational Evidence Gates
+
+v3.5 tightens two sources of false positives identified during v3.4 review:
+
+- **Clause-type calibration:** definition, interpretation, preamble, and governing-law clauses are not automatically assigned high operational risk merely because a broad topic or heuristic comparison signal is present.
+- **Operational evidence gate:** high inherent triage requires a clause that is not classified as a definition/interpretation/governing-law provision, a material operational topic, and direct commercial/operational wording in the clause evidence.
+- **Cross-clause evidence gate:** an interface candidate now requires both clauses to contain direct, role-specific text for opposite sides of the interface. Topic labels alone are insufficient; definition and interpretation clauses are excluded.
+- **Regression coverage:** tests cover the observed false-positive patterns and retain positive controls for genuine payment/time interface candidates.
+
+These are conservative rule-based screening improvements, not legal-semantic equivalence. Cross-clause results remain review prompts, not proven conflicts. Human review remains mandatory.

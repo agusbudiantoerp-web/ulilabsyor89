@@ -12,10 +12,10 @@ if str(APP_DIR) not in sys.path:
 from engine.contract_intelligence import flatten_candidate_rows
 from engine.contract_intelligence_v33 import analyse_contract_v33, build_executive_report
 
-st.set_page_config(page_title="AI Contract Intelligence v3.4", page_icon="⚖️", layout="wide")
-st.title("⚖️ AI Contract Intelligence System — v3.4")
-st.caption("VERSION 3.4 · Semantic Deviation Review · False Positive Calibration · Commercial Exposure · Cross-Clause Analysis · Executive Risk Report")
-st.info("Peningkatan v3.4 bersifat additive. FIDIC Screening 8-book, AI Contract Compliance v2, dan engine v3.2 tetap dipertahankan.")
+st.set_page_config(page_title="AI Contract Intelligence v3.5", page_icon="⚖️", layout="wide")
+st.title("⚖️ AI Contract Intelligence System — v3.5")
+st.caption("VERSION 3.5 · Semantic Deviation Review · False Positive Calibration · Commercial Exposure · Cross-Clause Analysis · Executive Risk Report")
+st.info("Peningkatan v3.5 bersifat additive. FIDIC Screening 8-book, AI Contract Compliance v2, dan engine v3.2 tetap dipertahankan.")
 
 def extract_upload(upload: object) -> dict:
     suffix = Path(upload.name).suffix.lower()
@@ -55,7 +55,7 @@ with st.expander("Konfigurasi analisis", expanded=False):
     min_score = st.slider("Ambang mapping untuk perbandingan (ranking aid)",0.00,0.60,0.30,0.01)
     st.caption("Skor retrieval bukan persentase compliance, probabilitas risiko, atau penilaian hukum.")
 
-if st.button("Jalankan AI Contract Intelligence v3.4", type="primary", disabled=not (contracts and references)):
+if st.button("Jalankan AI Contract Intelligence v3.5", type="primary", disabled=not (contracts and references)):
     try:
         result = analyse_contract_v33(
             [extract_upload(f) for f in contracts],
@@ -63,12 +63,12 @@ if st.button("Jalankan AI Contract Intelligence v3.4", type="primary", disabled=
             contract_value=contract_value if contract_value > 0 else None,
             currency=currency, top_k=top_k, min_candidate_score=min_score)
         result["project_name"] = project_name
-        st.session_state["contract_intelligence_v33"] = result
-        st.success("Analisis v3.4 selesai. Hasil adalah draf review yang wajib diverifikasi.")
+        st.session_state["contract_intelligence_v35"] = result
+        st.success("Analisis v3.5 selesai. Hasil adalah draf review yang wajib diverifikasi.")
     except Exception as exc:
         st.error(f"Analisis tidak dapat diselesaikan: {exc}")
 
-result = st.session_state.get("contract_intelligence_v33")
+result = st.session_state.get("contract_intelligence_v35")
 if result:
     s=result["summary"]
     st.markdown("## Layer 1 · Document Intelligence")
@@ -92,7 +92,7 @@ if result:
     edited=st.data_editor(frame,use_container_width=True,hide_index=True,column_config={
         "Reviewer decision":st.column_config.SelectboxColumn(options=["PENDING","ACCEPTED","DEVIATION","ESCALATE","NOT_APPLICABLE"]),
         "Reviewer notes":st.column_config.TextColumn(width="large")},
-        disabled=[x for x in frame.columns if x not in {"Reviewer decision","Reviewer notes"}],key="contract_intelligence_v33_editor")
+        disabled=[x for x in frame.columns if x not in {"Reviewer decision","Reviewer notes"}],key="contract_intelligence_v35_editor")
     st.markdown("### Clause-by-clause evidence review")
     for row in result["rows"]:
         with st.expander(f"{row['contract_clause']} · {row['contract_heading']} · {row['risk_priority']}"):
