@@ -2,20 +2,46 @@
 
 Standalone Streamlit application for integrated project planning, schedule, cost, contract and risk analysis.
 
+## AI Contract Intelligence System — Three-Layer release
+
+An additive page is available at `pages/3_AI_Contract_Intelligence.py`. It is built alongside, not in place of, the original Contract RAG, FIDIC 8-book screening and AI Contract Compliance v2.
+
+### Layer 1 — Document Intelligence
+- Extracts searchable PDF text page by page, DOCX paragraphs and tables, and TXT/MD content.
+- Detects common numbered clause/subclause headings and retains start/end PDF pages or DOCX paragraph/table locations.
+- Preserves unnumbered introductory segments and flags fallback extraction.
+- Reports when scanned PDFs contain no extractable text; OCR must be performed before analysis.
+
+### Layer 2 — Contract Intelligence
+- Retrieves multiple (default five) reference candidates per contract clause.
+- Uses transparent TF-IDF lexical similarity plus a small topic-overlap retrieval feature. This is not a language-model semantic judgment.
+- Shows contract/reference evidence excerpts and source locations.
+- Compares heuristic signals for obligations, parties, conditions, exceptions, negation, time periods and monetary/percentage values.
+- Separates retrieval scores from compliance conclusions.
+
+### Layer 3 — Management Intelligence
+- Produces an explainable risk-triage score with visible contributing reasons.
+- Suggests areas to investigate for cost/cash flow, schedule, project continuity and dispute exposure.
+- Produces reviewer actions and exportable clause/candidate registers.
+- Does not calculate actual expected loss or profitability impact without project-specific cost and schedule data.
+
+### Workflow
+1. Upload the EPC contract, addenda, Particular Conditions and supporting documents.
+2. Upload licensed/authorized FIDIC reference documents.
+3. Run Three-Layer Contract Intelligence.
+4. Review clause segmentation, source locations, top reference candidates, evidence and heuristic difference signals.
+5. Record reviewer decisions and notes; export both registers.
+
+### Interpretation controls
+- Retrieval scores are ranking aids, not compliance percentages or probabilities.
+- NO_STRONG_CANDIDATE_REVIEW is not proof that a clause is missing.
+- A matching topic or similar wording does not prove equivalent legal effect.
+- Difference signals and risk scores are heuristic triage only; qualified contract/legal/commercial review remains mandatory.
+- Use only reference materials that you are licensed and permitted to process. The tool does not certify FIDIC compliance or provide legal advice.
+
 ## AI Contract Clause Compliance & Deviation Analysis — Version 2.0
 
-An additive Streamlit page is available at `pages/2_AI_Contract_Compliance.py`. It does not replace or modify the existing Contract RAG or FIDIC 8-book screening workflow.
-
-Workflow:
-1. Upload contract, addenda, Particular Conditions and supporting documents.
-2. Upload the licensed FIDIC reference edition(s) that the user is permitted to process.
-3. Run clause-by-clause comparison.
-4. Review candidate matches, source document/clause/page locations, text-similarity score and risk-priority flags.
-5. Record reviewer decisions/notes and export the CSV register.
-
-The engine uses transparent TF-IDF lexical similarity to retrieve candidate reference clauses. Results are labelled CLOSE_MATCH_REVIEW, PARTIAL_MATCH_REVIEW or NO_CLOSE_MATCH_REVIEW. These are review queues, not legal conclusions. A low similarity score does not prove a clause is missing; a high score does not prove equivalent legal effect. Human review must consider the full wording, conditions, exceptions, time bars, remedies, liability caps, Particular Conditions, document precedence, governing law and applicable edition.
-
-PDF page numbers are retained where text extraction supports them. DOCX/TXT/MD sources are identified by document and clause/automatic segment; page locations may be unavailable. Reference text is not reproduced in the exported comparison register. Use only documents you are licensed and permitted to process.
+The additive v2 page remains available at `pages/2_AI_Contract_Compliance.py` and retains its TF-IDF workflow and reviewer register.
 
 ## Existing FIDIC 8-book screening
 
@@ -40,13 +66,13 @@ streamlit run app.py
 Repository: `agusbudiantoerp-web/ulilabsyor89`  
 Application entry point: `projects/planning-engine/app.py`
 
-The new page is discovered by Streamlit from the `pages/` directory. Existing FIDIC screening remains under Contract RAG.
+Streamlit discovers pages in the `pages/` directory. Existing FIDIC screening and v2 remain available.
 
 ## Important limitations
 
-- Similarity is lexical retrieval, not semantic or legal interpretation.
-- NO_CLOSE_MATCH_REVIEW is not proof of an absent clause; CLOSE_MATCH_REVIEW is not proof of equivalent legal effect.
-- PDF page numbers are retained where extractable; DOCX/TXT/MD page numbers may be unavailable.
-- The system does not certify FIDIC compliance or provide a final legal opinion.
-- Use only licensed reference material and require qualified human review.
+- PDF page numbers are retained where text extraction supports them. Scanned PDFs require OCR.
+- DOCX locations are paragraph/table references, not guaranteed printed page numbers.
+- Heading recognition supports common numbering patterns but unusual layouts still require validation.
+- TF-IDF and topic overlap are retrieval aids, not true semantic/legal interpretation.
+- Risk triage is not a probability of loss, quantified exposure, or legal opinion.
 - Existing portfolio, Project Control, Quant Terminal and other repository files are not overwritten.
