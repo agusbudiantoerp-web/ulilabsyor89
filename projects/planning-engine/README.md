@@ -4,7 +4,7 @@ Standalone Streamlit application for integrated project planning, schedule, cost
 
 ## AI Contract Intelligence System — Three-Layer release
 
-An additive page is available at \`pages/3_AI_Contract_Intelligence.py\`. It is built alongside, not in place of, the original Contract RAG, FIDIC 8-book screening and AI Contract Compliance v2.
+An additive page is available at `pages/3_AI_Contract_Intelligence.py`. It is built alongside, not in place of, the original Contract RAG, FIDIC 8-book screening and AI Contract Compliance v2.
 
 ### Layer 1 — Document Intelligence
 - Extracts searchable PDF text page by page, DOCX paragraphs and tables, and TXT/MD content.
@@ -41,7 +41,7 @@ An additive page is available at \`pages/3_AI_Contract_Intelligence.py\`. It is 
 
 ## AI Contract Clause Compliance & Deviation Analysis — Version 2.0
 
-The additive v2 page remains available at \`pages/2_AI_Contract_Compliance.py\` and retains its TF-IDF workflow and reviewer register.
+The additive v2 page remains available at `pages/2_AI_Contract_Compliance.py` and retains its TF-IDF workflow and reviewer register.
 
 ## Existing FIDIC 8-book screening
 
@@ -56,17 +56,17 @@ The original Contract RAG page and its eight requested profiles (Red, Yellow, Gr
 
 ## Run locally
 
-\`\`\`bash
+```bash
 pip install -r requirements.txt
 streamlit run app.py
-\`\`\`
+```
 
 ## Streamlit Community Cloud
 
-Repository: \`agusbudiantoerp-web/ulilabsyor89\`  
-Application entry point: \`projects/planning-engine/app.py\`
+Repository: `agusbudiantoerp-web/ulilabsyor89`  
+Application entry point: `projects/planning-engine/app.py`
 
-Streamlit discovers pages in the \`pages/\` directory. Existing FIDIC screening and v2 remain available.
+Streamlit discovers pages in the `pages/` directory. Existing FIDIC screening and v2 remain available.
 
 ## Important limitations
 
