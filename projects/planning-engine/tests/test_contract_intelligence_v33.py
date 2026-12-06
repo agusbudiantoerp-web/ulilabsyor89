@@ -50,3 +50,20 @@ def test_executive_report_contains_caveat_and_management_actions():
     assert "Test EPC" in report
     assert "not legal advice" in report
     assert "Contract Manager" in report
+
+
+def test_multiple_heuristic_signals_do_not_make_low_exposure_clause_high():
+    risk = _calibrated_risk({"contract_topics": [], "segment_type": "CLAUSE"},
+        {"material_indicators": ["number differs", "condition differs"], "wording_or_structure_indicators": []})
+    assert risk["risk_priority"] == "MEDIUM"
+    assert risk["risk_score"] == 55
+
+
+def test_cross_clause_requires_distinct_topic_roles():
+    rows = [
+        {"contract_clause": "1.5", "contract_heading": "Interpretation",
+         "contract_topics": ["TIME_AND_DELAY", "PAYMENT_AND_CASHFLOW"]},
+        {"contract_clause": "5.1", "contract_heading": "Payment",
+         "contract_topics": ["PAYMENT_AND_CASHFLOW"]},
+    ]
+    assert _cross_clause_analysis(rows) == []

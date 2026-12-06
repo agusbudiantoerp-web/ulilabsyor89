@@ -61,7 +61,9 @@ def _calibrated_risk(row: dict, semantic: dict) -> dict:
     elif topics: inherent, reason = 22, "Topik dapat memengaruhi administrasi atau pelaksanaan proyek."
     else: inherent, reason = 5, "Tidak ada topik eksposur material yang terdeteksi dari teks."
     n=len(semantic["material_indicators"]); deviation=min(60,25*n); score=min(100,inherent+deviation)
-    high=(inherent>=40 and n>=1) or n>=2
+    # Multiple heuristic signals alone must not turn a low-exposure clause into HIGH.
+    # HIGH requires a material inherent topic plus at least one review indicator.
+    high=(inherent>=40 and n>=1)
     priority="HIGH" if high else "MEDIUM" if inherent>=22 or n else "STANDARD"
     return {"inherent_risk_score":inherent,"deviation_indicator_score":deviation,"risk_score":score,"risk_priority":priority,"risk_reasons":[reason]+semantic["material_indicators"],"risk_basis":"CALIBRATED_INHERENT_AND_MATERIAL_INDICATORS"}
 
@@ -85,7 +87,10 @@ def _cross_clause_analysis(rows: list[dict]) -> list[dict]:
     for left,right in combinations(rows,2):
         lt,rt=set(left.get("contract_topics",[])),set(right.get("contract_topics",[]))
         for required,title,explanation in PAIR_RULES:
-            if required.issubset(lt|rt) and bool(required.intersection(lt)) and bool(required.intersection(rt)):
+            left_hits, right_hits = lt & required, rt & required
+            # Require a clean split: each clause must contribute a different side
+            # of the interface. Broad/multi-topic clauses must not pair with every row.
+            if len(left_hits) == 1 and len(right_hits) == 1 and left_hits != right_hits and left_hits | right_hits == required:
                 issues.append({"issue":title,"clauses":[f"{left.get('contract_clause')} — {left.get('contract_heading')}",f"{right.get('contract_clause')} — {right.get('contract_heading')}"],"explanation":explanation,"status":"INTERFACE_REVIEW_REQUIRED","not_a_conflict_finding":True})
                 break
     return issues
