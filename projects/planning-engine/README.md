@@ -39,6 +39,18 @@ An additive page is available at `pages/3_AI_Contract_Intelligence.py`. It is bu
 - Difference signals and risk scores are heuristic triage only; qualified contract/legal/commercial review remains mandatory.
 - Use only reference materials that you are licensed and permitted to process. The tool does not certify FIDIC compliance or provide legal advice.
 
+
+## AI Contract Intelligence v3.1 — Risk Calibration & Semantic Mapping
+
+The three-layer module now separates three independent dimensions:
+- **Mapping confidence:** retrieval evidence, functional-topic overlap and extraction quality. This is not compliance probability.
+- **Deviation indicators:** obligation, party, condition/exception, duration and money signals are calculated only when a reference mapping passes the configured reliability gate.
+- **Inherent risk:** a clause's subject-matter exposure is scored separately from mapping quality. Weak retrieval never adds risk points.
+
+Unnumbered introductory material is classified as PREAMBLE and receives no operative-clause risk by default. Definitions and low-exposure clauses are not automatically escalated. Unmapped clauses remain visible for manual mapping and are not labelled missing or compliant. The UI shows inherent risk, deviation indicator score, mapping confidence and the reason a comparison was or was not run.
+
+Regression tests cover weak-mapping isolation, definition calibration, high-impact liability topics without a reference match, preamble handling and evidence-linked candidate retrieval. All outputs remain heuristic triage and require qualified human review.
+
 ## AI Contract Clause Compliance & Deviation Analysis — Version 2.0
 
 The additive v2 page remains available at `pages/2_AI_Contract_Compliance.py` and retains its TF-IDF workflow and reviewer register.
