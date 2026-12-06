@@ -14,9 +14,9 @@ if str(APP_DIR) not in sys.path:
 
 from engine.contract_intelligence import analyse_contract, flatten_candidate_rows
 
-st.set_page_config(page_title="AI Contract Intelligence", page_icon="⚖️", layout="wide")
-st.title("⚖️ AI Contract Intelligence System")
-st.caption("Three-layer evidence-based contract review · Risk Calibration v3.1 · Mapping Confidence · Deviation Indicators · Management Intelligence")
+st.set_page_config(page_title="AI Contract Intelligence v3.2", page_icon="⚖️", layout="wide")
+st.title("⚖️ AI Contract Intelligence System — v3.2")
+st.caption("VERSION 3.2 · Three-layer evidence-based contract review · Structured Obligations · Commercial Controls · Mapping Confidence · Deviation Indicators · Management Intelligence")
 st.info("Modul baru ini bersifat tambahan. FIDIC Screening 8-book dan AI Contract Compliance v2 tetap dipertahankan.")
 
 def extract_upload(upload: object) -> dict:
@@ -75,7 +75,7 @@ if result:
     a.metric("Contract clauses / segments", summary["contract_clause_count"])
     b.metric("Reference clauses / segments", summary["reference_clause_count"])
     c.metric("Topics detected", len(summary["topic_counts"]))
-    st.caption("Risk Calibration v3.1 memisahkan mapping confidence, inherent risk, dan deviation indicators.")
+    st.caption("Contract Intelligence v3.2 menambahkan ekstraksi kewajiban dan kontrol komersial berbasis bukti; tetap memisahkan mapping confidence, inherent risk, dan deviation indicators.")
     st.caption("PDF menggunakan nomor halaman; DOCX menggunakan nomor paragraf atau tabel; TXT/MD menggunakan lokasi halaman yang tidak tersedia.")
     st.markdown("## Layer 2 · Contract Intelligence")
     d, e, f = st.columns(3)
@@ -123,6 +123,17 @@ if result:
                     f"retrieval ranking={candidate['retrieval_rank_score']:.4f} · shared topics={', '.join(candidate['shared_topics']) or 'not detected'}"
                 )
                 st.write(candidate["reference_evidence"])
+            st.markdown("**Structured obligation & commercial controls · v3.2**")
+            controls = row.get("contract_controls", {})
+            st.write("Parameter terdeteksi:", controls.get("parameters", {}) or "Tidak ada nilai yang terdeteksi dengan pola konservatif.")
+            st.write("Pihak terdeteksi:", controls.get("parties_detected", []))
+            st.write("Kalimat kewajiban/hak untuk diperiksa:")
+            for evidence in controls.get("obligation_evidence", []):
+                st.write("• " + evidence)
+            if row.get("structured_control_differences"):
+                st.warning("Ada perbedaan nilai atau nilai tidak terdeteksi pada salah satu sisi. Ini bukan kesimpulan deviasi hukum.")
+                st.json(row["structured_control_differences"])
+            st.caption("Review flags: " + (", ".join(row.get("review_flags", [])) or "None"))
             st.markdown("**Mapping confidence**")
             st.write(f"{row['mapping_confidence']} · {row['mapping_confidence_score']}/100 · {row['mapping_status']}")
             st.markdown("**Detected differences — heuristic signals, not legal conclusions**")
@@ -159,11 +170,11 @@ if result:
     st.download_button(
         "Download Contract Intelligence Register (CSV)",
         pd.DataFrame(export_rows).to_csv(index=False).encode("utf-8-sig"),
-        file_name="contract_intelligence_register_v3_1.csv", mime="text/csv")
+        file_name="contract_intelligence_register_v3_2.csv", mime="text/csv")
     st.download_button(
         "Download Top Reference Candidates (CSV)",
         pd.DataFrame(flatten_candidate_rows(result)).to_csv(index=False).encode("utf-8-sig"),
-        file_name="contract_reference_candidates_v3_1.csv", mime="text/csv")
+        file_name="contract_reference_candidates_v3_2.csv", mime="text/csv")
     with st.expander("Analysis warnings and reviewer controls"):
         for warning in result["warnings"]:
             st.write("• " + warning)

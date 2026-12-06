@@ -211,6 +211,70 @@ def _risk_assessment(clause: dict, comparison: dict | None, mapping_confidence: 
             "risk_reasons": reasons + deviation_reasons,
             "risk_basis": "INHERENT_AND_MAPPED_DIFFERENCES" if comparison else "INHERENT_TOPIC_ONLY"}
 
+
+
+# v3.2: conservative structured extraction. These are evidence snippets, not
+# a legal parser; uncertain or absent fields remain explicitly unclassified.
+CONTROL_PATTERNS = {
+    "PAYMENT_PERIOD": re.compile(r"(?i)(?:payment|pay|invoice|certificate|pembayaran|tagihan)[^.;\n]{0,100}?\b(\d{1,3})\s*(calendar\s+days?|working\s+days?|days?|hari kalender|hari kerja|hari)\b"),
+    "NOTICE_PERIOD": re.compile(r"(?i)(?:notice|notify|notification|claim|notifikasi|pemberitahuan|klaim)[^.;\n]{0,120}?\b(\d{1,3})\s*(calendar\s+days?|working\s+days?|days?|hari kalender|hari kerja|hari)\b"),
+    "LD_RATE": re.compile(r"(?i)(?:liquidated damages|delay damages|delay penalty|denda keterlambatan)[^.;\n]{0,120}?\b(\d+(?:[.,]\d+)?)\s*(%|percent|persen)(?:\s*(?:per|/)\s*(day|hari|week|minggu))?"),
+    "LD_CAP": re.compile(r"(?i)(?:cap|maximum|maximal|maksimum|limited to|not exceed|tidak melebihi)[^.;\n]{0,100}?\b(\d+(?:[.,]\d+)?)\s*(%|percent|persen)\b"),
+    "LIABILITY_CAP": re.compile(r"(?i)(?:liability|liable|tanggung jawab)[^.;\n]{0,120}?\b(?:cap|limit|limited to|shall not exceed|maksimum|dibatasi)[^.;\n]{0,60}?\b(\d+(?:[.,]\d+)?)\s*(%|percent|persen)\b"),
+    "DEFECTS_PERIOD": re.compile(r"(?i)(?:defects notification period|defects period|warranty period|masa pemeliharaan|masa garansi)[^.;\n]{0,80}?\b(\d{1,3})\s*(days?|months?|years?|hari|bulan|tahun)\b"),
+    "INSURANCE_AMOUNT": re.compile(r"(?i)(?:insurance|insured|asuransi)[^.;\n]{0,100}?\b(USD|US\$|IDR|Rp\.?|EUR|AUD|SAR)\s?([\d,.]+)"),
+    "ADVANCE_PAYMENT": re.compile(r"(?i)(?:advance payment|uang muka)[^.;\n]{0,100}?\b(\d+(?:[.,]\d+)?)\s*(%|percent|persen)\b"),
+}
+
+MODAL_PATTERN = re.compile(
+    r"(?i)\b(?:shall\s+not|must\s+not|may\s+not|shall|must|may|is\s+required\s+to|wajib|harus|berkewajiban|berhak|dapat|tidak\s+boleh|dilarang)\b"
+)
+SENTENCE_SPLIT = re.compile(r"(?<=[.;!?])\s+|\n+")
+
+def _extract_contract_controls(text: str) -> dict[str, Any]:
+    """Return traceable clause-level control values and modal sentence evidence."""
+    source = _normalise(text)
+    parameters: dict[str, list[str]] = {}
+    for name, pattern in CONTROL_PATTERNS.items():
+        found = []
+        for match in pattern.finditer(source):
+            value = " ".join(part for part in match.groups() if part)
+            if value and value not in found:
+                found.append(value)
+        if found:
+            parameters[name] = found
+    obligations = []
+    for sentence in SENTENCE_SPLIT.split(source):
+        sentence = sentence.strip()
+        if sentence and MODAL_PATTERN.search(sentence):
+            obligations.append(sentence[:360])
+        if len(obligations) >= 12:
+            break
+    parties = sorted(name for name, terms in PARTIES.items()
+                    if any(re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", source, re.I) for term in terms))
+    return {
+        "parameters": parameters,
+        "obligation_evidence": obligations,
+        "parties_detected": parties,
+        "parameter_extraction_status": "VALUES_DETECTED" if parameters else "NO_CONFIDENT_VALUE_DETECTED",
+        "obligation_extraction_status": "EVIDENCE_DETECTED" if obligations else "NO_MODAL_SENTENCE_DETECTED",
+    }
+
+def _parameter_differences(contract_controls: dict, reference_controls: dict) -> list[dict]:
+    left, right = contract_controls.get("parameters", {}), reference_controls.get("parameters", {})
+    differences = []
+    for field in sorted(set(left) | set(right)):
+        if left.get(field, []) != right.get(field, []):
+            differences.append({
+                "control": field,
+                "contract_values": left.get(field, []),
+                "reference_values": right.get(field, []),
+                "status": "VALUE_DIFFERENCE_OR_NOT_DETECTED_ON_ONE_SIDE",
+                "requires_manual_validation": True,
+            })
+    return differences
+
+
 def analyse_contract(contract_documents: list[dict], reference_documents: list[dict],
                      top_k: int = 5, min_candidate_score: float = 0.30) -> dict:
     if not contract_documents:
@@ -287,12 +351,28 @@ def analyse_contract(contract_documents: list[dict], reference_documents: list[d
             recommendations.append("Tinjau kondisi pendahuluan, pengecualian, notifikasi, dan time bar.")
         if not recommendations:
             recommendations.append("Baca teks lengkap dan pastikan kesetaraan efek kontraktual sebelum menerima.")
+        contract_controls = _extract_contract_controls(clause["text"])
+        reference_controls = _extract_contract_controls(references[ranked[0][2]]["text"]) if reliable_mapping else {}
+        structured_differences = _parameter_differences(contract_controls, reference_controls) if reliable_mapping else []
+        review_flags = []
+        if clause.get("segment_type") == "PREAMBLE":
+            review_flags.append("PREAMBLE_NOT_OPERATIVE_CLAUSE")
+        if not reliable_mapping:
+            review_flags.append("MANUAL_REFERENCE_MAPPING_REQUIRED")
+        if structured_differences:
+            review_flags.append("STRUCTURED_CONTROL_VALUE_REVIEW")
+        if not contract_controls["parameters"]:
+            review_flags.append("NO_CONTROL_VALUE_DETECTED")
         rows.append({
             "contract_document": clause["document"], "contract_clause": clause["clause"],
             "contract_heading": clause["heading"], "contract_location": clause["source_location"],
             "contract_start_page": clause.get("page"), "contract_end_page": clause.get("end_page"),
             "contract_extraction_quality": clause["extraction_quality"], "segment_type": clause.get("segment_type", "CLAUSE"),
             "contract_topics": topics, "contract_evidence": clause["text"][:650],
+            "contract_controls": contract_controls,
+            "reference_controls": reference_controls,
+            "structured_control_differences": structured_differences,
+            "review_flags": review_flags,
             "mapping_status": mapping_status, "best_retrieval_score": round(mapping_score, 4),
             "best_lexical_similarity": round(lexical, 4), "mapping_confidence_score": confidence_score,
             "mapping_confidence": confidence, "top_reference_candidates": candidates,
@@ -314,6 +394,8 @@ def analyse_contract(contract_documents: list[dict], reference_documents: list[d
         "topic_counts": dict(topic_counts),
     }
     warnings = [
+        "v3.2 mengekstrak parameter dan kalimat modal secara konservatif. Hasil yang tidak terdeteksi bukan bukti bahwa ketentuan tidak ada.",
+        "Perbedaan parameter terstruktur hanya ditampilkan pada mapping yang lolos gerbang reliabilitas; setiap nilai wajib diverifikasi pada dokumen lengkap.",
         "Mapping confidence, deviation indicators, dan inherent risk adalah ukuran yang berbeda; jangan saling ditafsirkan sebagai compliance percentage.",
         "NO_RELIABLE_REFERENCE_MAPPING berarti sistem belum memiliki pembanding yang cukup andal, bukan bukti klausul hilang atau patuh.",
         "Perbandingan indikator hanya dijalankan bila ada kesesuaian topik fungsional, bukti leksikal minimum, dan ekstraksi heading yang memadai.",

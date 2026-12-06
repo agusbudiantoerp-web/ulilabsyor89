@@ -88,3 +88,15 @@ Streamlit discovers pages in the `pages/` directory. Existing FIDIC screening an
 - TF-IDF and topic overlap are retrieval aids, not true semantic/legal interpretation.
 - Risk triage is not a probability of loss, quantified exposure, or legal opinion.
 - Existing portfolio, Project Control, Quant Terminal and other repository files are not overwritten.
+
+
+## AI Contract Intelligence v3.2 — Structured Obligation & Commercial Controls
+
+The latest additive release adds conservative, evidence-linked extraction of:
+- Modal obligation/right sentence evidence (shall, must, may, wajib, harus, berhak, and related patterns).
+- Named party mentions (Employer/Owner, Contractor, Engineer/Consultant and Subcontractor).
+- Common commercial control values where explicit wording is present: payment periods, notice periods, liquidated-damages rate/cap, liability cap, defects/warranty period, insurance amount and advance-payment percentage.
+- Structured contract/reference value comparison only when the v3.1 reliable-mapping gate passes.
+- Explicit review flags for manual mapping, preamble, undetected values and structured-control review.
+
+The extractor is deliberately conservative. It does not infer a missing contractual obligation, calculate legal effect, or interpret a missing value as zero. A pattern match can still be wrong because context, units, triggers, exceptions and cross-references matter. Every extracted item links back to the clause evidence/location and must be checked by a contract/commercial reviewer. The app remains a decision-support tool, not legal advice or FIDIC certification.
