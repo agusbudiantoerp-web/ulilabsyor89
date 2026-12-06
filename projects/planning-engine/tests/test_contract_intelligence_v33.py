@@ -32,8 +32,8 @@ def test_commercial_exposure_calculates_only_explicit_percentages():
 
 def test_cross_clause_engine_flags_interfaces_not_conflicts():
     rows = [
-        {"contract_clause": "8.1", "contract_heading": "Delay", "contract_topics": ["TIME_AND_DELAY"]},
-        {"contract_clause": "5.1", "contract_heading": "Payment", "contract_topics": ["PAYMENT_AND_CASHFLOW"]}]
+        {"contract_clause": "8.1", "contract_heading": "Extension of Time", "contract_evidence": "The Contractor may claim an extension of time for delay.", "contract_topics": ["TIME_AND_DELAY"]},
+        {"contract_clause": "5.1", "contract_heading": "Payment", "contract_evidence": "The Owner shall pay certified invoices within 28 days.", "contract_topics": ["PAYMENT_AND_CASHFLOW"]}]
     issues = _cross_clause_analysis(rows)
     assert len(issues) == 1
     assert issues[0]["status"] == "INTERFACE_REVIEW_REQUIRED"
