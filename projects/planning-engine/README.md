@@ -115,3 +115,14 @@ The v3.3 page is additive and uses a separate enhancement module (engine/contrac
 ### v3.3 validation controls
 
 Regression tests cover count-only false-positive reduction, calibrated risk, arithmetic exposure, cross-clause interface prompts and executive-report caveats. Human validation by Contract Manager, Commercial/Finance, Project and Legal remains mandatory. No feature in v3.3 certifies FIDIC compliance, determines legal effect, or estimates expected loss.
+
+
+## AI Contract Intelligence v3.4 — Risk & Cross-Clause Calibration
+
+The v3.4 update is additive on top of the v3.3 enhancement module and preserves the original FIDIC 8-book screening, AI Contract Compliance v2 and v3.2 engine.
+
+- HIGH priority now requires a material inherent-risk topic plus at least one material review indicator; multiple heuristic signals alone cannot escalate a low-exposure clause to HIGH.
+- Cross-clause interface pairing requires distinct, complementary topic roles from the two clauses, reducing pairings caused by broad or multi-topic classifications.
+- Regression tests cover both false-positive patterns observed in EPC contract review.
+
+The engine remains heuristic decision support. A flagged interface is not proof of a contractual conflict, and a risk category is not a legal conclusion. Human contract, commercial, project and legal validation remains mandatory.
