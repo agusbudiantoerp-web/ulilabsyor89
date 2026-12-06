@@ -2,6 +2,7 @@ name: Planning Engineer Streamlit CI
 on:
   push:
     branches:
+      - main
       - feature/planning-engine-streamlit
       - feature/contract-clause-compliance-v2
       - feature/contract-intelligence-three-layer
