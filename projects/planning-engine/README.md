@@ -100,3 +100,18 @@ The latest additive release adds conservative, evidence-linked extraction of:
 - Explicit review flags for manual mapping, preamble, undetected values and structured-control review.
 
 The extractor is deliberately conservative. It does not infer a missing contractual obligation, calculate legal effect, or interpret a missing value as zero. A pattern match can still be wrong because context, units, triggers, exceptions and cross-references matter. Every extracted item links back to the clause evidence/location and must be checked by a contract/commercial reviewer. The app remains a decision-support tool, not legal advice or FIDIC certification.
+
+
+## AI Contract Intelligence v3.3 — Professional Contract & Commercial Controls
+
+The v3.3 page is additive and uses a separate enhancement module (engine/contract_intelligence_v33.py) over the stable v3.2 analysis engine. The original FIDIC 8-book screening and v2 compliance page are retained.
+
+- Semantic Deviation Review classifies detected signals into potentially material rights/obligation indicators versus wording/count-only differences. It does not claim legal equivalence or breach.
+- False Positive Calibration requires material indicators and/or material commercial subject matter for HIGH escalation; frequency-only differences do not automatically create HIGH risk.
+- Commercial Exposure Engine multiplies explicitly extracted percentages (LD rate/cap, liability cap, advance payment and retention when detected) by the entered contract value. These are arithmetic illustrations only, not expected loss, cash-flow forecasts or legal interpretation.
+- Cross-Clause Risk Analysis flags known interfaces such as time/payment, delay/LD, liability/insurance, defects/performance, notice/time bar and variation/payment. These are review prompts, not proven conflicts.
+- Executive Contract Risk Report exports a Markdown management draft with priority clauses, evidence, mapping status, interface issues and indicative commercial calculations.
+
+### v3.3 validation controls
+
+Regression tests cover count-only false-positive reduction, calibrated risk, arithmetic exposure, cross-clause interface prompts and executive-report caveats. Human validation by Contract Manager, Commercial/Finance, Project and Legal remains mandatory. No feature in v3.3 certifies FIDIC compliance, determines legal effect, or estimates expected loss.
