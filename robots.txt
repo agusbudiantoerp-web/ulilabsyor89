@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://agusbudiantoerp-web.github.io/ulilabsyor89/sitemap.xml
