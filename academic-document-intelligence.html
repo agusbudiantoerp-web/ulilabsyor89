@@ -17,20 +17,21 @@ h1{font-size:clamp(2.5rem,7vw,5rem);line-height:1.04;letter-spacing:-.05em;margi
 .panel{margin:20px 0;padding:24px;border:1px solid var(--line);border-top:2px solid var(--orange);background:linear-gradient(145deg,rgba(17,27,35,.96),rgba(7,14,23,.96));border-radius:12px}
 h2{margin:0 0 12px;font-size:1.35rem}p{color:#c0ccd3}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.feature{padding:18px;background:rgba(9,18,28,.8);border:1px solid var(--line);border-radius:9px}.feature h3{margin:0 0 6px;font-size:1rem}.feature p{margin:0;font-size:.92rem;color:var(--muted)}
 ul{color:#c0ccd3;padding-left:22px}.steps{counter-reset:step;list-style:none;padding:0}.steps li{counter-increment:step;margin:12px 0;padding-left:42px;position:relative;color:#c0ccd3}.steps li:before{content:counter(step);position:absolute;left:0;top:0;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--teal);border-radius:50%;color:var(--teal);font:12px monospace}
-code{color:#8feede;background:#07121a;padding:3px 6px;border-radius:4px}small{color:var(--muted)}footer{margin-top:30px;color:var(--muted);font:11px monospace}
-@media(max-width:680px){main{padding:28px 16px 60px}.grid{grid-template-columns:1fr}.actions a{width:100%;text-align:center}}
+code{color:#8feede;background:#07121a;padding:3px 6px;border-radius:4px}small{color:var(--muted)}.app-frame{width:100%;height:980px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fff}.app-frame iframe{display:block;width:100%;height:100%;border:0;background:#fff}.app-panel{border-top-color:var(--teal)}footer{margin-top:30px;color:var(--muted);font:11px monospace}
+@media(max-width:680px){main{padding:28px 16px 60px}.grid{grid-template-columns:1fr}.actions a{width:100%;text-align:center}.app-frame{height:1100px}}
 </style>
 </head>
 <body><main>
 <a class="back" href="index.html">← Back to main website</a>
 <p class="eyebrow">Academic Research · Document Intelligence</p>
-<div class="status"><i></i> SOURCE RELEASE READY · STREAMLIT APP DEPLOYMENT REQUIRED</div>
+<div class="status"><i></i> LIVE APPLICATION · STREAMLIT COMMUNITY CLOUD</div>
 <h1>Academic Document<br><span>Intelligence</span></h1>
 <p class="lead">An academic document assessment workspace built around the preserved original document-checker engine. It brings together similarity review, writing-style indicators, reference and citation intelligence, scanned-PDF OCR, DOI metadata checks and scholarly-source discovery.</p>
 <div class="actions">
-<a class="btn primary" href="https://share.streamlit.io/" target="_blank" rel="noopener">Open Streamlit deployment workspace ↗</a>
+<a class="btn primary" href="https://academic-document-intelligence.streamlit.app/" target="_blank" rel="noopener">Open full application ↗</a>
 <a class="btn" href="https://github.com/agusbudiantoerp-web/academic-document-intelligence" target="_blank" rel="noopener">View source repository ↗</a>
 </div>
+<div class="panel app-panel"><h2>Live Academic Document Intelligence Workspace</h2><p>Gunakan mesin secara langsung di bawah ini. Anda dapat mengunggah dokumen dan menjalankan pemeriksaan dari halaman ini.</p><div class="app-frame"><iframe src="https://academic-document-intelligence.streamlit.app/?embed=true" title="Academic Document Intelligence application" loading="lazy" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p><small>Jika aplikasi tidak tampil di dalam bingkai, buka <a href="https://academic-document-intelligence.streamlit.app/" target="_blank" rel="noopener">aplikasi penuh di Streamlit</a>.</small></p></div>
 <div class="panel"><h2>Intelligence modules</h2><div class="grid">
 <div class="feature"><h3>Similarity & document assessment</h3><p>Compare against user-supplied corpus. A missing corpus is reported as “Not assessed”, never as proof of originality.</p></div>
 <div class="feature"><h3>AI-style indicators</h3><p>Heuristic writing-pattern indicators for human review; not an AI-authorship probability or verdict.</p></div>
@@ -39,16 +40,7 @@ code{color:#8feede;background:#07121a;padding:3px 6px;border-radius:4px}small{co
 <div class="feature"><h3>DOI & scholarly-source intelligence</h3><p>Optional Crossref DOI registration metadata checks and OpenAlex candidate discovery. Candidates are not plagiarism matches.</p></div>
 <div class="feature"><h3>Evidence & reporting</h3><p>SHA-256 document fingerprint with downloadable JSON and HTML evidence reports.</p></div>
 </div></div>
-<div class="panel"><h2>Deploy the application</h2>
-<p>The application source is prepared in GitHub. GitHub Pages hosts this product page; the interactive Python application runs separately on Streamlit Community Cloud.</p>
-<ol class="steps">
-<li>Open Streamlit Community Cloud and sign in with the GitHub account that owns the repository.</li>
-<li>Choose <b>Create app</b>, then select repository <code>agusbudiantoerp-web/academic-document-intelligence</code>.</li>
-<li>Set branch to <code>main</code> and the main file path to <code>app.py</code>, then deploy.</li>
-<li>After Streamlit assigns the live <code>streamlit.app</code> URL, add that URL to this page so the Launch button opens the live application directly.</li>
-</ol>
-<p><small>Deployment is not yet confirmed. The live Streamlit URL will be added after the app has been created and its URL verified.</small></p>
-</div>
+
 <div class="panel"><h2>Responsible use & privacy</h2>
 <ul>
 <li>This is not Turnitin and does not search a comprehensive proprietary similarity database.</li>
