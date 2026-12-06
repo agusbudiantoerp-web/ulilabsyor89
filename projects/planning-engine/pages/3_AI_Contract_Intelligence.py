@@ -12,10 +12,10 @@ if str(APP_DIR) not in sys.path:
 from engine.contract_intelligence import flatten_candidate_rows
 from engine.contract_intelligence_v33 import analyse_contract_v33, build_executive_report
 
-st.set_page_config(page_title="AI Contract Intelligence v3.3", page_icon="⚖️", layout="wide")
-st.title("⚖️ AI Contract Intelligence System — v3.3")
-st.caption("VERSION 3.3 · Semantic Deviation Review · False Positive Calibration · Commercial Exposure · Cross-Clause Analysis · Executive Risk Report")
-st.info("Peningkatan v3.3 bersifat additive. FIDIC Screening 8-book, AI Contract Compliance v2, dan engine v3.2 tetap dipertahankan.")
+st.set_page_config(page_title="AI Contract Intelligence v3.4", page_icon="⚖️", layout="wide")
+st.title("⚖️ AI Contract Intelligence System — v3.4")
+st.caption("VERSION 3.4 · Semantic Deviation Review · False Positive Calibration · Commercial Exposure · Cross-Clause Analysis · Executive Risk Report")
+st.info("Peningkatan v3.4 bersifat additive. FIDIC Screening 8-book, AI Contract Compliance v2, dan engine v3.2 tetap dipertahankan.")
 
 def extract_upload(upload: object) -> dict:
     suffix = Path(upload.name).suffix.lower()
@@ -55,7 +55,7 @@ with st.expander("Konfigurasi analisis", expanded=False):
     min_score = st.slider("Ambang mapping untuk perbandingan (ranking aid)",0.00,0.60,0.30,0.01)
     st.caption("Skor retrieval bukan persentase compliance, probabilitas risiko, atau penilaian hukum.")
 
-if st.button("Jalankan AI Contract Intelligence v3.3", type="primary", disabled=not (contracts and references)):
+if st.button("Jalankan AI Contract Intelligence v3.4", type="primary", disabled=not (contracts and references)):
     try:
         result = analyse_contract_v33(
             [extract_upload(f) for f in contracts],
@@ -64,7 +64,7 @@ if st.button("Jalankan AI Contract Intelligence v3.3", type="primary", disabled=
             currency=currency, top_k=top_k, min_candidate_score=min_score)
         result["project_name"] = project_name
         st.session_state["contract_intelligence_v33"] = result
-        st.success("Analisis v3.3 selesai. Hasil adalah draf review yang wajib diverifikasi.")
+        st.success("Analisis v3.4 selesai. Hasil adalah draf review yang wajib diverifikasi.")
     except Exception as exc:
         st.error(f"Analisis tidak dapat diselesaikan: {exc}")
 
