@@ -79,11 +79,9 @@ if result:
     st.caption("PDF menggunakan nomor halaman; DOCX menggunakan nomor paragraf atau tabel; TXT/MD menggunakan lokasi halaman yang tidak tersedia.")
     st.markdown("## Layer 2 · Contract Intelligence")
     d, e, f = st.columns(3)
-    d.metric("Strong candidates", summary["strong_candidate_count"])
-    e.metric("Partial candidates", summary["partial_candidate_count"])
-    f.metric("No reliable mapping", summary["unmapped_count"])
-    st.metric("Reliable mappings", summary["reliable_mapping_count"])
-    st.metric("Low mapping confidence", summary["low_confidence_count"])
+    d.metric("Reliable mappings", summary["reliable_mapping_count"])
+    e.metric("No reliable mapping", summary["unmapped_count"])
+    f.metric("Low mapping confidence", summary["low_confidence_count"])
     frame = pd.DataFrame([{
         "Contract document": r["contract_document"],
         "Clause": r["contract_clause"],
