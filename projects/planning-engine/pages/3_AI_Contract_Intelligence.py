@@ -14,9 +14,9 @@ if str(APP_DIR) not in sys.path:
 
 from engine.contract_intelligence import analyse_contract, flatten_candidate_rows
 
-st.set_page_config(page_title="AI Contract Intelligence", page_icon="⚖️", layout="wide")
-st.title("⚖️ AI Contract Intelligence System")
-st.caption("Three-layer evidence-based contract review · Risk Calibration v3.1 · Mapping Confidence · Deviation Indicators · Management Intelligence")
+st.set_page_config(page_title="AI Contract Intelligence v3.2", page_icon="⚖️", layout="wide")
+st.title("⚖️ AI Contract Intelligence System — v3.2")
+st.caption("VERSION 3.2 · Three-layer evidence-based contract review · Structured Obligations · Commercial Controls · Mapping Confidence · Deviation Indicators · Management Intelligence")
 st.info("Modul baru ini bersifat tambahan. FIDIC Screening 8-book dan AI Contract Compliance v2 tetap dipertahankan.")
 
 def extract_upload(upload: object) -> dict:
