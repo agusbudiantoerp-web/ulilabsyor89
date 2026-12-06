@@ -6,6 +6,7 @@ from typing import Any
 from engine.contract_intelligence import analyse_contract as analyse_v32
 
 PERCENT_RE = re.compile(r"(?i)(\d+(?:[.,]\d+)?)\s*(?:%|percent|persen)")
+RETENTION_RE = re.compile(r"(?i)(?:retention|retensi)[^.;\\n]{0,80}?(\\d+(?:[.,]\\d+)?)\\s*(?:%|percent|persen)")
 PAIR_RULES = [
 ({"TIME_AND_DELAY","PAYMENT_AND_CASHFLOW"},"TIME–PAYMENT INTERFACE","Keterlambatan, perpanjangan waktu, sertifikasi, dan jatuh tempo pembayaran dapat saling memengaruhi arus kas proyek."),
 ({"LD_AND_PERFORMANCE","TIME_AND_DELAY"},"DELAY–LD INTERFACE","Periksa konsistensi tanggal penyelesaian, extension of time, trigger LD, masa tenggang, dan batas maksimum."),
@@ -69,7 +70,10 @@ def _commercial_exposure(rows: list[dict], contract_value: float | None, currenc
         return {"status":"CONTRACT_VALUE_REQUIRED","currency":currency,"contract_value":contract_value,"items":[],"note":"Masukkan nilai kontrak positif. Nilai ekstraksi tetap harus diverifikasi."}
     items=[]
     for row in rows:
-        params=row.get("contract_controls",{}).get("parameters",{})
+        params=dict(row.get("contract_controls",{}).get("parameters",{}))
+        if "RETENTION" not in params:
+            retention_match=RETENTION_RE.search(row.get("contract_evidence",""))
+            if retention_match: params["RETENTION"]=[retention_match.group(1)+" percent"]
         for key,label in (("LD_RATE","Indicative LD rate"),("LD_CAP","Indicative LD cap"),("LIABILITY_CAP","Indicative liability cap"),("ADVANCE_PAYMENT","Indicative advance payment"),("RETENTION","Indicative retention")):
             pct=_first_percent(params,key)
             if pct is not None:
