@@ -366,5 +366,35 @@
     "detail": "project-portfolio/tsfa-portfolio-engine.html",
     "files": [],
     "launch": "https://tsfa-dual-market-v3.streamlit.app/"
+  },
+  {
+    "judul": "AI Contract Intelligence v3.2",
+    "kategori": [
+      "Contract Intelligence",
+      "Project Controls",
+      "EPC & Construction",
+      "Aplikasi"
+    ],
+    "konteks": "Live Streamlit application · EPC, construction, mining and infrastructure contracts",
+    "ringkas": "Three-layer evidence-based contract review combining document structure intelligence, reference clause mapping, risk calibration, deviation indicators, structured obligation/right evidence, and commercial control extraction.",
+    "hasil": [
+      "Document intelligence: clause/subclause structure and source locations",
+      "Reference mapping with confidence gates and evidence-linked deviation indicators",
+      "Obligation/right sentence and party extraction",
+      "Commercial controls: payment and notice periods, LD rate/cap, liability cap, defects period, insurance amount and advance payment",
+      "CSV registers for contract review and reference candidates"
+    ],
+    "catatan": "Decision-support and issue-spotting tool only. Extracted values require human validation; not legal advice or official FIDIC compliance certification.",
+    "tech": [
+      "Python 3.11",
+      "Streamlit",
+      "Document Intelligence",
+      "Contract RAG",
+      "Pandas",
+      "GitHub Actions"
+    ],
+    "detail": "https://github.com/agusbudiantoerp-web/ulilabsyor89/tree/main/projects/planning-engine",
+    "launch": "https://planning-engine-v2-ulilabsyor89.streamlit.app/AI_Contract_Intelligence",
+    "files": []
   }
 ]
