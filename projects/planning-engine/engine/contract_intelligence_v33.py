@@ -54,10 +54,10 @@ def _semantic_review(row: dict) -> dict:
     conclusion = ("Ada indikator yang berpotensi mengubah hak/kewajiban dan wajib diperiksa pada teks lengkap." if material else "Tidak ditemukan indikator material dari sinyal yang tersedia; ini bukan bukti kesetaraan hukum." if not wording else "Perbedaan yang terdeteksi bersifat struktural/kuantitatif; jangan eskalasi sebagai deviasi material tanpa verifikasi.")
     return {"status":status,"material_indicators":material,"wording_or_structure_indicators":wording,"conclusion":conclusion}
 
-DEFINITION_RE = re.compile(r"(?i)\\b(?:means|shall mean|berarti|didefinisikan sebagai)\\b")
-INTERPRETATION_RE = re.compile(r"(?i)\\b(?:interpretation|penafsiran|judul klausul|headings|singular|plural|kata tunggal|kata jamak)\\b")
-GOVERNING_LAW_RE = re.compile(r"(?i)\\b(?:governing law|governed by the laws|hukum yang berlaku|hukum republik|diatur dan ditafsirkan berdasarkan)\\b")
-OPERATIVE_EXPOSURE_RE = re.compile(r"(?i)\\b(?:liquidated damages|delay damages|denda keterlambatan|liability cap|limitation of liability|pembatasan tanggung jawab|indemnity|ganti rugi|payment period|payment certificate|jatuh tempo pembayaran|pembayaran|termination|pemutusan|performance security|jaminan pelaksanaan|insurance|asuransi|extension of time|perpanjangan waktu|keterlambatan|retention|retensi|advance payment|uang muka)\\b")
+DEFINITION_RE = re.compile(r"(?i)\b(?:means|shall mean|berarti|didefinisikan sebagai)\b")
+INTERPRETATION_RE = re.compile(r"(?i)\b(?:interpretation|penafsiran|judul klausul|headings|singular|plural|kata tunggal|kata jamak)\b")
+GOVERNING_LAW_RE = re.compile(r"(?i)\b(?:governing law|governed by the laws|hukum yang berlaku|hukum republik|diatur dan ditafsirkan berdasarkan)\b")
+OPERATIVE_EXPOSURE_RE = re.compile(r"(?i)\b(?:liquidated damages|delay damages|denda keterlambatan|liability cap|limitation of liability|pembatasan tanggung jawab|indemnity|ganti rugi|payment period|payment certificate|jatuh tempo pembayaran|pembayaran|termination|pemutusan|performance security|jaminan pelaksanaan|insurance|asuransi|extension of time|perpanjangan waktu|keterlambatan|retention|retensi|advance payment|uang muka)\b")
 
 def _clause_class(row: dict) -> str:
     text = " ".join(str(row.get(k, "")) for k in ("contract_heading", "contract_evidence"))
@@ -97,15 +97,15 @@ def _commercial_exposure(rows: list[dict], contract_value: float | None, currenc
     return {"status":"ESTIMATES_AVAILABLE" if items else "NO_EXPLICIT_PERCENTAGE_DETECTED","currency":currency,"contract_value":contract_value,"items":items,"note":"Persentase eksplisit × nilai kontrak; bukan expected loss, cash-flow forecast, atau legal interpretation."}
 
 ROLE_EVIDENCE = {
-    "TIME_AND_DELAY": re.compile(r"(?i)\\b(?:extension of time|time for completion|delay|delayed|programme|milestone|perpanjangan waktu|keterlambatan|jadwal pelaksanaan)\\b"),
-    "PAYMENT_AND_CASHFLOW": re.compile(r"(?i)\\b(?:payment|invoice|payment certificate|payment period|amount due|pembayaran|tagihan|sertifikat pembayaran|jatuh tempo)\\b"),
-    "LD_AND_PERFORMANCE": re.compile(r"(?i)\\b(?:liquidated damages|delay damages|performance damages|denda keterlambatan)\\b"),
-    "LIABILITY_AND_INDEMNITY": re.compile(r"(?i)\\b(?:limitation of liability|liability cap|indemnity|consequential loss|pembatasan tanggung jawab|ganti rugi)\\b"),
-    "INSURANCE_AND_SECURITY": re.compile(r"(?i)\\b(?:insurance policy|insurance cover|performance security|advance payment security|asuransi|jaminan pelaksanaan)\\b"),
-    "QUALITY_AND_DEFECTS": re.compile(r"(?i)\\b(?:defect|defects notification|non-conforming work|warranty|cacat|pekerjaan tidak sesuai)\\b"),
-    "VARIATIONS_AND_CHANGE": re.compile(r"(?i)\\b(?:variation|change order|scope change|instruksi perubahan|perubahan pekerjaan)\\b"),
-    "DISPUTES_AND_CLAIMS": re.compile(r"(?i)\\b(?:claim|notice of claim|dispute|klaim|pemberitahuan klaim|sengketa)\\b"),
-    "TERMINATION_AND_SUSPENSION": re.compile(r"(?i)\\b(?:termination|suspension|terminate|pemutusan|penghentian sementara)\\b"),
+    "TIME_AND_DELAY": re.compile(r"(?i)\b(?:extension of time|time for completion|delay|delayed|programme|milestone|perpanjangan waktu|keterlambatan|jadwal pelaksanaan)\b"),
+    "PAYMENT_AND_CASHFLOW": re.compile(r"(?i)\b(?:payment|invoice|payment certificate|payment period|amount due|pembayaran|tagihan|sertifikat pembayaran|jatuh tempo)\b"),
+    "LD_AND_PERFORMANCE": re.compile(r"(?i)\b(?:liquidated damages|delay damages|performance damages|denda keterlambatan)\b"),
+    "LIABILITY_AND_INDEMNITY": re.compile(r"(?i)\b(?:limitation of liability|liability cap|indemnity|consequential loss|pembatasan tanggung jawab|ganti rugi)\b"),
+    "INSURANCE_AND_SECURITY": re.compile(r"(?i)\b(?:insurance policy|insurance cover|performance security|advance payment security|asuransi|jaminan pelaksanaan)\b"),
+    "QUALITY_AND_DEFECTS": re.compile(r"(?i)\b(?:defect|defects notification|non-conforming work|warranty|cacat|pekerjaan tidak sesuai)\b"),
+    "VARIATIONS_AND_CHANGE": re.compile(r"(?i)\b(?:variation|change order|scope change|instruksi perubahan|perubahan pekerjaan)\b"),
+    "DISPUTES_AND_CLAIMS": re.compile(r"(?i)\b(?:claim|notice of claim|dispute|klaim|pemberitahuan klaim|sengketa)\b"),
+    "TERMINATION_AND_SUSPENSION": re.compile(r"(?i)\b(?:termination|suspension|terminate|pemutusan|penghentian sementara)\b"),
 }
 def _cross_clause_analysis(rows: list[dict]) -> list[dict]:
     issues=[]
