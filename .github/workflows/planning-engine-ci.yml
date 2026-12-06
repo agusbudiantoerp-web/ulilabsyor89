@@ -4,6 +4,7 @@ on:
     branches:
       - feature/planning-engine-streamlit
       - feature/contract-clause-compliance-v2
+      - feature/contract-intelligence-three-layer
     paths:
       - "projects/planning-engine/**"
       - ".github/workflows/planning-engine-ci.yml"
