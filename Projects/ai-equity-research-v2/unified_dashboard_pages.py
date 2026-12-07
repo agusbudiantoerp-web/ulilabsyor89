@@ -215,7 +215,7 @@ def render_daily_signal() -> None:
                     ("foreign_flow_import", "foreign_net_flow"),
                 ):
                     imported = st.session_state.get(flow_state) or {}
-                    if imported.get("live_eligible") and isinstance(imported.get("records"), pd.DataFrame):
+                    if imported.get("research_eligible") and isinstance(imported.get("records"), pd.DataFrame):
                         records = imported["records"]
                         if {"ticker", "net_value"}.issubset(records.columns):
                             summary = records.groupby("ticker", as_index=False)["net_value"].sum()
