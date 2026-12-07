@@ -25,12 +25,18 @@ def render_target_price() -> None:
     ticker_default = str(research.get("ticker") or "").upper()
     c1, c2, c3 = st.columns(3)
     ticker = c1.text_input("Ticker", value=ticker_default, key="tp_ticker").strip().upper()
+    if not ticker_default or ticker != ticker_default:
+        dcf_value = None
+        if st.session_state.get("equity_multistage_dcf"):
+            st.warning("Hasil DCF tersimpan tidak otomatis digunakan karena ticker tidak dapat dipastikan sama dengan ticker riset aktif. Jalankan ulang Equity Research dan Multi-Stage DCF untuk ticker ini.")
     current_default = research.get("current_price") or research.get("price") or 1000.0
     try:
         current_default = max(float(current_default), 0.01)
     except (TypeError, ValueError):
         current_default = 1000.0
     current_price = c2.number_input("Current Price", min_value=0.01, value=current_default, step=10.0, help="Harga pasar per saham dalam quote currency.")
+    if not (research.get("current_price") or research.get("price")):
+        st.warning("Harga pasar belum terhubung dari Equity Research. Nilai awal hanya placeholder; masukkan harga terakhir yang sudah diverifikasi sebelum menghitung.")
     horizon = c3.selectbox("Target horizon", [3, 6, 9, 12, 18, 24], index=3, format_func=lambda x: f"{x} bulan")
     components = []
     input_errors = []
