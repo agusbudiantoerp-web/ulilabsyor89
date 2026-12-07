@@ -225,6 +225,15 @@ def render_daily_signal() -> None:
                             summary = summary.rename(columns={"net_value": output_column})
                             frame = frame.merge(summary, on="ticker", how="left")
                             frame[output_column + "_source_class"] = imported.get("data_class")
+                zapi_snapshot = st.session_state.get("zapi_broker_snapshot") or {}
+                if zapi_snapshot.get("data_class") == "LIVE_API" and zapi_snapshot.get("ticker"):
+                    snapshot_ticker = str(zapi_snapshot["ticker"]).upper()
+                    normalized_ticker = frame["ticker"].astype(str).str.upper().str.replace(".JK", "", regex=False)
+                    broker_rows = zapi_snapshot.get("broker_summary") or []
+                    net_lots = sum(float(item.get("net_lots") or 0) for item in broker_rows)
+                    frame["zapi_broker_net_lots"] = None
+                    frame.loc[normalized_ticker.eq(snapshot_ticker), "zapi_broker_net_lots"] = net_lots
+                    frame["zapi_broker_snapshot_at"] = zapi_snapshot.get("retrieved_at")
                 columns = [
                     "market", "ticker", "company", "sector", "close", "currency",
                     "ai_score", "score_coverage_pct", "score_label", "trailingPE", "forwardPE",
@@ -234,6 +243,7 @@ def render_daily_signal() -> None:
                     "average_turnover", "relative_volume", "atr_pct", "breakout_20d", "bar_date",
                     "broker_net_flow", "broker_net_flow_source_class",
                     "foreign_net_flow", "foreign_net_flow_source_class",
+                    "zapi_broker_net_lots", "zapi_broker_snapshot_at",
                 ]
                 visible = frame[[name for name in columns if name in frame.columns]]
                 st.dataframe(visible, use_container_width=True, hide_index=True)
