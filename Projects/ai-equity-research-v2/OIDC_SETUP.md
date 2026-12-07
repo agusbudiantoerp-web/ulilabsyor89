@@ -91,11 +91,11 @@ Supported roles:
 
 ## 5. Preview-first rollout
 
-Create a separate Streamlit Community Cloud app using the development branch and this project entry point:
+Create a separate Streamlit Community Cloud app for Preview validation using the current `main` branch and this project entry point:
 
 ```text
 Repository: agusbudiantoerp-web/ulilabsyor89
-Branch: feature/equity-research-v2-target-price-expansion
+Branch: main
 Main file: Projects/ai-equity-research-v2/app.py
 ```
 
