@@ -26,6 +26,8 @@ def render_market_data_intelligence() -> None:
         st.subheader("US — Nasdaq and Other Exchange Listings")
         st.caption("Unggah dua file resmi nasdaqlisted.txt dan otherlisted.txt. Nasdaq menyatakan symbol directory diperbarui berkala. Patuhi ketentuan penggunaan Nasdaq; sumber ini dibatasi untuk penggunaan personal/non-komersial tanpa izin tambahan.")
         st.link_button("Nasdaq Symbol Directory definitions","https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs")
+        st.link_button("Download nasdaqlisted.txt","https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt")
+        st.link_button("Download otherlisted.txt","https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt")
         a,b=st.columns(2)
         nasdaq_file=a.file_uploader("nasdaqlisted.txt",type=["txt"],key="nasdaq_listed_file")
         other_file=b.file_uploader("otherlisted.txt",type=["txt"],key="nasdaq_other_file")
