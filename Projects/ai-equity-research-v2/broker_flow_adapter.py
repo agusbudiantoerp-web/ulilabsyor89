@@ -22,6 +22,7 @@ def normalize_flow_csv(source, *, source_name: str, source_url: str="", data_cla
     elif isinstance(source,str): raw=source.encode("utf-8-sig")
     else: raise ValueError("Source must be CSV bytes, text, or uploaded file.")
     if not raw: raise ValueError("Flow CSV is empty.")
+    if source_url and not str(source_url).lower().startswith(("https://","http://")): raise ValueError("source_url must be an HTTP(S) URL when supplied.")
     try: frame=pd.read_csv(io.BytesIO(raw),dtype=object)
     except Exception as exc: raise ValueError(f"Cannot parse flow CSV: {type(exc).__name__}") from exc
     lookup={str(c).strip().lower():c for c in frame.columns}
