@@ -10,6 +10,7 @@ from report_export_utils import safe_csv_bytes
 from cross_source_validation import normalize_alternate_ohlcv, compare_close_series
 from market_data_provider import YahooFinanceProvider
 from market_engine import resolve_market_ticker
+from zapi_broker_provider import fetch_broker_intelligence
 
 def render_market_data_intelligence() -> None:
     require_permission(st.session_state.get("_auth_role"),"run_analysis")
@@ -53,6 +54,44 @@ def render_market_data_intelligence() -> None:
             st.download_button("Download loaded universe CSV",safe_csv_bytes(universe),"equity_research_exchange_universe.csv","text/csv")
             st.caption("US directory excludes test issues and ETFs. Warrants, rights and units remain in the reference registry but are marked research_eligible=False; Advanced Screener uses only research-eligible shares by default.")
     with tab_broker:
+        st.subheader("Optional Zapi / Pluang API — on-demand broker snapshot")
+        try:
+            zapi_key_configured=bool(st.secrets.get("ZAPI_KEY") or st.secrets.get("zapi",{}).get("api_key"))
+        except Exception:
+            zapi_key_configured=False
+        if zapi_key_configured:
+            live_ticker=st.text_input("IDX ticker for Zapi broker snapshot","BBCA",key="zapi_live_ticker").strip().upper()
+            st.caption("Satu kali refresh memakai tiga endpoint provider: broker summary, order book, dan running trades. Perhatikan biaya/kuota API Zapi.")
+            if st.button("Fetch Zapi broker snapshot",type="primary",key="zapi_live_fetch"):
+                try:
+                    with st.spinner("Mengambil broker summary, order book and running trades..."):
+                        st.session_state["zapi_broker_snapshot"]=fetch_broker_intelligence(live_ticker)
+                    st.success("Zapi provider snapshot berhasil diambil.")
+                except Exception as exc:
+                    st.error(f"Zapi provider unavailable: {type(exc).__name__}: {exc}")
+            live=st.session_state.get("zapi_broker_snapshot") or {}
+            if live:
+                if live.get("ticker") != live_ticker:
+                    st.warning("Snapshot sebelumnya untuk ticker berbeda; lakukan refresh.")
+                a,b,d=st.columns(3)
+                a.metric("Broker rows",live.get("broker_summary_count",0))
+                b.metric("Running trades",live.get("trade_count",0))
+                imbalance=live.get("orderbook",{}).get("imbalance")
+                d.metric("Order book imbalance",f"{imbalance:+.3f}" if imbalance is not None else "N/A")
+                st.caption(f"{live.get('provider')} · {live.get('ticker')} · retrieved_at {live.get('retrieved_at')} · SHA-256 {live.get('source_hash')}")
+                st.markdown("**Broker summary (net lots)**")
+                st.dataframe(pd.DataFrame(live.get("broker_summary",[])),use_container_width=True,hide_index=True)
+                st.markdown("**Order book (anonymous bids / asks)**")
+                book=live.get("orderbook",{})
+                left,right=st.columns(2)
+                left.dataframe(pd.DataFrame(book.get("bids",[])),use_container_width=True,hide_index=True)
+                right.dataframe(pd.DataFrame(book.get("asks",[])),use_container_width=True,hide_index=True)
+                st.markdown("**Running trades**")
+                st.dataframe(pd.DataFrame(live.get("running_trades",[])),use_container_width=True,hide_index=True)
+                for limitation in live.get("limitations",[]): st.caption("• "+limitation)
+        else:
+            st.info("ZAPI_KEY belum dikonfigurasi. Tambahkan ZAPI_KEY ke Streamlit Secrets untuk mengaktifkan provider opsional. Jangan pernah memasukkan API key ke source code atau GitHub.")
+        st.divider()
         st.subheader("Broker Intelligence — Quant Terminal / Broker Export")
         st.caption("Upload broker summary CSV exported from an authorized feed or Quant Terminal. Required fields: date, ticker, broker, and net value or buy/sell values. Manual CSV/official file is not a continuous live feed.")
         upload=st.file_uploader("Broker flow CSV",type=["csv"],key="broker_flow_file")
