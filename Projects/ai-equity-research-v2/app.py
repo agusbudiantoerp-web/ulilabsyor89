@@ -46,7 +46,7 @@ if not oidc_is_configured(st.secrets):
     st.markdown(
         "Administrator harus mengatur Streamlit Secrets sesuai panduan "
         "[OIDC_SETUP.md](https://github.com/agusbudiantoerp-web/ulilabsyor89/blob/"
-        "recovery/ai-equity-research-2026-11-28/Projects/ai-equity-research-v2/OIDC_SETUP.md)."
+        "main/Projects/ai-equity-research-v2/OIDC_SETUP.md)."
     )
     st.stop()
 
