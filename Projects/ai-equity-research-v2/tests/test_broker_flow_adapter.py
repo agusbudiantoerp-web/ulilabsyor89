@@ -6,7 +6,9 @@ def test_broker_flow_normalization_has_provenance():
     row=result["records"].iloc[0]
     assert row.net_value==300
     assert row.data_class=="MANUAL_CSV"
-    assert result["live_eligible"] is True
+    assert result["research_eligible"] is True
+    assert result["research_eligible"] is False
+    assert result["live_eligible"] is False
 
 def test_simulated_data_is_explicitly_not_live_eligible():
     result=normalize_flow_csv(b"Date,Ticker,Foreign Buy,Foreign Sell\n2026-12-01,BBCA,1000,500\n",source_name="sample",data_class="SIMULATED",flow_type="FOREIGN")
