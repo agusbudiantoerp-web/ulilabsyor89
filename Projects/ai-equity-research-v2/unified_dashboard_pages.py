@@ -118,20 +118,37 @@ def render_daily_signal() -> None:
         st.subheader("Screening fundamental, teknikal, dan ranking kuantitatif")
         st.caption("Preset berisi 40 ticker IDX dan 40 ticker US yang dipilih untuk likuiditas/coverage. Ini bukan seluruh emiten bursa.")
         markets = st.multiselect("Market", ["IDX", "US"], default=["IDX", "US"], key="adv_markets")
-        use_preset = st.checkbox("Gunakan universe preset (40 IDX + 40 US)", value=True, key="adv_preset")
-        symbols_by_market = {m: list(ADVANCED_UNIVERSE[m]) for m in markets}
-        if not use_preset:
-            st.caption("Ticker dipisahkan koma atau baris baru. IDX tanpa .JK; US gunakan simbol Yahoo Finance seperti BRK.B.")
-            col_idx, col_us = st.columns(2)
-            with col_idx:
-                idx_text = st.text_area("Ticker IDX", value=", ".join(ADVANCED_UNIVERSE["IDX"][:15]), height=110, key="adv_idx_tickers")
-            with col_us:
-                us_text = st.text_area("Ticker US", value=", ".join(ADVANCED_UNIVERSE["US"][:15]), height=110, key="adv_us_tickers")
-            import re
+        loaded_universe = st.session_state.get("exchange_universe")
+        has_loaded_universe = isinstance(loaded_universe, pd.DataFrame) and not loaded_universe.empty
+        use_exchange_universe = st.checkbox(
+            "Gunakan full exchange universe yang dimuat dari menu Universe & Market Data Intelligence",
+            value=False, disabled=not has_loaded_universe, key="adv_exchange_universe",
+        )
+        if use_exchange_universe and has_loaded_universe:
+            eligible_universe = loaded_universe
+            if "research_eligible" in eligible_universe.columns:
+                eligible_universe = eligible_universe[eligible_universe["research_eligible"].astype(bool)]
             symbols_by_market = {
-                "IDX": [x.strip().upper() for x in re.split(r"[,\n; ]+", idx_text) if x.strip()],
-                "US": [x.strip().upper() for x in re.split(r"[,\n; ]+", us_text) if x.strip()],
+                market: eligible_universe.loc[eligible_universe["market"].eq(market), "symbol"].astype(str).tolist()
+                for market in markets
             }
+            st.warning("Universe penuh dapat mencakup ratusan hingga ribuan ticker. Yahoo Finance dapat membatasi permintaan; mulai dengan satu market atau gunakan filter ticker jika provider rate-limited.")
+            st.caption("Jumlah ticker yang akan diproses: " + ", ".join(f"{m}: {len(symbols_by_market.get(m, [])):,}" for m in markets))
+        else:
+            use_preset = st.checkbox("Gunakan universe preset (40 IDX + 40 US)", value=True, key="adv_preset")
+            symbols_by_market = {m: list(ADVANCED_UNIVERSE[m]) for m in markets}
+            if not use_preset:
+                st.caption("Ticker dipisahkan koma atau baris baru. IDX tanpa .JK; US gunakan simbol Yahoo Finance seperti BRK.B.")
+                col_idx, col_us = st.columns(2)
+                with col_idx:
+                    idx_text = st.text_area("Ticker IDX", value=", ".join(ADVANCED_UNIVERSE["IDX"][:15]), height=110, key="adv_idx_tickers")
+                with col_us:
+                    us_text = st.text_area("Ticker US", value=", ".join(ADVANCED_UNIVERSE["US"][:15]), height=110, key="adv_us_tickers")
+                import re
+                symbols_by_market = {
+                    "IDX": [x.strip().upper() for x in re.split(r"[,\n; ]+", idx_text) if x.strip()],
+                    "US": [x.strip().upper() for x in re.split(r"[,\n; ]+", us_text) if x.strip()],
+                }
         f1, f2, f3 = st.columns(3)
         min_score = f1.slider("Skor AI minimum", 0, 100, 0, 5, key="adv_min_score")
         period = f2.selectbox("Riwayat teknikal", ["1y", "2y", "5y"], index=0, key="adv_period")
@@ -195,6 +212,29 @@ def render_daily_signal() -> None:
             rows = result.get("results", [])
             if rows:
                 frame = pd.DataFrame(rows)
+                # Join only validated, non-simulated imported flows to screener results.
+                for flow_state, output_column in (
+                    ("broker_flow_import", "broker_net_flow"),
+                    ("foreign_flow_import", "foreign_net_flow"),
+                ):
+                    imported = st.session_state.get(flow_state) or {}
+                    if imported.get("research_eligible") and isinstance(imported.get("records"), pd.DataFrame):
+                        records = imported["records"]
+                        if {"ticker", "net_value"}.issubset(records.columns):
+                            summary = records.groupby("ticker", as_index=False)["net_value"].sum()
+                            summary = summary.rename(columns={"net_value": output_column})
+                            frame = frame.merge(summary, on="ticker", how="left")
+                            frame[output_column + "_source_class"] = imported.get("data_class")
+                            frame[output_column + "_unit"] = imported.get("unit", "UNSPECIFIED")
+                zapi_snapshot = st.session_state.get("zapi_broker_snapshot") or {}
+                if zapi_snapshot.get("data_class") == "LIVE_API" and zapi_snapshot.get("ticker"):
+                    snapshot_ticker = str(zapi_snapshot["ticker"]).upper()
+                    normalized_ticker = frame["ticker"].astype(str).str.upper().str.replace(".JK", "", regex=False)
+                    broker_rows = zapi_snapshot.get("broker_summary") or []
+                    net_lots = sum(float(item.get("net_lots") or 0) for item in broker_rows)
+                    frame["zapi_broker_net_lots"] = None
+                    frame.loc[normalized_ticker.eq(snapshot_ticker), "zapi_broker_net_lots"] = net_lots
+                    frame["zapi_broker_snapshot_at"] = zapi_snapshot.get("retrieved_at")
                 columns = [
                     "market", "ticker", "company", "sector", "close", "currency",
                     "ai_score", "score_coverage_pct", "score_label", "trailingPE", "forwardPE",
@@ -202,6 +242,9 @@ def render_daily_signal() -> None:
                     "revenueGrowth", "earningsGrowth", "marketCap", "rsi14",
                     "macd", "macd_signal", "ema20", "ema50", "ema200",
                     "average_turnover", "relative_volume", "atr_pct", "breakout_20d", "bar_date",
+                    "broker_net_flow", "broker_net_flow_unit", "broker_net_flow_source_class",
+                    "foreign_net_flow", "foreign_net_flow_unit", "foreign_net_flow_source_class",
+                    "zapi_broker_net_lots", "zapi_broker_snapshot_at",
                 ]
                 visible = frame[[name for name in columns if name in frame.columns]]
                 st.dataframe(visible, use_container_width=True, hide_index=True)

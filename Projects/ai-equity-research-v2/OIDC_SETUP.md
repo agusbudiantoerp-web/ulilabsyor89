@@ -95,7 +95,7 @@ Create a separate Streamlit Community Cloud app using the development branch and
 
 ```text
 Repository: agusbudiantoerp-web/ulilabsyor89
-Branch: feature/advanced-equity-intelligence
+Branch: feature/equity-research-v2-target-price-expansion
 Main file: Projects/ai-equity-research-v2/app.py
 ```
 

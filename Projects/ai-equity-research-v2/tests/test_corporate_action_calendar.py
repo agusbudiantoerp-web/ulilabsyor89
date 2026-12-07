@@ -173,3 +173,12 @@ def test_calendar_normalizes_currency_codes_before_duplicate_comparison():
     result = normalize_corporate_events([first, second])
     assert result["events"]["currency"].eq("IDR").all()
     assert not result["events"]["conflicting_duplicate"].any()
+
+def test_confirmed_event_without_source_url_is_flagged_for_verification():
+    result = normalize_corporate_events([{
+        "ticker": "BBCA", "event_type": "DIVIDEND_DECLARATION",
+        "event_date": "2026-12-20", "status": "CONFIRMED",
+        "source": "Manual entry", "retrieved_at": "2026-12-08T00:00:00Z",
+        "source_url": ""
+    }])
+    assert any("CONFIRMED tanpa source_url" in warning for warning in result["warnings"])
