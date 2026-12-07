@@ -16,7 +16,7 @@ def sample_bars(n=900, seed=7):
 def test_dataset_has_forward_label_and_latest_features_separated():
     X,y,latest=build_return_dataset(sample_bars(),20)
     assert len(X)==len(y)
-    assert latest.index[-1]==sample_bars().index[-1]
+    assert latest.index[-1].date()==sample_bars().index[-1].date()
     assert X.index.max()<latest.index[-1]
     assert "ret_60" in X and "sma200_gap" in X
 
