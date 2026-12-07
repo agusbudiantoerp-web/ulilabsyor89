@@ -40,7 +40,7 @@ def parse_idx_listed_equities(source, *, source_url: str = IDX_SOURCE_URL) -> tu
     result=result[result.symbol.str.fullmatch(r"[A-Z0-9]{3,6}",na=False)]
     result=result.drop_duplicates("symbol").sort_values("symbol").reset_index(drop=True)
     if result.empty: raise ValueError("No valid IDX listed-equity symbols were found.")
-    result["market"]="IDX"; result["exchange"]="IDX"; result["security_type"]="listed_equity"; result["status"]="listed_in_source"
+    result["market"]="IDX"; result["exchange"]="IDX"; result["security_type"]="listed_equity"; result["instrument_type"]="listed_share"; result["research_eligible"]=True; result["status"]="listed_in_source"
     meta=_metadata(raw,"IDX official listing file",source_url,"IDX"); meta["record_count"]=len(result)
     return result,meta
 
@@ -67,6 +67,17 @@ def parse_nasdaq_directory(nasdaq_listed, other_listed) -> tuple[pd.DataFrame,di
     result=result.drop_duplicates("symbol").sort_values("symbol").reset_index(drop=True)
     if result.empty: raise ValueError("No valid US symbols found after excluding test issues and ETFs.")
     result["market"]="US"; result["security_type"]="exchange_listed_security"; result["status"]="listed_in_source"
+    def classify(name):
+        upper=str(name).upper()
+        if "WARRANT" in upper: return "WARRANT",False
+        if "RIGHT" in upper: return "RIGHT",False
+        if "UNIT" in upper: return "UNIT",False
+        if "PREFERRED" in upper or "PREF " in upper: return "PREFERRED",True
+        if "DEPOSITARY" in upper or " ADR" in upper: return "ADR",True
+        return "COMMON_OR_OTHER",True
+    classifications=[classify(name) for name in result["name"]]
+    result["instrument_type"]=[item[0] for item in classifications]
+    result["research_eligible"]=[item[1] for item in classifications]
     raw=raw_a+b"\n"+raw_b
     meta=_metadata(raw,"Nasdaq Trader symbol directory",NASDAQ_DEFINITIONS_URL,"US"); meta["record_count"]=len(result)
     meta["source_files"]=[NASDAQ_LISTED_URL,NASDAQ_OTHER_URL]
