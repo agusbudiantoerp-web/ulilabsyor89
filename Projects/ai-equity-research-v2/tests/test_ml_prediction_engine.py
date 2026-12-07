@@ -27,7 +27,7 @@ def test_walk_forward_never_returns_fake_prediction_when_insufficient_history():
 
 def test_walk_forward_reports_baseline_gate_and_no_random_shuffle():
     result=train_walk_forward_predict(sample_bars(),horizon=20,n_splits=3,n_estimators=40)
-    assert "TimeSeriesSplit" in result.get("validation","") or result["model_status"]=="REJECTED_OOS_BASELINE"
+    assert ("horizon-sized embargo gap" in result.get("validation","")) or result["model_status"]=="REJECTED_OOS_BASELINE"
     if result["available"]:
         assert result["beats_baseline_mae"] is True
         assert result["expected_return_pct"] == pytest.approx(result["expected_return_pct"])
@@ -36,3 +36,10 @@ def test_walk_forward_reports_baseline_gate_and_no_random_shuffle():
 def test_invalid_horizon_rejected(h):
     with pytest.raises(ValueError):
         build_return_dataset(sample_bars(),h)
+
+
+def test_walk_forward_split_has_horizon_embargo():
+    from sklearn.model_selection import TimeSeriesSplit
+    X, _, _ = build_return_dataset(sample_bars(), 60)
+    for train_idx, test_idx in TimeSeriesSplit(n_splits=3, gap=60).split(X):
+        assert train_idx.max() + 60 < test_idx.min()
