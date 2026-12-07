@@ -225,6 +225,7 @@ def render_daily_signal() -> None:
                             summary = summary.rename(columns={"net_value": output_column})
                             frame = frame.merge(summary, on="ticker", how="left")
                             frame[output_column + "_source_class"] = imported.get("data_class")
+                            frame[output_column + "_unit"] = imported.get("unit", "UNSPECIFIED")
                 zapi_snapshot = st.session_state.get("zapi_broker_snapshot") or {}
                 if zapi_snapshot.get("data_class") == "LIVE_API" and zapi_snapshot.get("ticker"):
                     snapshot_ticker = str(zapi_snapshot["ticker"]).upper()
@@ -241,8 +242,8 @@ def render_daily_signal() -> None:
                     "revenueGrowth", "earningsGrowth", "marketCap", "rsi14",
                     "macd", "macd_signal", "ema20", "ema50", "ema200",
                     "average_turnover", "relative_volume", "atr_pct", "breakout_20d", "bar_date",
-                    "broker_net_flow", "broker_net_flow_source_class",
-                    "foreign_net_flow", "foreign_net_flow_source_class",
+                    "broker_net_flow", "broker_net_flow_unit", "broker_net_flow_source_class",
+                    "foreign_net_flow", "foreign_net_flow_unit", "foreign_net_flow_source_class",
                     "zapi_broker_net_lots", "zapi_broker_snapshot_at",
                 ]
                 visible = frame[[name for name in columns if name in frame.columns]]
