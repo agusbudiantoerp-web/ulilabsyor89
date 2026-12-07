@@ -25,8 +25,8 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install test runner
-        run: python -m pip install --upgrade pip pytest
+        run: python -m pip install --upgrade pip pytest pandas numpy scikit-learn
       - name: Compile changed Python modules
-        run: python -m compileall -q target_price_engine.py target_price_page.py app.py
+        run: python -m compileall -q target_price_engine.py target_price_page.py ml_prediction_engine.py ml_prediction_page.py market_universe_registry.py broker_flow_adapter.py market_data_intelligence_page.py cross_source_validation.py app.py unified_dashboard_pages.py corporate_action_calendar.py
       - name: Run target price unit tests
-        run: python -m pytest -q tests/test_target_price_engine.py
+        run: python -m pytest -q tests/test_target_price_engine.py tests/test_ml_prediction_engine.py tests/test_market_universe_registry.py tests/test_broker_flow_adapter.py tests/test_cross_source_validation.py tests/test_corporate_action_calendar.py
