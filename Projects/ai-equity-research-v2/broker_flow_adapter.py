@@ -14,9 +14,11 @@ ALIASES={
  "foreign_buy":("foreign buy","foreign buy value","asing beli"),
  "foreign_sell":("foreign sell","foreign sell value","asing jual"),
 }
-def normalize_flow_csv(source, *, source_name: str, source_url: str="", data_class: str="OFFICIAL_FILE", flow_type: str="BROKER") -> dict:
+def normalize_flow_csv(source, *, source_name: str, source_url: str="", data_class: str="OFFICIAL_FILE", flow_type: str="BROKER", unit: str="unspecified") -> dict:
     if data_class not in {"LIVE_API","OFFICIAL_FILE","MANUAL_CSV","SIMULATED"}: raise ValueError("Unknown data_class.")
     if flow_type not in {"BROKER","FOREIGN"}: raise ValueError("flow_type must be BROKER or FOREIGN.")
+    unit=str(unit or "").strip().upper()
+    if not unit or len(unit)>24: raise ValueError("Flow unit must be specified (e.g. IDR, USD, LOTS, SHARES).")
     if hasattr(source,"getvalue"): raw=source.getvalue()
     elif isinstance(source,(bytes,bytearray)): raw=bytes(source)
     elif isinstance(source,str): raw=source.encode("utf-8-sig")
@@ -49,7 +51,7 @@ def normalize_flow_csv(source, *, source_name: str, source_url: str="", data_cla
         raise ValueError("Flow CSV contains invalid date, ticker or numeric flow values.")
     if "buy_value" in result and (result.buy_value.dropna()<0).any(): raise ValueError("Buy value cannot be negative.")
     if "sell_value" in result and (result.sell_value.dropna()<0).any(): raise ValueError("Sell value cannot be negative.")
-    result["flow_type"]=flow_type; result["data_class"]=data_class; result["source"]=source_name
+    result["flow_type"]=flow_type; result["data_class"]=data_class; result["net_value_unit"]=unit; result["source"]=source_name
     result["source_url"]=source_url; result["retrieved_at"]=datetime.now(timezone.utc).isoformat()
     result["source_sha256"]=hashlib.sha256(raw).hexdigest()
-    return {"records":result.sort_values(["date","ticker"]).reset_index(drop=True),"data_class":data_class,"flow_type":flow_type,"source":source_name,"source_url":source_url,"retrieved_at":result.retrieved_at.iloc[0],"sha256":hashlib.sha256(raw).hexdigest(),"research_eligible":data_class!="SIMULATED","live_eligible":data_class=="LIVE_API"}
+    return {"records":result.sort_values(["date","ticker"]).reset_index(drop=True),"data_class":data_class,"flow_type":flow_type,"unit":unit,"source":source_name,"source_url":source_url,"retrieved_at":result.retrieved_at.iloc[0],"sha256":hashlib.sha256(raw).hexdigest(),"research_eligible":data_class!="SIMULATED","live_eligible":data_class=="LIVE_API"}
