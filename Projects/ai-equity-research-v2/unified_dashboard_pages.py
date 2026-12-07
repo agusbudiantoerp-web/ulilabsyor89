@@ -125,8 +125,11 @@ def render_daily_signal() -> None:
             value=False, disabled=not has_loaded_universe, key="adv_exchange_universe",
         )
         if use_exchange_universe and has_loaded_universe:
+            eligible_universe = loaded_universe
+            if "research_eligible" in eligible_universe.columns:
+                eligible_universe = eligible_universe[eligible_universe["research_eligible"].astype(bool)]
             symbols_by_market = {
-                market: loaded_universe.loc[loaded_universe["market"].eq(market), "symbol"].astype(str).tolist()
+                market: eligible_universe.loc[eligible_universe["market"].eq(market), "symbol"].astype(str).tolist()
                 for market in markets
             }
             st.warning("Universe penuh dapat mencakup ratusan hingga ribuan ticker. Yahoo Finance dapat membatasi permintaan; mulai dengan satu market atau gunakan filter ticker jika provider rate-limited.")
