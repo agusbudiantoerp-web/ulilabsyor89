@@ -32,6 +32,17 @@ The workspace uses a responsive dark-fintech visual system with layered navy sur
 11. **Thesis Review Inbox** — assigned version-specific reviewer decisions for portfolio managers/admins.
 12. **Security & Audit (admin only)** — server-managed OIDC role-map review, recent audit-event history, CSV export, on-demand hash-chain integrity verification and read-only PostgreSQL connectivity/schema/privilege diagnostics.
 
+## ML return prediction and expanded market intelligence
+
+- **ML Return Prediction** is a separate supervised Random Forest regressor for 20/60/120-session forward returns. It uses OHLCV-derived point-in-time features, expanding chronological walk-forward folds, a training-mean baseline, out-of-sample MAE/RMSE and directional accuracy. A prediction is suppressed unless it beats the baseline MAE gate.
+- The deterministic 0–100 factor score remains unchanged and is not relabelled as ML.
+- **Target Price & Valuation Bridge** is separate from DCF intrinsic value. It requires at least two independent valuation methods for a blended target price; a single DCF remains DCF Intrinsic Value.
+- **Full IDX/US universe ingestion** accepts official IDX listing CSV/XLSX and Nasdaq Trader symbol-directory files. The imported full universe can be selected in Advanced Screener. Files are source-attributed and loaded for the active workspace session; refresh from official sources as listings change.
+- Nasdaq directory ingestion excludes test issues and ETFs. Review warrants, units, preferreds and other non-common security types before interpreting the result as a common-stock universe. Observe Nasdaq's usage terms.
+- **Broker and foreign flow** CSV adapters normalize broker/ticker/date/net value and foreign buy/sell data with source, timestamp and SHA-256 provenance. Manual CSV and official file are not represented as continuous live feeds. SIMULATED records are excluded from screener joins and research exports.
+- **Cross-source validation** compares overlapping daily closes from Yahoo Finance and an uploaded authorized alternate source, flags discrepancies, and makes no assumption that either source is authoritative.
+- Corporate-action events continue to use the existing owner-scoped event store and CSV ingestion. CONFIRMED events without a source URL now generate a verification warning. Automated official feed ingestion remains gated on a documented, licensed source/API.
+
 ## Advanced screener and scoring
 
 - Editable preset universe of 40 IDX and 40 US symbols. This is a curated starter universe, not the complete exchange listings.
