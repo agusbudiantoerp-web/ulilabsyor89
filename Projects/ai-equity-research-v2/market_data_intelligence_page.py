@@ -133,7 +133,7 @@ def render_market_data_intelligence() -> None:
             except Exception as exc: st.error(f"Foreign flow rejected: {type(exc).__name__}: {exc}")
         result=st.session_state.get("foreign_flow_import")
         if result:
-            st.caption(f"Classification: {result['data_class']} · Source: {result['source']} · SHA-256: {result['sha256']}")
+            st.caption(f"Classification: {result['data_class']} · Unit: {result['unit']} · Source: {result['source']} · SHA-256: {result['sha256']}")
             st.dataframe(result["records"],use_container_width=True,hide_index=True)
             if result["research_eligible"]: st.download_button("Download normalized foreign flow",safe_csv_bytes(result["records"]),"foreign_flow_normalized.csv","text/csv")
             else: st.error("Simulated data excluded from live/research export.")
