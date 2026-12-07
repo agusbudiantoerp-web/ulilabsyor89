@@ -130,6 +130,11 @@ def normalize_corporate_events(events, *, as_of=None, stale_after_days=30) -> di
         frame["conflicting_duplicate"] |= frame["duplicate_event"] & conflict
     frame = frame.sort_values(["event_date", "ticker"], kind="stable").reset_index(drop=True)
     warnings = []
+    confirmed_without_url = frame["status"].eq("CONFIRMED") & frame["source_url"].eq("")
+    if confirmed_without_url.any():
+        warnings.append(
+            f"{int(confirmed_without_url.sum())} event berstatus CONFIRMED tanpa source_url; status konfirmasi harus diverifikasi terhadap dokumen issuer/BEI."
+        )
     if frame["stale"].any():
         warnings.append(f"{int(frame['stale'].sum())} event memiliki metadata sumber kedaluwarsa.")
     if frame["future_retrieval_timestamp"].any():
