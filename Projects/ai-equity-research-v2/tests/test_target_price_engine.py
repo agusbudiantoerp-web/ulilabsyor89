@@ -24,7 +24,7 @@ def test_weighted_target_price_is_not_a_single_dcf_value():
 def test_missing_methods_are_excluded_not_fabricated():
     result = build_target_price([{"name": "P/BV", "method": "P/BV", "available": False, "reason": "BVPS missing"}], current_price=1000)
     assert result["available"] is False
-    assert "No valid valuation method" in result["reason"]
+    assert "At least two independent valuation methods" in result["reason"]
 
 @pytest.mark.parametrize("kwargs", [{"forward_eps": 0, "target_pe": 10}, {"forward_eps": 10, "target_pe": -1}])
 def test_per_rejects_invalid_inputs(kwargs):
@@ -40,3 +40,11 @@ def test_target_price_rejects_bad_weights_and_horizon():
         build_target_price([{"name": "DCF", "method": "DCF", "value": 100, "weight": 0}], 90)
     with pytest.raises(ValueError):
         build_target_price([{"name": "DCF", "method": "DCF", "value": 100, "weight": 1}], 90, 0)
+
+def test_single_dcf_is_not_mislabeled_as_target_price():
+    result = build_target_price(
+        [{"name": "DCF", "method": "FCFF", "value": 860, "weight": 1}],
+        current_price=1000,
+    )
+    assert result["available"] is False
+    assert "single DCF result must remain labelled DCF Intrinsic Value" in result["reason"]
