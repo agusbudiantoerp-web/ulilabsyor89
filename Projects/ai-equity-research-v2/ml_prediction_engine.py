@@ -92,7 +92,7 @@ def train_walk_forward_predict(
         return {"available": False, "reason": f"Insufficient labelled history: {len(X)} samples; minimum {max(int(min_train_samples),80)}.", "sample_count": int(len(X)), "horizon_sessions": int(horizon)}
     if isinstance(n_splits, bool) or int(n_splits) < 3 or int(n_splits) > 10:
         raise ValueError("n_splits must be between 3 and 10.")
-    splitter = TimeSeriesSplit(n_splits=int(n_splits))
+    splitter = TimeSeriesSplit(n_splits=int(n_splits), gap=int(horizon))
     oos_actual, oos_pred, baseline_pred, folds = [], [], [], []
     for fold_no, (train_idx, test_idx) in enumerate(splitter.split(X), start=1):
         if len(train_idx) < 60:
@@ -138,6 +138,6 @@ def train_walk_forward_predict(
         "expected_return_pct": prediction * 100,
         "model_metrics": model_metrics, "baseline_metrics": baseline_metrics,
         "beats_baseline_mae": True, "folds": folds, "feature_importance": importance,
-        "validation": "Expanding-window TimeSeriesSplit; no random shuffling; features use only current/past OHLCV.",
+        "validation": "Expanding-window TimeSeriesSplit with a horizon-sized embargo gap; no random shuffling; features use only current/past OHLCV.",
         "warning": "Out-of-sample historical model estimate, not a guaranteed return or a valuation-derived Target Price. Refit and validate regularly; market regimes can change.",
     }
