@@ -22,8 +22,7 @@ def parse_idx_listed_equities(source, *, source_url: str = IDX_SOURCE_URL) -> tu
         if raw[:4] in (b"PK\x03\x04", b"\xd0\xcf\x11\xe0"):
             frame=pd.read_excel(io.BytesIO(raw),dtype=str)
         else:
-            try: frame=pd.read_csv(io.BytesIO(raw),dtype=str)
-            except Exception: frame=pd.read_csv(io.BytesIO(raw),sep=";",dtype=str)
+            frame=pd.read_csv(io.BytesIO(raw),dtype=str,sep=None,engine="python")
     except Exception as exc:
         raise ValueError(f"Cannot parse IDX listing file: {type(exc).__name__}") from exc
     frame.columns=[re.sub(r"\s+"," ",str(c).strip().lower()) for c in frame.columns]
@@ -52,9 +51,9 @@ def parse_nasdaq_directory(nasdaq_listed, other_listed) -> tuple[pd.DataFrame,di
         else: raise ValueError("Nasdaq sources must be uploaded files or bytes.")
         return raw,pd.read_csv(io.BytesIO(raw),sep="|",dtype=str)
     raw_a,a=read(nasdaq_listed); raw_b,b=read(other_listed)
-    if "Symbol" not in a or "Test Issue" not in a: raise ValueError("nasdaqlisted.txt schema is not recognized.")
+    if "Symbol" not in a or "Test Issue" not in a or "Security Name" not in a: raise ValueError("nasdaqlisted.txt schema is not recognized.")
     sym_col=next((c for c in ("NASDAQ Symbol","ACT Symbol","Symbol") if c in b),None)
-    if not sym_col or "Test Issue" not in b or "ETF" not in b: raise ValueError("otherlisted.txt schema is not recognized.")
+    if not sym_col or "Test Issue" not in b or "ETF" not in b or "Security Name" not in b: raise ValueError("otherlisted.txt schema is not recognized.")
     a=a[a["Test Issue"].fillna("Y").str.upper().eq("N")]
     b=b[(b["Test Issue"].fillna("Y").str.upper()=="N") & (b["ETF"].fillna("Y").str.upper()=="N")]
     if "ETF" in a: a=a[a["ETF"].fillna("Y").str.upper()=="N"]
