@@ -5,6 +5,8 @@ from ui_theme import apply_workspace_theme
 from portfolio_cashflow_page import render_portfolio_cashflow
 from valuation_intelligence_page import render_valuation_intelligence
 from target_price_page import render_target_price
+from ml_prediction_page import render_ml_prediction
+from market_data_intelligence_page import render_market_data_intelligence
 from cross_market_simulation_page import render_cross_market_simulation
 from corporate_action_calendar_page import render_corporate_action_calendar
 from investment_thesis_page import render_investment_thesis
@@ -96,6 +98,8 @@ PAGES = {
     "3b. Cash Flow & Return Ledger": (render_portfolio_cashflow, "manage_portfolio"),
     "3c. Valuation Intelligence": (render_valuation_intelligence, "run_analysis"),
     "3c1. Target Price & Valuation Bridge": (render_target_price, "run_analysis"),
+    "3c2. ML Return Prediction": (render_ml_prediction, "run_analysis"),
+    "3c3. Universe & Market Data Intelligence": (render_market_data_intelligence, "run_analysis"),
     "3ca. Bank Valuation Intelligence": (render_bank_valuation, "run_analysis"),
     "3d. Cross-Market & Monte Carlo": (render_cross_market_simulation, "manage_portfolio"),
     "3e. Corporate Actions Calendar": (render_corporate_action_calendar, "run_analysis"),
