@@ -54,3 +54,27 @@ This plan extends the existing V2 workspace. It is not a rebuild. Existing resea
 - Add pure-engine unit tests, data-contract tests, no-network tests and Streamlit import/startup tests.
 - Require CI, dependency audit, data-source contract checks and a Streamlit staging smoke test before merge.
 - Secrets (provider API keys, OIDC credentials, bot tokens) belong only in Streamlit Secrets or local environment variables and must never enter Git.
+
+
+## Implementation progress — feature branch
+
+The following additive foundations have now been committed to the feature branch:
+
+- Target Price & Valuation Bridge: separate from DCF intrinsic value; two independent valuation methods required for blended target.
+- ML Return Prediction: Random Forest regression for 20/60/120-session forward returns; OHLCV-only point-in-time features; chronological expanding walk-forward folds; out-of-sample MAE/RMSE/directional accuracy; mean-training baseline gate; prediction suppressed if the gate fails.
+- IDX/US universe ingestion: official IDX listing file parser and Nasdaq Trader directory file parser, with source URL, retrieval timestamp and SHA-256. Advanced Screener can use the loaded full universe in the current Streamlit session.
+- Broker/foreign flow normalization: accepts broker and foreign-flow CSVs from authorized sources, validates date/ticker/flow values and stores provenance. Non-simulated imports can be joined to Advanced Screener results; SIMULATED data is excluded. Manual CSV/official files are never labelled continuous live API feeds.
+- Cross-source close validation: compare Yahoo Finance with an uploaded alternate OHLCV source on overlapping dates and flag discrepancies.
+- Corporate-action quality: CONFIRMED events without a source URL raise a verification warning; existing owner-scoped storage and CSV import are preserved.
+
+### Not yet complete / external dependencies
+
+- No continuous broker/order-book/running-trades API connection is enabled by default. Quant Terminal's Zapi provider requires the user's own active entitlement/API key and terms review. No key is stored in GitHub.
+- Foreign-flow continuous refresh requires an official/licensed feed; the current V2 flow adapter supports normalized imports only.
+- Nasdaq Trader directory files have usage restrictions. Users must comply with Nasdaq terms; the workspace does not silently scrape or redistribute them.
+- IDX universe is refreshed from an official listing file supplied by the user. No undocumented IDX API is scraped.
+- Corporate-action automation requires a documented official/authorized source, stable schema and permission for automated use. Existing manual CSV and source-attributed event workflows remain.
+- The alternate data cross-check is user-uploaded source data; a second always-on market-data provider has not been licensed or configured.
+- The ML engine is a single-ticker historical OHLCV baseline. It is not yet a multi-stock pooled model, does not include fundamentals/news/broker features, and must be evaluated with real market history before operational reliance.
+
+CI and Streamlit staging validation are required on the final PR head before merge or deployment.
