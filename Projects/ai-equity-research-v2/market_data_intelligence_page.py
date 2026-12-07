@@ -65,7 +65,7 @@ def render_market_data_intelligence() -> None:
                 st.session_state["broker_flow_import"]=result
                 if not result["research_eligible"]: st.warning("Data SIMULATED: dilarang ditampilkan sebagai data broker aktual.")
                 elif result["data_class"] != "LIVE_API": st.info("File ini bukan continuous live API feed; perhatikan retrieved_at dan periode datanya.")
-                else: st.success(f"{len(result['records'])} broker-flow records valid.")
+                else: st.success(f"{len(result['records'])} broker-flow records valid; classification: {result['data_class']}.")
             except Exception as exc: st.error(f"Broker flow rejected: {type(exc).__name__}: {exc}")
         result=st.session_state.get("broker_flow_import")
         if result:
@@ -85,14 +85,14 @@ def render_market_data_intelligence() -> None:
             try:
                 result=normalize_flow_csv(upload,source_name=source or "User uploaded foreign-flow feed",source_url=source_url,data_class=classification,flow_type="FOREIGN")
                 st.session_state["foreign_flow_import"]=result
-                if not result["live_eligible"]: st.warning("Data SIMULATED: tidak dianggap foreign flow aktual.")
-                else: st.success(f"{len(result['records'])} foreign-flow records valid.")
+                if not result["research_eligible"]: st.warning("Data SIMULATED: tidak dianggap foreign flow aktual.")
+                else: st.success(f"{len(result['records'])} foreign-flow records valid; classification: {result['data_class']}.")
             except Exception as exc: st.error(f"Foreign flow rejected: {type(exc).__name__}: {exc}")
         result=st.session_state.get("foreign_flow_import")
         if result:
             st.caption(f"Classification: {result['data_class']} · Source: {result['source']} · SHA-256: {result['sha256']}")
             st.dataframe(result["records"],use_container_width=True,hide_index=True)
-            if result["live_eligible"]: st.download_button("Download normalized foreign flow",safe_csv_bytes(result["records"]),"foreign_flow_normalized.csv","text/csv")
+            if result["research_eligible"]: st.download_button("Download normalized foreign flow",safe_csv_bytes(result["records"]),"foreign_flow_normalized.csv","text/csv")
             else: st.error("Simulated data excluded from live/research export.")
 
     with tab_cross:
