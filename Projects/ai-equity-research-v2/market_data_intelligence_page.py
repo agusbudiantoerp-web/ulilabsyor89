@@ -97,10 +97,11 @@ def render_market_data_intelligence() -> None:
         upload=st.file_uploader("Broker flow CSV",type=["csv"],key="broker_flow_file")
         source=st.text_input("Broker data provider / source",key="broker_flow_source")
         source_url=st.text_input("Source URL (optional)",key="broker_flow_url")
+        unit=st.selectbox("Net flow unit",["LOTS","SHARES","IDR","USD","OTHER"],index=0,key="broker_flow_unit")
         classification=st.selectbox("Data classification",["OFFICIAL_FILE","MANUAL_CSV","SIMULATED"],index=2,key="broker_flow_class")
         if st.button("Validate broker flow CSV",key="validate_broker_flow"):
             try:
-                result=normalize_flow_csv(upload,source_name=source or "User uploaded broker feed",source_url=source_url,data_class=classification,flow_type="BROKER")
+                result=normalize_flow_csv(upload,source_name=source or "User uploaded broker feed",source_url=source_url,data_class=classification,flow_type="BROKER",unit=unit)
                 st.session_state["broker_flow_import"]=result
                 if not result["research_eligible"]: st.warning("Data SIMULATED: dilarang ditampilkan sebagai data broker aktual.")
                 elif result["data_class"] != "LIVE_API": st.info("File ini bukan continuous live API feed; perhatikan retrieved_at dan periode datanya.")
@@ -108,7 +109,7 @@ def render_market_data_intelligence() -> None:
             except Exception as exc: st.error(f"Broker flow rejected: {type(exc).__name__}: {exc}")
         result=st.session_state.get("broker_flow_import")
         if result:
-            st.caption(f"Classification: {result['data_class']} · Source: {result['source']} · SHA-256: {result['sha256']}")
+            st.caption(f"Classification: {result['data_class']} · Unit: {result['unit']} · Source: {result['source']} · SHA-256: {result['sha256']}")
             st.dataframe(result["records"],use_container_width=True,hide_index=True)
             if result["research_eligible"]: st.download_button("Download normalized broker flow",safe_csv_bytes(result["records"]),"broker_flow_normalized.csv","text/csv")
             else: st.error("Simulated data excluded from live/research export.")
@@ -119,10 +120,11 @@ def render_market_data_intelligence() -> None:
         upload=st.file_uploader("Foreign flow CSV",type=["csv"],key="foreign_flow_file")
         source=st.text_input("Foreign flow provider / source",key="foreign_flow_source")
         source_url=st.text_input("Source URL (optional)",key="foreign_flow_url")
+        unit=st.selectbox("Net flow unit",["IDR","USD","SHARES","LOTS","OTHER"],index=0,key="foreign_flow_unit")
         classification=st.selectbox("Data classification",["OFFICIAL_FILE","MANUAL_CSV","SIMULATED"],index=0,key="foreign_flow_class")
         if st.button("Validate foreign flow CSV",key="validate_foreign_flow"):
             try:
-                result=normalize_flow_csv(upload,source_name=source or "User uploaded foreign-flow feed",source_url=source_url,data_class=classification,flow_type="FOREIGN")
+                result=normalize_flow_csv(upload,source_name=source or "User uploaded foreign-flow feed",source_url=source_url,data_class=classification,flow_type="FOREIGN",unit=unit)
                 st.session_state["foreign_flow_import"]=result
                 if not result["research_eligible"]: st.warning("Data SIMULATED: tidak dianggap foreign flow aktual.")
                 else: st.success(f"{len(result['records'])} foreign-flow records valid; classification: {result['data_class']}.")
