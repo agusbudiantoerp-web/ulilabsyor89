@@ -20,7 +20,7 @@ def render_market_data_intelligence() -> None:
         st.subheader("IDX — Daftar Saham BEI")
         st.caption("Unduh daftar saham dari halaman resmi BEI, lalu unggah file CSV/XLSX yang memuat kolom Kode. Halaman resmi menampilkan lebih dari 900 saham; jumlah berubah mengikuti pencatatan/delisting.")
         st.link_button("Buka Daftar Saham BEI","https://www.idx.co.id/id/data-pasar/data-saham/daftar-saham")
-        idx_file=st.file_uploader("IDX official listing CSV/XLSX",type=["csv","xlsx","xls"],key="full_idx_file")
+        idx_file=st.file_uploader("IDX official listing CSV/XLSX",type=["csv","xlsx"],key="full_idx_file")
         st.divider()
         st.subheader("US — Nasdaq and Other Exchange Listings")
         st.caption("Unggah dua file resmi nasdaqlisted.txt dan otherlisted.txt. Nasdaq menyatakan symbol directory diperbarui berkala. Patuhi ketentuan penggunaan Nasdaq; sumber ini dibatasi untuk penggunaan personal/non-komersial tanpa izin tambahan.")
@@ -51,7 +51,7 @@ def render_market_data_intelligence() -> None:
                 st.caption(f"Source metadata: {meta.get(market,{})}")
             st.dataframe(universe,use_container_width=True,hide_index=True)
             st.download_button("Download loaded universe CSV",safe_csv_bytes(universe),"equity_research_exchange_universe.csv","text/csv")
-            st.caption("US directory excludes test issues and ETFs. It still includes non-common equity security types; review names/security types before using the entire list as common-stock universe.")
+            st.caption("US directory excludes test issues and ETFs. Warrants, rights and units remain in the reference registry but are marked research_eligible=False; Advanced Screener uses only research-eligible shares by default.")
     with tab_broker:
         st.subheader("Broker Intelligence — Quant Terminal / Broker Export")
         st.caption("Upload broker summary CSV exported from an authorized feed or Quant Terminal. Required fields: date, ticker, broker, and net value or buy/sell values. Manual CSV/official file is not a continuous live feed.")
