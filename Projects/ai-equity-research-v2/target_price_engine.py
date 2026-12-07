@@ -62,8 +62,12 @@ def build_target_price(components: Iterable[dict], current_price: float, horizon
             "weight": _positive(item.get("weight"), f"{name}.weight"),
             "source": str(item.get("source") or "User-supplied assumption"),
         })
-    if not included:
-        return {"available": False, "reason": "No valid valuation method is available. Enter and verify at least one method.", "excluded_methods": excluded}
+    if len(included) < 2:
+        return {
+            "available": False,
+            "reason": "At least two independent valuation methods are required for a blended Target Price. A single DCF result must remain labelled DCF Intrinsic Value, not Target Price.",
+            "excluded_methods": excluded,
+        }
     total_weight = sum(item["weight"] for item in included)
     target = sum(item["value"] * item["weight"] for item in included) / total_weight
     if not math.isfinite(target) or target <= 0:
