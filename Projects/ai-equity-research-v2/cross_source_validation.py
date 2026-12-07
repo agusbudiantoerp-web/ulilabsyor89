@@ -31,5 +31,5 @@ def compare_close_series(primary:pd.Series, alternate:pd.Series, *, tolerance_pc
     if merged.empty: return {"available":False,"reason":"No overlapping valid dates between sources.","matched_dates":0}
     merged=merged[(merged.primary_close>0)&(merged.alternate_close>0)]
     merged["difference_pct"]=(merged.alternate_close/merged.primary_close-1)*100
-    merged["flagged"]=merged.difference_pct.abs()>tolerance
+    merged["flagged"]=merged.difference_pct.abs()>(tolerance+1e-12)
     return {"available":not merged.empty,"matched_dates":len(merged),"flagged_dates":int(merged.flagged.sum()),"mean_abs_difference_pct":float(merged.difference_pct.abs().mean()) if not merged.empty else None,"max_abs_difference_pct":float(merged.difference_pct.abs().max()) if not merged.empty else None,"tolerance_pct":tolerance,"comparison":merged.reset_index(names="date")}
