@@ -51,4 +51,4 @@ def normalize_flow_csv(source, *, source_name: str, source_url: str="", data_cla
     result["flow_type"]=flow_type; result["data_class"]=data_class; result["source"]=source_name
     result["source_url"]=source_url; result["retrieved_at"]=datetime.now(timezone.utc).isoformat()
     result["source_sha256"]=hashlib.sha256(raw).hexdigest()
-    return {"records":result.sort_values(["date","ticker"]).reset_index(drop=True),"data_class":data_class,"flow_type":flow_type,"source":source_name,"source_url":source_url,"retrieved_at":result.retrieved_at.iloc[0],"sha256":hashlib.sha256(raw).hexdigest(),"live_eligible":data_class!="SIMULATED"}
+    return {"records":result.sort_values(["date","ticker"]).reset_index(drop=True),"data_class":data_class,"flow_type":flow_type,"source":source_name,"source_url":source_url,"retrieved_at":result.retrieved_at.iloc[0],"sha256":hashlib.sha256(raw).hexdigest(),"research_eligible":data_class!="SIMULATED","live_eligible":data_class=="LIVE_API"}
