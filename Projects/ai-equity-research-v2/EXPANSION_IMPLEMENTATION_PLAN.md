@@ -63,13 +63,14 @@ The following additive foundations have now been committed to the feature branch
 - Target Price & Valuation Bridge: separate from DCF intrinsic value; two independent valuation methods required for blended target.
 - ML Return Prediction: Random Forest regression for 20/60/120-session forward returns; OHLCV-only point-in-time features; chronological expanding walk-forward folds; out-of-sample MAE/RMSE/directional accuracy; mean-training baseline gate; prediction suppressed if the gate fails.
 - IDX/US universe ingestion: official IDX listing file parser and Nasdaq Trader directory file parser, with source URL, retrieval timestamp and SHA-256. Advanced Screener can use the loaded full universe in the current Streamlit session.
-- Broker/foreign flow normalization: accepts broker and foreign-flow CSVs from authorized sources, validates date/ticker/flow values and stores provenance. Non-simulated imports can be joined to Advanced Screener results; SIMULATED data is excluded. Manual CSV/official files are never labelled continuous live API feeds.
+- Broker/foreign flow normalization: accepts broker and foreign-flow CSVs from authorized sources, validates date/ticker/flow values/units and stores provenance. Non-simulated imports can be joined to Advanced Screener results; SIMULATED data is excluded. Manual CSV/official files are never labelled continuous live API feeds.
+- Optional Zapi/Pluang connector: on-demand API fetch of broker summary, anonymous order book and running trades, requiring the user's own `ZAPI_KEY` in Streamlit Secrets. Three provider requests per refresh; data is labelled provider-sourced, not direct BEI exchange data. No auto-polling is enabled.
 - Cross-source close validation: compare Yahoo Finance with an uploaded alternate OHLCV source on overlapping dates and flag discrepancies.
 - Corporate-action quality: CONFIRMED events without a source URL raise a verification warning; existing owner-scoped storage and CSV import are preserved.
 
 ### Not yet complete / external dependencies
 
-- No continuous broker/order-book/running-trades API connection is enabled by default. Quant Terminal's Zapi provider requires the user's own active entitlement/API key and terms review. No key is stored in GitHub.
+- Zapi/Pluang broker summary, order-book and running-trades adapter is available on demand, but no continuous background polling is enabled. It requires the user's own active entitlement/API key and terms review. No key is stored in GitHub.
 - Foreign-flow continuous refresh requires an official/licensed feed; the current V2 flow adapter supports normalized imports only.
 - Nasdaq Trader directory files have usage restrictions. Users must comply with Nasdaq terms; the workspace does not silently scrape or redistribute them.
 - IDX universe is refreshed from an official listing file supplied by the user. No undocumented IDX API is scraped.
