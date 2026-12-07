@@ -33,6 +33,7 @@ def render_target_price() -> None:
     current_price = c2.number_input("Current Price", min_value=0.01, value=current_default, step=10.0, help="Harga pasar per saham dalam quote currency.")
     horizon = c3.selectbox("Target horizon", [3, 6, 9, 12, 18, 24], index=3, format_func=lambda x: f"{x} bulan")
     components = []
+    input_errors = []
     st.subheader("1. DCF Intrinsic Value")
     if dcf_value is not None:
         st.metric("Saved Multi-Stage DCF intrinsic value/share", f"{dcf_value:,.2f}")
@@ -54,7 +55,7 @@ def render_target_price() -> None:
             try:
                 components.append({"name": "Forward P/E", "method": "Forward EPS × Target P/E", "value": per_target_price(eps, pe), "weight": per_weight, "source": "User-supplied forward EPS and peer-derived target P/E"})
             except ValueError as exc:
-                st.error(f"Input P/E belum valid: {exc}")
+                input_errors.append(f"P/E: {exc}")
     with st.expander("P/BV — Forward BVPS × Target P/BV", expanded=False):
         use_pbv = st.checkbox("Gunakan metode P/BV", value=False, key="tp_use_pbv")
         a, b, c = st.columns(3)
@@ -65,7 +66,7 @@ def render_target_price() -> None:
             try:
                 components.append({"name": "Forward P/BV", "method": "Forward BVPS × Target P/BV", "value": pbv_target_price(bvps, pb), "weight": pbv_weight, "source": "User-supplied forward BVPS and peer-derived target P/BV"})
             except ValueError as exc:
-                st.error(f"Input P/BV belum valid: {exc}")
+                input_errors.append(f"P/BV: {exc}")
     with st.expander("EV/EBITDA — Enterprise Value to Equity Value", expanded=False):
         use_ev = st.checkbox("Gunakan metode EV/EBITDA", value=False, key="tp_use_ev")
         a, b, c = st.columns(3)
@@ -80,15 +81,22 @@ def render_target_price() -> None:
             try:
                 components.append({"name": "EV/EBITDA", "method": "(Forward EBITDA × Target EV/EBITDA − Net Debt) / Diluted Shares × FX", "value": ev_ebitda_target_price(ebitda, ev_multiple, net_debt, shares, fx), "weight": ev_weight, "source": "User-supplied forward EBITDA, capital structure, shares, FX and target multiple"})
             except ValueError as exc:
-                st.error(f"Input EV/EBITDA belum valid: {exc}")
+                input_errors.append(f"EV/EBITDA: {exc}")
     st.subheader("3. Calculate Target Price")
+    if input_errors:
+        for message in input_errors:
+            st.error("Input metode yang dipilih belum valid: " + message)
     if st.button("Calculate Target Price", type="primary", use_container_width=True):
-        try:
-            result = build_target_price(components, current_price=current_price, horizon_months=int(horizon))
-            result["ticker"] = ticker
-            st.session_state["target_price_result"] = result
-        except Exception as exc:
-            st.error(f"Target Price gagal dihitung: {type(exc).__name__}: {exc}")
+        if input_errors:
+            st.session_state.pop("target_price_result", None)
+            st.error("Perbaiki seluruh input metode yang dipilih sebelum menghitung.")
+        else:
+            try:
+                result = build_target_price(components, current_price=current_price, horizon_months=int(horizon))
+                result["ticker"] = ticker
+                st.session_state["target_price_result"] = result
+            except Exception as exc:
+                st.error(f"Target Price gagal dihitung: {type(exc).__name__}: {exc}")
     result = st.session_state.get("target_price_result") or {}
     if result.get("available"):
         if ticker and result.get("ticker") and ticker != result["ticker"]:
