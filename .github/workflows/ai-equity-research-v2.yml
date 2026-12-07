@@ -7,7 +7,7 @@ on:
       - "Projects/ai-equity-research-v2/**"
       - ".github/workflows/ai-equity-research-v2.yml"
   push:
-    branches: [feature/equity-research-v2-target-price-expansion]
+    branches: [main, feature/equity-research-v2-target-price-expansion]
     paths:
       - "Projects/ai-equity-research-v2/**"
       - ".github/workflows/ai-equity-research-v2.yml"
