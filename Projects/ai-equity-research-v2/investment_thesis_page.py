@@ -11,6 +11,7 @@ from security_controls import record_audit_event, require_permission
 from thesis_store import (create_thesis, get_thesis, list_theses, update_thesis,
                           request_review, list_reviews_for_thesis)
 from research_run_store import get_run, list_runs
+from thesis_decision_support import build_thesis_decision_support
 
 
 def _audit(owner, action, thesis_id, details):
@@ -151,6 +152,65 @@ def render_investment_thesis() -> None:
         except Exception as exc:
             st.error(f"Tesis tidak dapat disimpan: {type(exc).__name__}: {exc}")
     if existing:
+        st.divider()
+        st.subheader("Financial Intelligence → Investment Thesis → Portfolio Review")
+        st.caption(
+            "Checklist kesiapan bukti dan governance. Hasil ini tidak menghasilkan rekomendasi beli/jual, "
+            "alokasi modal, atau target harga."
+        )
+        try:
+            governance_reviews = list_reviews_for_thesis(owner, thesis_id)
+        except Exception:
+            governance_reviews = []
+        portfolio_context = {}
+        with st.expander("Konteks exposure portofolio (opsional, input analis)"):
+            include_portfolio_context = st.checkbox(
+                "Masukkan exposure portofolio saat ini",
+                key=f"thesis_portfolio_context_enabled_{thesis_id}",
+            )
+            if include_portfolio_context:
+                p1, p2, p3 = st.columns(3)
+                ticker_weight = p1.number_input(
+                    "Bobot ticker (%)", min_value=0.0, max_value=100.0,
+                    value=0.0, step=0.5, key=f"thesis_ticker_weight_{thesis_id}",
+                )
+                sector_weight = p2.number_input(
+                    "Bobot sektor (%)", min_value=0.0, max_value=100.0,
+                    value=0.0, step=0.5, key=f"thesis_sector_weight_{thesis_id}",
+                )
+                currency_weight = p3.number_input(
+                    "Eksposur mata uang (%)", min_value=0.0, max_value=100.0,
+                    value=0.0, step=0.5, key=f"thesis_currency_weight_{thesis_id}",
+                )
+                portfolio_context = {
+                    "ticker_weight_pct": ticker_weight,
+                    "sector_weight_pct": sector_weight,
+                    "currency_weight_pct": currency_weight,
+                }
+        try:
+            decision_support = build_thesis_decision_support(
+                {
+                    "ticker": existing["ticker"], "market": existing["market"],
+                    "status": existing["status"], "content": existing["content"],
+                    "reviews": governance_reviews,
+                },
+                st.session_state.get("financial_valuation_linkage"),
+                portfolio_context,
+            )
+            st.metric("Thesis completeness", f"{decision_support['thesis_completeness_pct']:.1f}%")
+            st.metric("Governance status", decision_support["decision_status"])
+            st.dataframe(pd.DataFrame(decision_support["gates"]), use_container_width=True, hide_index=True)
+            if decision_support["portfolio_context_available"]:
+                st.markdown("**Portfolio exposure context · analyst supplied**")
+                st.dataframe(pd.DataFrame(decision_support["portfolio_context"]), use_container_width=True, hide_index=True)
+            else:
+                st.caption(decision_support["portfolio_review_status"])
+            st.info(decision_support["interpretation"])
+            with st.expander("Portfolio decision-support limitations"):
+                for note in decision_support["limitations"]:
+                    st.write("- " + note)
+        except Exception as exc:
+            st.warning(f"Thesis decision-support belum dapat dihitung ({type(exc).__name__}).")
         st.divider()
         st.markdown("**Riwayat versi dan review**")
         st.caption(f"Versi aktif: {existing['current_version']} · Dibuat: {existing['created_at']} · Diperbarui: {existing['updated_at']}")
