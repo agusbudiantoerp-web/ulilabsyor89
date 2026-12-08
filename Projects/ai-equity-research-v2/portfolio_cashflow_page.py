@@ -1492,6 +1492,26 @@ def render_portfolio_cashflow() -> None:
                     governance_result["case_detail"],
                     use_container_width=True, hide_index=True,
                 )
+                st.download_button(
+                    "Unduh Audit Governance Control Register (CSV)",
+                    data=safe_csv_bytes(governance_result["case_detail"]),
+                    file_name="portfolio_audit_governance_control_register.csv",
+                    mime="text/csv",
+                    key="portfolio_audit_governance_control_register_export",
+                    on_click=lambda: _audit_cashflow(
+                        owner, role, "PORTFOLIO_AUDIT_GOVERNANCE_EXPORT",
+                        "portfolio_audit_governance", "current_session",
+                        {
+                            "format": "csv",
+                            "exception_count": int(governance_result["exception_count"]),
+                            "workflow_coverage_pct": governance_result["workflow_coverage_pct"],
+                            "overdue_count": int(governance_result["overdue_count"]),
+                            "resolved_count": int(governance_result["resolved_count"]),
+                            "accepted_risk_count": int(governance_result["accepted_risk_count"]),
+                            "read_only": True,
+                        },
+                    ),
+                )
             if str(role or "").lower() == "admin":
                 if st.button(
                     "Verifikasi seluruh hash chain audit",
@@ -1699,6 +1719,11 @@ def render_portfolio_cashflow() -> None:
                         "source_count": int(consolidated["source_count"]),
                         "evidence_row_count": int(consolidated["evidence_row_count"]),
                         "exception_count": int(consolidated["exception_count"]),
+                        "governance_status": governance_result["status"],
+                        "workflow_coverage_pct": governance_result["workflow_coverage_pct"],
+                        "overdue_case_count": int(governance_result["overdue_count"]),
+                        "resolved_case_count": int(governance_result["resolved_count"]),
+                        "accepted_risk_count": int(governance_result["accepted_risk_count"]),
                         "priority_counts": consolidated["priority_counts"],
                         "cross_currency_arithmetic": False,
                         "automatic_ledger_mutation": False,
