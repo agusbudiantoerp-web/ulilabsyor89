@@ -140,3 +140,26 @@ def test_executive_intelligence_does_not_infer_broker_statement_match():
         if item["gate"] == "Broker statement / portfolio ledger"
     )
     assert gate["status"] == "REVIEW REQUIRED — BROKER DIFFERENCES"
+
+
+
+def test_executive_intelligence_includes_broker_cash_and_holdings_snapshot_gate():
+    snapshot = {
+        "status": "RECONCILED WITH EXCEPTIONS",
+        "comparable": True,
+        "ledger_currency": "IDR",
+        "broker_currency": "IDR",
+        "cash_difference": -12500,
+        "exception_count": 1,
+    }
+    result = build_executive_investment_intelligence(
+        _portfolio(), _valuation(), _thesis(), _support(), {},
+        {}, snapshot,
+    )
+    gate = next(
+        item for item in result["gates"]
+        if item["gate"] == "Broker cash & holdings snapshot"
+    )
+    assert gate["status"] == "RECONCILED WITH EXCEPTIONS"
+    assert result["broker_snapshot_review"]["cash_difference"] == -12500
+    assert result["broker_snapshot_review"]["ledger_currency"] == "IDR"
