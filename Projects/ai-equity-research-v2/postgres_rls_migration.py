@@ -15,8 +15,8 @@ OWNER_SCOPED_TABLES = (
     "scans", "signals", "outcomes", "portfolio_books", "portfolio_positions",
     "research_runs", "research_theses", "research_thesis_versions",
     "research_thesis_reviews", "corporate_events", "portfolio_cashflow_events",
-    "portfolio_valuations",
-)
+    "portfolio_valuations", "portfolio_casework_shares",
+
 
 REQUIRED_GRANTS = {
     "scans": ("SELECT", "INSERT", "UPDATE"),
@@ -31,6 +31,7 @@ REQUIRED_GRANTS = {
     "corporate_events": ("SELECT", "INSERT", "DELETE"),
     "portfolio_cashflow_events": ("SELECT", "INSERT", "DELETE"),
     "portfolio_valuations": ("SELECT", "INSERT", "UPDATE", "DELETE"),
+    "portfolio_casework_shares": ("SELECT", "INSERT", "UPDATE"),
     "audit_events": ("SELECT", "INSERT"),
     "audit_chain_lock": ("SELECT", "UPDATE"),
 }
@@ -79,6 +80,28 @@ def apply_rls_policies() -> tuple[str, ...]:
 
             cursor.execute("SELECT current_schema()")
             schema = cursor.fetchone()[0]
+            # Dedicated snapshot table: no raw portfolio or bank/broker documents.
+            cursor.execute(
+                sql.SQL(
+                    """CREATE TABLE IF NOT EXISTS {} (
+                        share_id TEXT PRIMARY KEY,
+                        owner_id TEXT NOT NULL,
+                        case_id TEXT NOT NULL,
+                        reviewer_id TEXT NOT NULL,
+                        snapshot JSONB NOT NULL,
+                        checksum TEXT NOT NULL,
+                        created_at TIMESTAMPTZ NOT NULL,
+                        revoked_at TIMESTAMPTZ NULL,
+                        CONSTRAINT portfolio_casework_shares_checksum_length
+                            CHECK (length(checksum) = 64)
+                    )"""
+                ).format(sql.Identifier(schema, "portfolio_casework_shares"))
+            )
+            cursor.execute(sql.SQL(
+                "CREATE INDEX IF NOT EXISTS portfolio_casework_shares_reviewer_idx "
+                "ON {} (owner_id, reviewer_id, created_at DESC)"
+            ).format(sql.Identifier(schema, "portfolio_casework_shares")))
+
             cursor.execute(
                 "SELECT c.relname, pg_get_userbyid(c.relowner) "
                 "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
@@ -263,6 +286,11 @@ def apply_rls_policies() -> tuple[str, ...]:
                     expression = reviewer_version_expr
                 elif table == "research_thesis_reviews":
                     expression = reviewer_review_expr
+                elif table == "portfolio_casework_shares":
+                    expression = (
+                        owner_expr + " OR (reviewer_id = NULLIF(current_setting('app.current_actor_id', true), '') "
+                        "AND revoked_at IS NULL)"
+                    )
                 else:
                     expression = None
                 if expression:
