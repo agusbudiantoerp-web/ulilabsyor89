@@ -9,6 +9,7 @@ from financial_statement_analyzer import (
 from security_controls import require_permission, record_audit_event
 from financial_statement_bridge import build_equity_review_packet
 from financial_statement_comparison import compare_financial_statement_periods
+from financial_statement_quality import assess_earnings_quality
 
 
 def _export_excel(result, analysis):
@@ -284,6 +285,80 @@ def render_financial_statement_analyzer():
         with st.expander("Comparative analysis limitations"):
             for note in comparison.get("limitations") or []:
                 st.write("- " + note)
+
+    st.subheader("Financial Quality Scoring & Earnings Quality Detection")
+    st.caption(
+        "Menilai konversi laba ke kas, proxy intensitas akrual, tren net margin, dan konsistensi neraca. "
+        "Skor hanya memakai indikator yang datanya tersedia; coverage menunjukkan bobot indikator yang berhasil dihitung."
+    )
+    quality_with_prior = st.checkbox(
+        "Gunakan PDF periode pembanding yang diunggah di atas untuk analisis tren margin",
+        value=prior_pdf is not None,
+        disabled=prior_pdf is None,
+        key="financial_quality_use_prior",
+    )
+    quality_confirm = st.checkbox(
+        "Saya telah memeriksa bahwa durasi fiskal, restatement, basis laporan, dan periode pembanding setara.",
+        value=False, key="financial_quality_comparable_confirm",
+    )
+    if st.button(
+        "Run earnings quality assessment",
+        type="primary",
+        key="run_financial_statement_quality",
+        disabled=quality_with_prior and (prior_pdf is None or not quality_confirm),
+    ):
+        try:
+            quality_prior = None
+            if quality_with_prior and prior_pdf is not None:
+                quality_prior = extract_financial_statements_pdf(
+                    prior_pdf.getvalue(), company=company, ticker=ticker, market=market,
+                    reporting_period=prior_period, currency=currency, unit=unit,
+                    consolidated=consolidated, enable_ocr=True,
+                )
+            quality = assess_earnings_quality(result, quality_prior)
+            st.session_state["financial_statement_quality"] = quality
+            record_audit_event(
+                st.session_state.get("_auth_subject_id", ""),
+                st.session_state.get("_auth_role", ""),
+                "FINANCIAL_STATEMENT_EARNINGS_QUALITY_ASSESSED",
+                "financial_statement_analyzer",
+                ticker or company or "UNSPECIFIED",
+                details={
+                    "current_document_sha256": result["document_sha256"],
+                    "prior_document_sha256": quality.get("prior_document_sha256"),
+                    "score": quality.get("score"),
+                    "coverage_pct": quality.get("coverage_pct"),
+                },
+            )
+        except Exception as exc:
+            st.error(f"Earnings quality assessment tidak dapat dijalankan: {type(exc).__name__}: {exc}")
+    quality = st.session_state.get("financial_statement_quality") or {}
+    if quality and quality.get("current_document_sha256") == result.get("document_sha256"):
+        q1, q2, q3 = st.columns(3)
+        q1.metric("Quality score", f"{quality['score']:.2f}/100" if quality.get("score") is not None else "N/A")
+        q2.metric("Indicator coverage", f"{quality.get('coverage_pct', 0):.1f}%")
+        q3.metric("Screening result", quality.get("rating", "N/A"))
+        st.dataframe(pd.DataFrame([{
+            "Indicator": item["indicator"], "Value": item["value"], "Unit": item["unit"],
+            "Score": item["score"], "Weight (%)": item["weight"],
+            "Interpretation": item["interpretation"],
+        } for item in quality.get("indicators", [])]), use_container_width=True, hide_index=True)
+        if quality.get("risk_flags"):
+            st.warning("Indicators requiring investigation")
+            for flag in quality["risk_flags"]:
+                st.write("- " + flag)
+        else:
+            st.info("Tidak ada risk flag dari indikator yang tersedia; ini bukan bukti bahwa laporan bebas risiko.")
+        with st.expander("Indicator source evidence & methodology"):
+            for item in quality.get("indicators", []):
+                st.markdown(f"**{item['indicator']}**")
+                if item.get("evidence"):
+                    st.dataframe(pd.DataFrame(item["evidence"]), use_container_width=True, hide_index=True)
+                else:
+                    st.write("No source line available.")
+            for note in quality.get("limitations", []):
+                st.write("- " + note)
+        st.caption(quality.get("status", "ANALYTICAL SCREEN — REVIEW REQUIRED"))
 
     st.subheader("Financial ratios & cash-flow analysis")
     st.dataframe(pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]), use_container_width=True, hide_index=True)
