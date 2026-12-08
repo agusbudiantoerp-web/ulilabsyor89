@@ -118,11 +118,7 @@ def _normalise_line(line: str) -> str:
 
 
 def _match_field(line: str) -> str | None:
-    """Match the most specific accounting label before any contained phrase.
-
-    For example, "cost of revenue" must not be classified as "revenue",
-    and "total current assets" must not be reduced to a broader label.
-    """
+    """Match the most specific accounting label before any contained phrase."""
     normal = _normalise_line(line)
     candidates = sorted(
         (
@@ -134,7 +130,7 @@ def _match_field(line: str) -> str | None:
         reverse=True,
     )
     for label, field in candidates:
-        if re.search(r"\\b" + re.escape(label) + r"\\b", normal):
+        if re.search(r"\b" + re.escape(label) + r"\b", normal):
             return field
     return None
 def _extract_page_values(text: str, page_number: int, method: str) -> list[ExtractedValue]:
