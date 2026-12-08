@@ -16,7 +16,7 @@ OWNER_SCOPED_TABLES = (
     "research_runs", "research_theses", "research_thesis_versions",
     "research_thesis_reviews", "corporate_events", "portfolio_cashflow_events",
     "portfolio_valuations", "portfolio_casework_shares",
-
+)
 
 REQUIRED_GRANTS = {
     "scans": ("SELECT", "INSERT", "UPDATE"),
