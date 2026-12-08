@@ -165,6 +165,40 @@ def get_shared_case_snapshot(
     return {"share_id": share_id, **authorized}
 
 
+def record_shared_case_snapshot_view(
+    share_id: str, *, owner_id: str, reviewer_id: str, reviewer_role: str,
+) -> int:
+    """Record a reviewer-attributed read event in the existing actor-scoped audit chain.
+
+    This is intentionally called only after get_shared_case_snapshot has
+    re-authorized and returned the snapshot. The audit actor remains the
+    authenticated reviewer; it is never rewritten as the tenant owner.
+    """
+    share = str(share_id or "").strip()
+    owner = str(owner_id or "").strip()
+    reviewer = str(reviewer_id or "").strip()
+    if not share or len(share) > 128 or not owner or not reviewer or owner == reviewer:
+        raise ValueError("Identitas share, owner, atau reviewer tidak valid.")
+    role = str(reviewer_role or "").strip().lower()
+    if role not in {"portfolio_manager", "admin"}:
+        raise PermissionError("Role reviewer tidak diizinkan mencatat akses snapshot.")
+    from security_controls import record_audit_event
+
+    owner_fingerprint = hashlib.sha256(owner.encode("utf-8")).hexdigest()[:16]
+    return record_audit_event(
+        reviewer, role,
+        "PORTFOLIO_CASE_SNAPSHOT_VIEWED",
+        "portfolio_casework_share",
+        share,
+        details={
+            "owner_fingerprint": owner_fingerprint,
+            "scope": "CASE_SNAPSHOT_ONLY",
+            "read_only": True,
+            "actor_attribution": "AUTHENTICATED_REVIEWER",
+        },
+    )
+
+
 def revoke_shared_case_snapshot(
     share_id: str, *, identity: Mapping, memberships: Mapping,
     selected_owner_id: str | None = None,
