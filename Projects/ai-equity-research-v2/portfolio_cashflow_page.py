@@ -32,6 +32,7 @@ from portfolio_casework_sharing import build_shared_case_snapshot
 from portfolio_casework_sharing_store import (
     save_shared_case_snapshot, get_shared_case_snapshot,
     revoke_shared_case_snapshot, list_shared_case_snapshots,
+    record_shared_case_snapshot_view,
 )
 from portfolio_reconciliation_casework import (
     CASE_STATUSES, build_reconciliation_case_catalog,
@@ -2081,7 +2082,23 @@ def render_portfolio_cashflow() -> None:
                                     memberships=casework_memberships,
                                     selected_owner_id=selected_tenant,
                                 )
-                                st.success("Snapshot terverifikasi untuk tenant dan reviewer ini.")
+                                try:
+                                    view_audit_id = record_shared_case_snapshot_view(
+                                        stored_share_id,
+                                        owner_id=shared["owner_id"],
+                                        reviewer_id=current_identity["subject_id"],
+                                        reviewer_role=current_identity["role"],
+                                    )
+                                    st.success(
+                                        "Snapshot terverifikasi dan akses reviewer tercatat "
+                                        f"di audit chain (event #{view_audit_id})."
+                                    )
+                                except Exception as audit_exc:
+                                    st.warning(
+                                        "Snapshot berhasil dibuka, tetapi pencatatan akses ke audit chain "
+                                        f"gagal ({type(audit_exc).__name__}). Akses tidak dianggap memiliki "
+                                        "jejak audit lengkap."
+                                    )
                                 st.json({
                                     "share_id": shared["share_id"],
                                     "owner_id": shared["owner_id"],
