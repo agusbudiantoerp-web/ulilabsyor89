@@ -7,11 +7,13 @@ from bbg_engine import core, ecst, ecfc, glco, cpfc, fa, ds, modl, rv
 core._get = mock_env.fake_get
 import pandas as pd; pd.set_option("display.width", 220, "display.max_columns", 14)
 ok = 0
+failures = 0
 def t(name, fn):
-    global ok
+    global ok, failures
     try:
         r = fn(); ok += 1; print(f"PASS {name}", "" if r is None else f"-> {r}")
     except Exception as e:
+        failures += 1
         import traceback; print(f"FAIL {name}: {e}"); traceback.print_exc()
 US = "United States of America"
 t("ecst tree", lambda: (len(ecst.tree(US)), len(ecst.tree("Indonesia")["National Accounts (GDP)"]), ecst.tabs_for(US, "National Accounts (GDP)", "Real GDP by Expenditure")))
@@ -92,4 +94,6 @@ t("portfolio drawdown", lambda: analytics.drawdown_stats(returns)[1]["max_drawdo
 t("portfolio risk attribution", lambda: analytics.risk_attribution(returns,{"AAA":0.6,"BBB":0.4}).shape)
 t("portfolio stress", lambda: analytics.stress_test(positions,{"Banks":-10,"Energy":-20})["pnl_stress"].sum())
 
-print(f"\n{ok} passed"); print("LOG tail:", core.LOG[-5:])
+print(f"\n{ok} passed, {failures} failed"); print("LOG tail:", core.LOG[-5:])
+if failures:
+    sys.exit(1)
