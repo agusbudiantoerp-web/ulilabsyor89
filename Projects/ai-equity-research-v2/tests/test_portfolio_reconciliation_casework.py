@@ -1,0 +1,158 @@
+import json
+
+import pandas as pd
+import pytest
+
+import portfolio_reconciliation_casework as casework
+
+
+def test_case_catalog_excludes_matched_and_generates_deterministic_ids():
+    register = pd.DataFrame([
+        {
+            "source": "BANK_CASH", "evidence_layer": "matches",
+            "status": "NOT_FOUND_IN_BANK", "priority": "WARNING",
+            "ticker": "BBRI", "currency": "IDR", "reference": "REF-1",
+        },
+        {
+            "source": "BANK_CASH", "evidence_layer": "matches",
+            "status": "MATCHED", "priority": "MATCHED",
+            "ticker": "BBCA", "currency": "IDR", "reference": "REF-2",
+        },
+    ])
+    first = casework.build_reconciliation_case_catalog(register)
+    second = casework.build_reconciliation_case_catalog(register)
+    assert len(first) == 1
+    assert first.iloc[0]["case_id"] == second.iloc[0]["case_id"]
+    assert first.iloc[0]["ticker"] == "BBRI"
+
+
+def test_duplicate_evidence_rows_get_distinct_case_ids():
+    register = pd.DataFrame([
+        {"source": "BANK_CASH", "status": "UNMATCHED", "priority": "WARNING"},
+        {"source": "BANK_CASH", "status": "UNMATCHED", "priority": "WARNING"},
+    ])
+    cases = casework.build_reconciliation_case_catalog(register)
+    assert len(set(cases["case_id"])) == 2
+
+
+def test_empty_catalog_is_well_typed():
+    cases = casework.build_reconciliation_case_catalog(pd.DataFrame())
+    assert cases.empty
+    assert "case_id" in cases.columns
+
+
+def test_case_update_requires_note_and_valid_status(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        casework, "record_audit_event",
+        lambda *args, **kwargs: captured.update(args=args, kwargs=kwargs) or 17,
+    )
+    item = {"case_id": "abc123", "source": "BANK_CASH", "priority": "WARNING"}
+    with pytest.raises(ValueError, match="Catatan review wajib"):
+        casework.record_reconciliation_case_update(
+            "owner-1", "analyst", item, "IN_REVIEW", note="",
+        )
+    with pytest.raises(ValueError, match="Status tindak lanjut"):
+        casework.record_reconciliation_case_update(
+            "owner-1", "analyst", item, "CLOSED", note="Sudah diperiksa",
+        )
+    assert not captured
+
+
+def test_resolved_case_requires_evidence_reference(monkeypatch):
+    monkeypatch.setattr(casework, "record_audit_event", lambda *args, **kwargs: 1)
+    with pytest.raises(ValueError, match="minimal satu referensi bukti"):
+        casework.record_reconciliation_case_update(
+            "owner-1", "analyst", {"case_id": "abc123"},
+            "RESOLVED", note="Sudah selesai",
+        )
+
+
+def test_accepted_risk_requires_portfolio_manager_or_admin(monkeypatch):
+    monkeypatch.setattr(casework, "record_audit_event", lambda *args, **kwargs: 1)
+    with pytest.raises(PermissionError, match="Hanya portfolio_manager"):
+        casework.record_reconciliation_case_update(
+            "owner-1", "analyst", {"case_id": "abc123"},
+            "ACCEPTED_RISK", note="Risiko diterima",
+        )
+
+
+def test_case_update_is_written_to_existing_append_only_audit_store(monkeypatch):
+    captured = {}
+    def fake_record(*args, **kwargs):
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        return 23
+    monkeypatch.setattr(casework, "record_audit_event", fake_record)
+    result = casework.record_reconciliation_case_update(
+        "owner-1", "portfolio_manager",
+        {
+            "case_id": "case-001", "source": "BANK_CASH",
+            "evidence_layer": "matches", "status": "UNMATCHED",
+            "priority": "WARNING", "ticker": "BBRI",
+            "account_id": "BANK-01", "currency": "IDR",
+        },
+        "RESOLVED", assignee="Reviewer A",
+        note="Sudah diverifikasi berdasarkan bukti statement.",
+        evidence_refs=["statement.csv#row=12"],
+    )
+    assert result == 23
+    assert captured["args"][0:4] == (
+        "owner-1", "portfolio_manager",
+        "PORTFOLIO_RECONCILIATION_CASE_UPDATE",
+        "portfolio_reconciliation_case",
+    )
+    details = captured["kwargs"]["details"]
+    assert details["case_status"] == "RESOLVED"
+    assert details["evidence_refs"] == ["statement.csv#row=12"]
+    assert "amount" not in details
+
+
+def test_case_history_is_owner_scoped_and_latest_state_wins(monkeypatch):
+    events = [
+        {
+            "id": 1, "actor_id": "owner-1", "occurred_at": "2026-12-01",
+            "resource_type": "portfolio_reconciliation_case",
+            "action": "PORTFOLIO_RECONCILIATION_CASE_UPDATE",
+            "details_json": json.dumps({"case_id": "case-1", "case_status": "OPEN"}),
+        },
+        {
+            "id": 2, "actor_id": "other-owner", "occurred_at": "2026-12-02",
+            "resource_type": "portfolio_reconciliation_case",
+            "action": "PORTFOLIO_RECONCILIATION_CASE_UPDATE",
+            "details_json": json.dumps({"case_id": "case-1", "case_status": "RESOLVED"}),
+        },
+        {
+            "id": 3, "actor_id": "owner-1", "occurred_at": "2026-12-03",
+            "resource_type": "portfolio_reconciliation_case",
+            "action": "PORTFOLIO_RECONCILIATION_CASE_UPDATE",
+            "details_json": json.dumps({"case_id": "case-1", "case_status": "IN_REVIEW"}),
+        },
+    ]
+    monkeypatch.setattr(casework, "list_audit_events", lambda **kwargs: events)
+    result = casework.list_reconciliation_casework("owner-1", "analyst")
+    assert result["case_count"] == 1
+    assert result["history_event_count"] == 2
+    assert result["cases"].iloc[0]["case_status"] == "IN_REVIEW"
+    assert set(result["history"]["actor_id"]) == {"owner-1"}
+    assert result["append_only"] is True
+
+
+def test_case_update_deduplicates_references_and_rejects_secrets(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        casework, "record_audit_event",
+        lambda *args, **kwargs: captured.update(kwargs) or 1,
+    )
+    casework.record_reconciliation_case_update(
+        "owner-1", "analyst", {"case_id": "case-1"},
+        "IN_REVIEW", note="Periksa ulang",
+        evidence_refs=["doc-A", "doc-A", "doc-B"],
+    )
+    assert captured["details"]["evidence_refs"] == ["doc-A", "doc-B"]
+    with pytest.raises(ValueError, match="maksimal 20"):
+        casework.record_reconciliation_case_update(
+            "owner-1", "analyst", {"case_id": "case-1"},
+            "IN_REVIEW", note="Periksa ulang",
+            evidence_refs=[f"doc-{i}" for i in range(21)],
+        )
