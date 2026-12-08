@@ -32,9 +32,12 @@ from portfolio_reconciliation_casework import (
     list_reconciliation_casework, record_reconciliation_case_update,
     build_reconciliation_evidence_pack, verify_reconciliation_evidence_pack,
 )
+from portfolio_audit_governance import (
+    assess_reconciliation_governance, summarize_audit_chain_verification,
+)
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
-from security_controls import record_audit_event, require_permission
+from security_controls import record_audit_event, require_permission, verify_audit_chain
 from report_export_utils import safe_csv_bytes
 
 
@@ -1450,6 +1453,73 @@ def render_portfolio_cashflow() -> None:
                     "Riwayat tindak lanjut belum dapat dibaca dari audit store "
                     f"({type(case_read_exc).__name__})."
                 )
+            governance_result = assess_reconciliation_governance(
+                case_catalog,
+                casework_state,
+                as_of_date=pd.Timestamp.now(tz="UTC").date(),
+                review_sla_days=5,
+            )
+            st.markdown("**Audit & Governance Intelligence**")
+            st.caption(
+                f"As-of UTC: {governance_result['as_of_date']} · "
+                f"Target review internal: {governance_result['review_sla_days']} hari "
+                "(dihitung sejak audit event review pertama, bukan sejak transaksi)"
+            )
+            g1, g2, g3, g4 = st.columns(4)
+            g1.metric(
+                "Workflow coverage",
+                "N/A" if governance_result["workflow_coverage_pct"] is None
+                else f"{governance_result['workflow_coverage_pct']:.1f}%",
+                f"{governance_result['workflow_covered_count']}/{governance_result['exception_count']} exception",
+            )
+            g2.metric("Belum ditutup", governance_result["unresolved_count"])
+            g3.metric("Over SLA", governance_result["overdue_count"])
+            g4.metric(
+                "Resolved + evidence",
+                max(
+                    0,
+                    governance_result["resolved_count"]
+                    - governance_result["resolved_without_evidence_count"],
+                ),
+            )
+            st.info(
+                f"Governance status: {governance_result['status']} · "
+                f"Accepted risk: {governance_result['accepted_risk_count']} · "
+                f"Referensi bukti: {governance_result['evidence_reference_count']}"
+            )
+            if not governance_result["case_detail"].empty:
+                st.dataframe(
+                    governance_result["case_detail"],
+                    use_container_width=True, hide_index=True,
+                )
+            if str(role or "").lower() == "admin":
+                if st.button(
+                    "Verifikasi seluruh hash chain audit",
+                    key="portfolio_reconciliation_verify_audit_chain",
+                ):
+                    try:
+                        chain_raw = verify_audit_chain(
+                            actor_id=owner, actor_role=role,
+                        )
+                        chain_summary = summarize_audit_chain_verification(chain_raw)
+                        if chain_summary["valid"]:
+                            st.success(
+                                f"{chain_summary['status']} · "
+                                f"{chain_summary['checked_events']} event diperiksa."
+                            )
+                        else:
+                            st.error(
+                                f"{chain_summary['status']} · "
+                                f"event gagal: {chain_summary['failed_event_id']}."
+                            )
+                    except Exception as chain_exc:
+                        st.error(
+                            "Verifikasi hash chain tidak tersedia: "
+                            f"{type(chain_exc).__name__}: {chain_exc}"
+                        )
+            for governance_note in governance_result["limitations"]:
+                st.caption(governance_note)
+
             if not casework_state["cases"].empty:
                 st.markdown("**Status tindak lanjut terakhir**")
                 st.dataframe(
