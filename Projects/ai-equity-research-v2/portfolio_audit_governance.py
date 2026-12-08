@@ -394,6 +394,15 @@ def build_audit_review_dashboard(
         "ACCEPTED_RISK", "NOT YET ASSIGNED",
     )}
     assigned = 0
+    catalog_ids = {
+        str(value).strip()
+        for value in case_detail.get("case_id", pd.Series(dtype=str)).tolist()
+        if str(value or "").strip()
+    }
+    latest_cases = [
+        row for row in latest_cases
+        if str(row.get("case_id") or "").strip() in catalog_ids
+    ]
     for row in latest_cases:
         status = str(row.get("case_status") or "NOT YET ASSIGNED").strip().upper()
         if status not in statuses:
