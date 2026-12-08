@@ -123,3 +123,23 @@ def test_rejects_invalid_explicit_settlement_date():
     )
     with pytest.raises(ValueError, match="Tanggal settlement"):
         normalize_broker_statement(csv_text, locale="en")
+
+
+
+def test_preserves_explicit_gross_and_net_amount_basis():
+    result = normalize_broker_statement(
+        "date,type,amount,ticker,quantity,price,settlement reference,account id,currency,settlement date,amount basis\n"
+        "2026-11-25,BUY,1000,BBCA,10,100,SET-1,ACC-1,IDR,2026-11-27,GROSS\n"
+        "2026-11-25,SELL,500,BBRI,5,100,SET-2,ACC-1,IDR,2026-11-27,NET\n",
+        locale="en",
+    )
+    assert result["events"]["amount_basis"].tolist() == ["GROSS", "NET"]
+
+
+def test_rejects_invalid_explicit_amount_basis():
+    with pytest.raises(ValueError, match="Basis nominal"):
+        normalize_broker_statement(
+            "date,type,amount,ticker,quantity,price,amount basis\n"
+            "2026-11-25,BUY,1000,BBCA,10,100,AFTER-FEES\n",
+            locale="en",
+        )
