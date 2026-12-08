@@ -31,6 +31,7 @@ from portfolio_reconciliation_casework import (
     CASE_STATUSES, build_reconciliation_case_catalog,
     list_reconciliation_casework, record_reconciliation_case_update,
     build_reconciliation_evidence_pack, verify_reconciliation_evidence_pack,
+    verify_reconciliation_evidence_pack_attestation,
 )
 from portfolio_audit_governance import (
     assess_reconciliation_governance, summarize_audit_chain_verification,
@@ -1699,6 +1700,21 @@ def render_portfolio_cashflow() -> None:
                         owner_id=owner,
                     )
                     if verify_reconciliation_evidence_pack(evidence_pack):
+                        attestation = verify_reconciliation_evidence_pack_attestation(
+                            evidence_pack, owner_id=owner, actor_role=role,
+                            case_id=selected_pack_case,
+                        )
+                        if attestation["attested"]:
+                            st.success(
+                                f"Checksum ekspor tercatat di audit log · "
+                                f"event #{attestation['latest_audit_event_id']} · "
+                                f"{attestation['matching_event_count']} catatan cocok."
+                            )
+                        else:
+                            st.caption(
+                                "Belum ada audit event ekspor dengan checksum yang sama. "
+                                "Catatan attestation muncul setelah paket diunduh."
+                            )
                         st.caption(
                             f"Checksum SHA-256 valid · "
                             f"{evidence_pack['decision_summary']['review_event_count']} review events · "
