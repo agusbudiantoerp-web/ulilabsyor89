@@ -160,7 +160,12 @@ def reconcile_bank_cash_statement(events, bank_rows, *, opening_balance, reporte
     ccy_left=str(ledger_currency or "").strip().upper()
     ccy_right=str(bank_currency or "").strip().upper()
     currency_ok=(not ccy_left or not ccy_right or ccy_left==ccy_right)
-    ledger=normalize_events(events)
+    if isinstance(events,pd.DataFrame) and events.empty:
+        ledger=normalize_events(pd.DataFrame(columns=["date","event_type","amount","ticker","quantity","price"]))
+    elif not isinstance(events,pd.DataFrame) and not list(events or []):
+        ledger=normalize_events(pd.DataFrame(columns=["date","event_type","amount","ticker","quantity","price"]))
+    else:
+        ledger=normalize_events(events)
     signed={"DEPOSIT":1,"WITHDRAWAL":-1,"DIVIDEND":1,"BUY":-1,"SELL":1,"FEE":-1,"TAX":-1}
     expected=[]
     for _,event in ledger.iterrows():
