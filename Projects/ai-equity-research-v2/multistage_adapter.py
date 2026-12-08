@@ -183,10 +183,14 @@ def calculate_multistage_dcf(
         if 0 <= calculated_tax_rate <= 1:
             tax_rate = calculated_tax_rate
 
-    blocking_warnings = list(warnings) + list(critical_data_warnings)
+    # Perbedaan Normalized EBITDA memerlukan review, tetapi tidak otomatis
+    # membatalkan preview. Hanya warning integritas data kritis yang memblokir.
+    blocking_warnings = list(critical_data_warnings)
+    review_required = bool(warnings or critical_data_warnings)
     if blocking_warnings and not allow_data_quality_override:
         return {
             "available": False,
+            "review_status": "REVIEW REQUIRED",
             "reason": "Requires Manual Review: " + " ".join(blocking_warnings),
             "warnings": warnings,
             "critical_data_quality_warnings": critical_data_warnings,
@@ -292,6 +296,7 @@ def calculate_multistage_dcf(
         result["sensitivity_financials"] = dict(financials)
         result["sensitivity_assumptions"] = dict(model_assumptions)
         result["warnings"] = warnings
+        result["review_status"] = "REVIEW REQUIRED" if review_required else "CLEAR"
         result["critical_data_quality_warnings"] = critical_data_warnings
         result["data_quality_warnings"] = informational_warnings
         result["fx_source_date"] = fx_source_date if financial_currency != quote_currency else None
