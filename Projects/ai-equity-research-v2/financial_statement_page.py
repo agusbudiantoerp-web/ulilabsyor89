@@ -106,6 +106,9 @@ def _export_quality_assessment_excel(quality):
             "Ticker": quality.get("ticker"), "Reporting period": quality.get("reporting_period"),
             "Comparison period": quality.get("prior_period"), "Quality score": quality.get("score"),
             "Coverage (%)": quality.get("coverage_pct"), "Rating": quality.get("rating"),
+            "Sector": (quality.get("sector_context") or {}).get("sector"),
+            "Sector scoring": (quality.get("sector_context") or {}).get("scoring_status"),
+            "Sector caution": (quality.get("sector_context") or {}).get("caution"),
             "Status": quality.get("status"),
             "Current PDF SHA-256": quality.get("current_document_sha256"),
             "Prior PDF SHA-256": quality.get("prior_document_sha256"),
@@ -132,6 +135,8 @@ def _export_quality_assessment_pdf(quality):
         Paragraph("AI Equity Research · Earnings Quality Assessment", styles["Title"]),
         Paragraph(escape(f"{quality.get('ticker') or 'N/A'} · {quality.get('reporting_period') or 'Period not specified'}"), styles["Heading2"]),
         Paragraph(escape(f"Score: {score_label} · Coverage: {quality.get('coverage_pct', 0):.2f}% · {quality.get('rating', 'INSUFFICIENT DATA')}"), styles["Normal"]),
+        Paragraph(escape(f"Sector: {(quality.get('sector_context') or {}).get('sector', 'Not specified')} · {(quality.get('sector_context') or {}).get('scoring_status', 'Base score unadjusted')}"), styles["Normal"]),
+        Paragraph(escape((quality.get("sector_context") or {}).get("caution", "")), styles["BodyText"]),
         Paragraph("ANALYTICAL SCREEN — REVIEW REQUIRED · Not an audit opinion or investment recommendation.", styles["Heading2"]),
         Spacer(1, 10),
     ]
