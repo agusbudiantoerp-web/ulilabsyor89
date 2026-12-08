@@ -2050,26 +2050,35 @@ def render_portfolio_cashflow() -> None:
                             "Buka snapshot yang dibagikan",
                             key="portfolio_casework_shared_open",
                         ):
-                            shared = get_shared_case_snapshot(
-                                entered_share_id,
-                                identity=current_identity,
-                                memberships=casework_memberships,
-                                selected_owner_id=selected_tenant,
-                            )
-                            st.session_state["portfolio_casework_open_shared_snapshot"] = shared
-                        shared = st.session_state.get("portfolio_casework_open_shared_snapshot")
-                        if shared and shared.get("owner_id") == selected_tenant:
-                            st.success("Snapshot terverifikasi untuk tenant dan reviewer ini.")
-                            st.json({
-                                "share_id": shared["share_id"],
-                                "owner_id": shared["owner_id"],
-                                "scope": shared["scope"],
-                                "case": shared["case"],
-                            })
-                            st.caption(
-                                "Snapshot bersifat statis. Akses ini tidak membuka portfolio ledger, "
-                                "dokumen sumber lengkap, atau audit chain tenant."
-                            )
+                            st.session_state["portfolio_casework_open_shared_id"] = entered_share_id.strip()
+                            st.session_state["portfolio_casework_open_shared_tenant"] = selected_tenant
+                        stored_share_id = st.session_state.get("portfolio_casework_open_shared_id")
+                        stored_tenant = st.session_state.get("portfolio_casework_open_shared_tenant")
+                        if stored_share_id and stored_tenant == selected_tenant:
+                            try:
+                                # Re-read and re-authorize on every rerun so revocation or
+                                # membership changes take effect in an already-open session.
+                                shared = get_shared_case_snapshot(
+                                    stored_share_id,
+                                    identity=current_identity,
+                                    memberships=casework_memberships,
+                                    selected_owner_id=selected_tenant,
+                                )
+                                st.success("Snapshot terverifikasi untuk tenant dan reviewer ini.")
+                                st.json({
+                                    "share_id": shared["share_id"],
+                                    "owner_id": shared["owner_id"],
+                                    "scope": shared["scope"],
+                                    "case": shared["case"],
+                                })
+                                st.caption(
+                                    "Snapshot bersifat statis. Akses ini tidak membuka portfolio ledger, "
+                                    "dokumen sumber lengkap, atau audit chain tenant."
+                                )
+                            except Exception:
+                                st.session_state.pop("portfolio_casework_open_shared_id", None)
+                                st.session_state.pop("portfolio_casework_open_shared_tenant", None)
+                                raise
             except Exception as sharing_exc:
                 st.warning(
                     "Fitur berbagi snapshot belum tersedia untuk identitas/konfigurasi ini: "
