@@ -31,6 +31,7 @@ CASE = {
     "account_id": "SENSITIVE-ACCOUNT-NUMBER",
     "raw_statement": "SENSITIVE FULL BANK STATEMENT",
     "internal_note": "OWNER PRIVATE NOTE",
+    "source_evidence": "RAW BANK LINE WITH ACCOUNT 123456789",
 }
 
 
@@ -52,6 +53,7 @@ def test_snapshot_contains_only_allowlisted_case_evidence():
     assert "account_id" not in snapshot["case"]
     assert "raw_statement" not in snapshot["case"]
     assert "internal_note" not in snapshot["case"]
+    assert "source_evidence" not in snapshot["case"]
 
 
 def test_only_active_explicit_reviewer_can_receive_snapshot():
