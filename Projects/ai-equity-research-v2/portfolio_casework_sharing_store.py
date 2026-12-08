@@ -7,6 +7,7 @@ additional fail-closed layer, not a replacement for RLS.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 from datetime import datetime, timezone
@@ -53,7 +54,7 @@ def _validate_snapshot(snapshot: Mapping) -> tuple[str, str, str]:
     payload = {key: value for key, value in snapshot.items() if key != "sha256"}
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
     expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    if not hashlib.compare_digest(checksum, expected):
+    if not hmac.compare_digest(checksum, expected):
         raise ValueError("Checksum snapshot tidak valid.")
     if snapshot.get("scope") != "CASE_SNAPSHOT_ONLY":
         raise ValueError("Scope snapshot tidak diizinkan.")
