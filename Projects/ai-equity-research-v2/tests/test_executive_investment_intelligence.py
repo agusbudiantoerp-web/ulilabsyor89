@@ -85,3 +85,22 @@ def test_executive_intelligence_reports_missing_inputs_without_inference():
     assert result["ticker"] is None
     assert result["matched_positions"] == []
     assert result["valuation_identity_match"] is False
+
+
+
+def test_executive_intelligence_includes_corporate_action_reconciliation_gate():
+    corporate = {
+        "status": "CORPORATE ACTIONS REVIEW AVAILABLE",
+        "estimated_dividend_count": 2,
+        "dividend_receipt_recorded_count": 1,
+        "rights_estimate_count": 1,
+    }
+    result = build_executive_investment_intelligence(
+        _portfolio(), _valuation(), _thesis(), _support(), corporate
+    )
+    gate = next(
+        item for item in result["gates"]
+        if item["gate"] == "Corporate actions / cash-flow reconciliation"
+    )
+    assert gate["status"] == "CORPORATE ACTIONS REVIEW AVAILABLE"
+    assert result["corporate_action_review"]["rights_estimate_count"] == 1
