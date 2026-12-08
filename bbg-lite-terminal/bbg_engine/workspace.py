@@ -132,3 +132,11 @@ def list_model_versions(limit=100):
         cur.execute("SELECT model_name,version_hash,config,created_at FROM bbg_model_versions ORDER BY id DESC LIMIT %s",(int(limit),))
         rows=cur.fetchall()
     conn.close();return rows
+
+def get_document(document_id):
+    conn=connect()
+    if conn is None:return None
+    with conn.cursor() as cur:
+        cur.execute("SELECT filename,content_type,content FROM bbg_documents WHERE id=%s",(int(document_id),))
+        row=cur.fetchone()
+    conn.close();return row
