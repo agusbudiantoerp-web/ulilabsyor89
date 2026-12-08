@@ -70,6 +70,29 @@ DISPLAY_NAMES = {
 _NUM = re.compile(r"(?<![A-Za-z])\(?-?\s*\d[\d., ]*(?:\s*\))?(?![A-Za-z])")
 _SKIP_CONTEXT = ("per share", "per saham", "weighted average", "rata-rata tertimbang", "percentage", "persentase")
 
+_UNIT_SCALE_PATTERNS = (
+    (("trillion", "trillions", "triliun"), 1_000_000_000_000),
+    (("billion", "billions", "miliar", "milyar"), 1_000_000_000),
+    (("million", "millions", "juta"), 1_000_000),
+    (("thousand", "thousands", "ribu"), 1_000),
+    (("unit", "units", "satuan"), 1),
+)
+
+
+def _unit_scale(unit: str) -> tuple[int | None, str]:
+    """Return a scale only for explicit, unambiguous statement-unit labels."""
+    normal = _normalise_line(str(unit or ""))
+    if not normal or normal in ("as stated in report", "other / not stated"):
+        return None, "NOT NORMALIZED — unit not explicitly stated"
+    matches = [
+        scale
+        for terms, scale in _UNIT_SCALE_PATTERNS
+        if any(re.search(r"\\b" + re.escape(term) + r"\\b", normal) for term in terms)
+    ]
+    if len(set(matches)) != 1:
+        return None, "NOT NORMALIZED — unit ambiguous or unsupported"
+    return matches[0], "NORMALIZED — reported scale only; currency not converted"
+
 
 @dataclass
 class ExtractedValue:
@@ -238,12 +261,26 @@ def extract_financial_statements_pdf(
                 page_text[number] = text
                 methods[number] = "OCR Tesseract eng+ind; analyst review required"
 
+    scale_multiplier, scale_status = _unit_scale(unit)
     extracted: dict[str, ExtractedValue] = {}
     for number, text in page_text.items():
         for item in _extract_page_values(text, number, methods[number]):
             current = extracted.get(item.field)
             if current is None or (item.confidence != "REVIEW" and current.confidence == "REVIEW"):
                 extracted[item.field] = item
+
+    # Preserve the extracted number unchanged. A second value is provided only
+    # when the user supplied an explicit, recognized scale in the UI.
+    for item in extracted.values():
+        reported = item.value
+        item_dict = item.to_dict()
+        item_dict["reported_value"] = reported
+        item_dict["normalized_value"] = (
+            reported * scale_multiplier if scale_multiplier is not None else None
+        )
+        item_dict["normalization_status"] = scale_status
+        # Store enriched dictionaries separately below; never overwrite raw value.
+        item._normalization = item_dict
 
     required_groups = {
         "income_statement": ("revenue", "net_income"),
@@ -264,7 +301,7 @@ def extract_financial_statements_pdf(
         "page_count": len(reader.pages),
         "pages_read": len(page_text),
         "extraction_method": "PDF text and optional OCR",
-        "metrics": {key: value.to_dict() for key, value in extracted.items()},
+        "metrics": {key: getattr(value, "_normalization", value.to_dict()) for key, value in extracted.items()},\n        "unit_scale_multiplier": scale_multiplier,\n        "unit_normalization_status": scale_status,
         "missing_fields": missing,
         "statement_status": group_status,
         "status": "REVIEW REQUIRED" if extracted else "INSUFFICIENT DATA",
