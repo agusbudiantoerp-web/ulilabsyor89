@@ -72,6 +72,13 @@ def save_shared_case_snapshot(
     access = resolve_portfolio_casework_access(identity, memberships, selected_owner_id=owner_id)
     if access["membership_type"] != "OWNER" or access["actor_id"] != owner_id:
         raise PermissionError("Hanya owner tenant yang dapat membagikan snapshot.")
+    reviewer_access = resolve_portfolio_casework_access(
+        {"subject_id": reviewer_id, "role": snapshot.get("reviewer_role")},
+        memberships,
+        selected_owner_id=owner_id,
+    )
+    if reviewer_access["membership_type"] != "REVIEWER":
+        raise PermissionError("Reviewer snapshot tidak lagi memiliki grant aktif.")
     serialized = json.dumps(dict(snapshot), sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
     share_id = str(uuid4())
     now = datetime.now(timezone.utc).isoformat()
