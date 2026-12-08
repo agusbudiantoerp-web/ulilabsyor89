@@ -63,6 +63,11 @@ def build_transaction_lifecycle_audit(events, *, as_of_date) -> dict:
             "id", "created_at", "date", "event_type", "amount", "ticker",
             "quantity", "price", "settlement_date", "notes",
         ])
+    elif isinstance(raw, list) and not raw:
+        raw = pd.DataFrame(columns=[
+            "id", "created_at", "date", "event_type", "amount", "ticker",
+            "quantity", "price", "settlement_date", "notes",
+        ])
     frame = normalize_events(raw)
     if frame.empty:
         empty = pd.DataFrame(columns=[
