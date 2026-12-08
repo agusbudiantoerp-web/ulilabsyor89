@@ -222,3 +222,142 @@ def summarize_audit_chain_verification(verification_result=None) -> dict:
         "checked_events": checked,
         "failed_event_id": failed,
     }
+
+
+def build_governance_action_plan(governance_result: dict) -> dict:
+    """Create a deterministic, read-only next-action queue from governance findings.
+
+    Actions are workflow guidance only. The function never assigns reviewers,
+    changes case status, changes evidence, or writes to any store.
+    """
+    if not isinstance(governance_result, dict):
+        raise ValueError("Hasil governance harus berupa dictionary.")
+    detail = governance_result.get("case_detail")
+    if not isinstance(detail, pd.DataFrame):
+        raise ValueError("Case detail governance harus berupa DataFrame.")
+
+    columns = [
+        "case_id", "priority", "case_status", "assignee",
+        "age_since_first_review_days", "ageing_status",
+        "evidence_reference_count", "action_urgency", "recommended_action",
+        "action_reason", "due_date",
+    ]
+    if detail.empty:
+        return {
+            "status": "NO ACTIONS REQUIRED",
+            "action_count": 0,
+            "urgent_count": 0,
+            "action_queue": pd.DataFrame(columns=columns),
+            "read_only": True,
+            "limitations": [
+                "Action plan hanya rekomendasi alur kerja; tidak mengubah case atau audit store.",
+            ],
+        }
+
+    rows = []
+    for case in detail.to_dict("records"):
+        status = str(case.get("case_status") or "NOT YET ASSIGNED").upper()
+        priority = str(case.get("priority") or "REVIEW").upper()
+        ageing = str(case.get("ageing_status") or "")
+        evidence_count = int(case.get("evidence_reference_count") or 0)
+        age = case.get("age_since_first_review_days")
+        first_review = case.get("first_review_at")
+        due_date = None
+        if first_review:
+            try:
+                due_date = (_as_date(first_review, "First review date") +
+                            pd.Timedelta(days=int(governance_result.get("review_sla_days", 5)))).isoformat()
+            except (ValueError, TypeError, OverflowError):
+                due_date = None
+
+        if status == "RESOLVED" and evidence_count == 0:
+            urgency, action, reason = (
+                "URGENT", "REQUEST CLOSURE EVIDENCE",
+                "Case berstatus RESOLVED tetapi belum memiliki referensi bukti.",
+            )
+        elif status == "ACCEPTED_RISK":
+            urgency, action, reason = (
+                "MONITOR", "SCHEDULE RISK ACCEPTANCE REVIEW",
+                "Accepted risk dipertahankan terpisah dari resolved dan perlu ditinjau berkala.",
+            )
+        elif ageing == "INVALID_FUTURE_AUDIT_TIMESTAMP":
+            urgency, action, reason = (
+                "URGENT", "VERIFY AUDIT TIMESTAMP",
+                "Timestamp audit berada setelah tanggal as-of; umur SLA tidak dapat dipercaya.",
+            )
+        elif ageing == "OVER SLA — REVIEW REQUIRED":
+            urgency, action, reason = (
+                "URGENT", "ESCALATE OVERDUE CASE",
+                "Umur sejak review pertama melampaui target SLA internal.",
+            )
+        elif priority in {"BLOCKER", "CRITICAL"} and status in _OPEN_STATES | {"NOT YET ASSIGNED"}:
+            urgency, action, reason = (
+                "HIGH", "PRIORITIZE SENIOR REVIEW",
+                "Prioritas sumber adalah blocker/critical dan kasus belum ditutup.",
+            )
+        elif status == "WAITING_FOR_EVIDENCE":
+            urgency, action, reason = (
+                "HIGH", "FOLLOW UP MISSING EVIDENCE",
+                "Kasus menunggu bukti; minta referensi dokumen kepada pemilik sumber.",
+            )
+        elif status == "NOT YET ASSIGNED":
+            urgency, action, reason = (
+                "HIGH" if priority in {"WARNING", "REVIEW"} else "NORMAL",
+                "ASSIGN CASE OWNER",
+                "Belum ada workflow case; tetapkan penanggung jawab melalui proses resmi.",
+            )
+        elif status == "OPEN":
+            urgency, action, reason = (
+                "NORMAL", "START REVIEW",
+                "Kasus terbuka dan belum masuk tahap pemeriksaan.",
+            )
+        elif status == "IN_REVIEW":
+            urgency, action, reason = (
+                "NORMAL", "CONTINUE EVIDENCE REVIEW",
+                "Lanjutkan pemeriksaan dan catat hasil pada audit history.",
+            )
+        elif status == "RESOLVED":
+            urgency, action, reason = (
+                "MONITOR", "RETAIN RESOLUTION EVIDENCE",
+                "Resolusi memiliki referensi bukti; pastikan dokumen sumber tetap tersedia.",
+            )
+        else:
+            urgency, action, reason = (
+                "NORMAL", "MANUAL GOVERNANCE REVIEW",
+                "Status memerlukan pemeriksaan manual sebelum tindakan berikutnya.",
+            )
+
+        rows.append({
+            "case_id": case.get("case_id"),
+            "priority": priority,
+            "case_status": status,
+            "assignee": case.get("assignee"),
+            "age_since_first_review_days": age,
+            "ageing_status": ageing,
+            "evidence_reference_count": evidence_count,
+            "action_urgency": urgency,
+            "recommended_action": action,
+            "action_reason": reason,
+            "due_date": due_date,
+        })
+
+    rank = {"URGENT": 0, "HIGH": 1, "NORMAL": 2, "MONITOR": 3}
+    queue = pd.DataFrame(rows, columns=columns)
+    queue["_rank"] = queue["action_urgency"].map(rank).fillna(4)
+    queue = queue.sort_values(
+        ["_rank", "priority", "case_id"], kind="stable"
+    ).drop(columns="_rank").reset_index(drop=True)
+    urgent = int(queue["action_urgency"].isin(["URGENT", "HIGH"]).sum())
+    return {
+        "status": "ACTION REQUIRED" if urgent else "ROUTINE GOVERNANCE FOLLOW-UP",
+        "action_count": int(len(queue)),
+        "urgent_count": urgent,
+        "action_queue": queue,
+        "read_only": True,
+        "limitations": [
+            "Urutan tindakan adalah aturan operasional transparan, bukan skor risiko atau nasihat investasi.",
+            "Due date dihitung dari timestamp review pertama + SLA internal; bukan tenggat kontraktual atau regulasi.",
+            "Action plan tidak menetapkan assignee, tidak mengubah status, dan tidak menulis audit event.",
+            "Accepted risk tetap merupakan keputusan governance, bukan penyelesaian exception.",
+        ],
+    }
