@@ -599,6 +599,8 @@ def render_portfolio_cashflow() -> None:
                 st.session_state.get("portfolio_performance_holdings"),
                 st.session_state.get("portfolio_risk_report_frame"),
                 st.session_state.get("portfolio_exposure_report_frame"),
+                st.session_state.get("portfolio_cashflow_twr_result"),
+                st.session_state.get("portfolio_cashflow_xirr_result"),
             )
             st.metric("Executive review status", executive_review["review_status"])
             if executive_review["performance_available"]:
@@ -607,6 +609,11 @@ def render_portfolio_cashflow() -> None:
                 e1.metric("Market value", f"{executive_review['performance']['market_value']:,.2f}" if executive_review["performance"]["market_value"] is not None else "N/A")
                 e2.metric("Total P&L + dividen", f"{executive_review['performance']['total_profit_including_dividends']:,.2f}" if executive_review["performance"]["total_profit_including_dividends"] is not None else "N/A")
                 e3.metric("Return recorded cost basis", f"{executive_review['performance']['total_return_on_recorded_cost_basis_pct']:.2f}%" if executive_review["performance"]["total_return_on_recorded_cost_basis_pct"] is not None else "N/A")
+            return_metrics = executive_review["return_metrics"]
+            r1, r2 = st.columns(2)
+            r1.metric("TWR kumulatif", f"{return_metrics['twr_pct']:.2f}%" if return_metrics["twr_pct"] is not None else "Belum dihitung")
+            r2.metric("XIRR tahunan", f"{return_metrics['xirr_pct']:.2f}%" if return_metrics["xirr_pct"] is not None else "Belum dihitung")
+            st.caption("TWR/XIRR hanya ditampilkan setelah perhitungan berhasil pada sesi ini; tidak digantikan oleh return cost-basis.")
             st.caption("Mata uang tersedia: " + (", ".join(executive_review["currencies"]) if executive_review["currencies"] else "belum tersedia"))
             if executive_review["risk_by_currency"]:
                 st.markdown("**Risk metrics per mata uang**")
@@ -689,6 +696,7 @@ def render_portfolio_cashflow() -> None:
     if st.button("Hitung TWR", key="portfolio_cashflow_calc_twr"):
         try:
             result = calculate_twr(valuations)
+            st.session_state["portfolio_cashflow_twr_result"] = result
             st.metric("TWR kumulatif", f"{result['twr_pct']:.2f}%")
             st.caption(result["method"])
             st.dataframe(pd.DataFrame({
@@ -727,6 +735,7 @@ def render_portfolio_cashflow() -> None:
                 cash_flows, ending_value=ending_value,
                 ending_date=ending_date if ending_value > 0 else None,
             )
+            st.session_state["portfolio_cashflow_xirr_result"] = result
             st.metric("XIRR tahunan", f"{result['xirr_pct']:.2f}%")
             st.caption(result["method"])
         except Exception as exc:
