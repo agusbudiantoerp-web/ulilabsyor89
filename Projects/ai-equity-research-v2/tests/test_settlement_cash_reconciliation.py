@@ -136,3 +136,54 @@ def test_opening_only_and_read_only_contract():
     assert result["settled_cash"] == pytest.approx(250)
     assert result["positions"] == {"BBCA": 2}
     assert result["read_only"] is True
+
+
+
+def test_missing_buy_settlement_date_remains_reserved_and_unverified():
+    result = reconcile_settlement_cash(
+        [
+            {"date": "2026-01-01", "event_type": "DEPOSIT", "amount": 1000},
+            {"date": "2026-01-02", "event_type": "BUY", "amount": 600, "ticker": "BBCA",
+             "quantity": 6, "price": 100},
+        ],
+        as_of_date="2026-01-03",
+    )
+    assert result["settled_cash"] == pytest.approx(1000)
+    assert result["available_cash"] == pytest.approx(400)
+    assert result["unsettled_payables"] == pytest.approx(600)
+    assert result["pending_settlements"].iloc[0]["settlement_date"] is pd.NaT or pd.isna(
+        result["pending_settlements"].iloc[0]["settlement_date"]
+    )
+    assert result["pending_settlements"].iloc[0]["settlement_status"] == "SETTLEMENT DATE NOT RECORDED"
+    assert result["status"] == "SETTLEMENT DATE NOT RECORDED — REVIEW REQUIRED"
+
+
+def test_missing_sell_settlement_date_does_not_inflate_available_cash():
+    result = reconcile_settlement_cash(
+        [
+            {"date": "2026-01-01", "event_type": "SELL", "amount": 500, "ticker": "BBCA",
+             "quantity": 5, "price": 100},
+        ],
+        as_of_date="2026-01-02",
+        initial_positions={"BBCA": 5},
+    )
+    assert result["settled_cash"] == pytest.approx(0)
+    assert result["available_cash"] == pytest.approx(0)
+    assert result["unsettled_receivables"] == pytest.approx(500)
+    assert result["net_cash_including_pending"] == pytest.approx(500)
+    assert result["pending_settlements"].iloc[0]["settlement_status"] == "SETTLEMENT DATE NOT RECORDED"
+
+
+def test_explicit_same_day_settlement_is_counted_as_settled():
+    result = reconcile_settlement_cash(
+        [
+            {"date": "2026-01-01", "event_type": "DEPOSIT", "amount": 1000},
+            {"date": "2026-01-02", "event_type": "BUY", "amount": 600, "ticker": "BBCA",
+             "quantity": 6, "price": 100, "settlement_date": "2026-01-02"},
+        ],
+        as_of_date="2026-01-02",
+    )
+    assert result["settled_cash"] == pytest.approx(400)
+    assert result["available_cash"] == pytest.approx(400)
+    assert result["pending_settlements"].empty
+    assert result["status"] == "SETTLED — NO PENDING TRADES"
