@@ -58,9 +58,15 @@ def build_thesis_decision_support(
     governance_complete = bool(catalysts and risks and invalidation)
     target_available = target is not None and target > 0
     status = str(record.get("status") or "DRAFT").upper()
-    approved_review = any(
-        isinstance(item, dict) and str(item.get("status") or "").upper() == "APPROVED"
-        for item in (record.get("reviews") or [])
+    current_version = record.get("current_version")
+    approved_review = bool(
+        isinstance(current_version, int) and not isinstance(current_version, bool)
+        and any(
+            isinstance(item, dict)
+            and str(item.get("status") or "").upper() == "APPROVED"
+            and item.get("version") == current_version
+            for item in (record.get("reviews") or [])
+        )
     ) if isinstance(record.get("reviews"), list) else False
 
     gates = [
