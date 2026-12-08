@@ -22,6 +22,18 @@ FUNCS = {"HOME": "Institutional Command Center", "DQ": "Data Quality & Source Re
 ss = st.session_state
 ss.setdefault("func", "HOME")
 
+# Apply queued Home navigation BEFORE the sidebar radio widget is instantiated.
+# This avoids Streamlit's StreamlitWidgetAlreadyInstantiatedError.
+_pending_func = ss.pop("_bbg_pending_func", None)
+if _pending_func in FUNCS:
+    ss["func"] = _pending_func
+
+def _queue_engine(target):
+    # Widget callbacks run before the next script execution. Queue the target;
+    # the queued value is applied above, before st.radio(key="func") is created.
+    if target in FUNCS:
+        ss["_bbg_pending_func"] = target
+
 # ----------------------------------------------------------------------------- sidebar
 def _cmd():
     c = ss.cmd.strip().upper().split()[0] if ss.cmd.strip() else ""
@@ -479,15 +491,11 @@ def page_home():
             code, name, sources, coverage = item
             with col:
                 st.markdown(f'<div class="bbg-card"><div class="bbg-card-kicker">{code} · ENGINE</div><div class="bbg-card-title">{name}</div><div class="bbg-card-copy">{coverage}<br><br><b>Sources:</b> {sources}</div></div>', unsafe_allow_html=True)
-                def _open_engine(target):
-                    # Callback runs before Streamlit rebuilds the sidebar radio widget.
-                    ss.func = target
-
                 st.button(
                     f"Open {code}",
                     key=f"home_open_{code}",
                     use_container_width=True,
-                    on_click=_open_engine,
+                    on_click=_queue_engine,
                     args=(code,),
                 )
     st.divider()
