@@ -152,3 +152,33 @@ def test_as_of_filter_rejects_invalid_event_dates_instead_of_silently_dropping()
     events = pd.DataFrame([{"date": "not-a-date", "event_type": "DEPOSIT", "amount": 100}])
     with pytest.raises(ValueError, match="Tanggal event ledger"):
         filter_portfolio_events_as_of(events, "2026-11-25")
+
+
+def test_account_identity_mismatch_blocks_cash_and_holdings_comparison():
+    result = run(ledger_account_id="ACC-01", broker_account_id="ACC-02")
+    assert result["comparable"] is False
+    assert result["account_verified"] is False
+    assert result["cash_difference"] is None
+    assert set(result["details"]["status"]) == {"NOT_COMPARABLE"}
+    assert any("rekening" in warning.lower() for warning in result["warnings"])
+
+
+def test_account_identity_must_be_present_on_both_sides_or_neither():
+    result = run(ledger_account_id="ACC-01", broker_account_id="")
+    assert result["comparable"] is False
+    assert result["account_verified"] is False
+    assert result["cash_difference"] is None
+
+
+def test_matching_account_identity_allows_comparison_and_is_case_insensitive():
+    result = run(ledger_account_id=" acc-01 ", broker_account_id="ACC-01")
+    assert result["comparable"] is True
+    assert result["account_verified"] is True
+    assert result["cash_difference"] == 0
+
+
+def test_legacy_snapshot_without_account_ids_remains_comparable_with_warning():
+    result = run()
+    assert result["comparable"] is True
+    assert result["account_verified"] is False
+    assert any("belum diverifikasi" in warning.lower() for warning in result["warnings"])
