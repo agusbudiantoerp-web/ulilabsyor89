@@ -23,6 +23,7 @@ from portfolio_snapshot_reconciliation import (
 from broker_statement_import import normalize_broker_statement
 from bank_cash_statement_reconciliation import normalize_bank_statement, reconcile_bank_cash_statement
 from broker_bank_reference_linkage import link_bank_references_to_broker
+from settlement_batch_reconciliation import reconcile_settlement_batches
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
 from security_controls import record_audit_event, require_permission
@@ -329,6 +330,7 @@ def render_portfolio_cashflow() -> None:
             for warning in bank_report["warnings"]:
                 st.warning(warning)
             broker_evidence = st.session_state.get("portfolio_broker_reconciliation_details")
+            broker_import_preview = st.session_state.get("portfolio_broker_import_preview")
             if isinstance(bank_preview, pd.DataFrame) and isinstance(broker_evidence, pd.DataFrame):
                 linkage = link_bank_references_to_broker(bank_preview, broker_evidence)
                 st.markdown("**Tautan reference bank ↔ bukti broker**")
@@ -353,6 +355,34 @@ def render_portfolio_cashflow() -> None:
                 )
                 for limitation in linkage["limitations"]:
                     st.caption(limitation)
+            if isinstance(bank_preview, pd.DataFrame) and isinstance(broker_import_preview, pd.DataFrame):
+                try:
+                    batch_result = reconcile_settlement_batches(bank_preview, broker_import_preview)
+                    st.markdown("**Rekonsiliasi broker settlement batch (agregasi nominal net)**")
+                    st.caption(
+                        f"Status: {batch_result['status']} · Batch cocok: {batch_result['matched_count']} · "
+                        f"Ambigu: {batch_result['ambiguous_count']} · Batch perlu review: {batch_result['unmatched_batch_count']}"
+                    )
+                    if not batch_result["batches"].empty:
+                        st.dataframe(batch_result["batches"], use_container_width=True, hide_index=True)
+                        st.download_button(
+                            "Unduh settlement batch reconciliation CSV",
+                            safe_csv_bytes(batch_result["batches"]),
+                            file_name="broker_settlement_batch_reconciliation.csv",
+                            mime="text/csv",
+                            key="portfolio_settlement_batch_export",
+                            on_click=lambda: _audit_cashflow(
+                                owner, role, "BROKER_SETTLEMENT_BATCH_RECONCILIATION_EXPORT",
+                                "broker_settlement_batch_reconciliation", "cashflow_ledger",
+                                {"matched_count": batch_result["matched_count"],
+                                 "ambiguous_count": batch_result["ambiguous_count"],
+                                 "unmatched_batch_count": batch_result["unmatched_batch_count"]},
+                            ),
+                        )
+                    for limitation in batch_result["limitations"]:
+                        st.caption(limitation)
+                except Exception as exc:
+                    st.warning(f"Settlement batch belum dapat direkonsiliasi: {type(exc).__name__}: {exc}")
 
     if not events.empty:
         st.markdown("**Rekonsiliasi saldo kas & saham**")
