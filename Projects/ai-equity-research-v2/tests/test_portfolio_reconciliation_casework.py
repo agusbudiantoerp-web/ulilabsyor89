@@ -219,6 +219,8 @@ def test_evidence_pack_contains_case_chronology_and_unique_references():
     assert len(pack["chronology"]) == 1
     assert "account_id" not in pack["case"]
     assert "RAW-ACCOUNT-123" not in json.dumps(pack)
+    assert "owner-1" not in json.dumps(pack)
+    assert "actor_scope_fingerprint" in pack["chronology"][0]
     assert casework.verify_reconciliation_evidence_pack(pack)
 
 
@@ -252,3 +254,18 @@ def test_evidence_pack_handles_empty_history_and_never_claims_verification():
     assert pack["decision_summary"]["latest_status"] == "OPEN"
     assert pack["chronology"] == []
     assert any("bukan konfirmasi" in item for item in pack["limitations"])
+
+
+
+def test_evidence_pack_converts_non_finite_values_to_json_null():
+    pack = casework.build_reconciliation_evidence_pack(
+        {
+            "case_id": "case-05", "source": "BANK_CASH",
+            "source_evidence": float("inf"),
+        },
+        [], owner_id="owner-1",
+        generated_at="2026-12-08T00:00:00+00:00",
+    )
+    assert pack["case"]["source_evidence"] is None
+    assert casework.verify_reconciliation_evidence_pack(pack)
+    json.dumps(pack, allow_nan=False)
