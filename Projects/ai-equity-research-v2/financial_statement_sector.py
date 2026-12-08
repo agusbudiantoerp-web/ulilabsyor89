@@ -62,3 +62,47 @@ def build_sector_quality_context(sector: str) -> dict:
             "Only metrics supported by extracted and analyst-verified source evidence should be added to future sector-specific scoring.",
         ],
     }
+
+
+def validate_sector_metric_entry(
+    sector: str,
+    metric: str,
+    value: float,
+    unit: str,
+    source_page: int,
+    source_line: str,
+    document_sha256: str,
+) -> dict:
+    """Validate an analyst-entered sector metric and preserve source provenance.
+
+    This function records evidence for review only. It never calculates a
+    sector score or treats analyst input as independently verified.
+    """
+    import math
+    context = build_sector_quality_context(sector)
+    metric_name = str(metric or "").strip()
+    if metric_name not in context["recommended_metrics"]:
+        raise ValueError("Metric is not part of the selected sector framework.")
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+        raise ValueError("Metric value must be a finite number.")
+    if not isinstance(source_page, int) or isinstance(source_page, bool) or source_page < 1:
+        raise ValueError("Source page must be a positive integer.")
+    unit_name = str(unit or "").strip()
+    if not unit_name:
+        raise ValueError("Metric unit is required.")
+    source = str(source_line or "").strip()
+    if not source:
+        raise ValueError("Source line or disclosure reference is required.")
+    digest = str(document_sha256 or "").strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("A valid source document SHA-256 is required.")
+    return {
+        "sector": sector,
+        "metric": metric_name,
+        "value": float(value),
+        "unit": unit_name,
+        "source_page": source_page,
+        "source_line": source,
+        "document_sha256": digest,
+        "status": "REVIEW REQUIRED — NOT VERIFIED",
+    }
