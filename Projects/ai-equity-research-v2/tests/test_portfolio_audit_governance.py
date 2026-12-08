@@ -126,3 +126,51 @@ def test_audit_chain_summary_distinguishes_not_checked_valid_and_failed():
 def test_audit_chain_summary_rejects_malformed_results(payload):
     with pytest.raises(ValueError):
         summarize_audit_chain_verification(payload)
+
+
+def test_governance_action_plan_prioritizes_overdue_blockers_and_missing_closure_evidence():
+    from portfolio_audit_governance import build_governance_action_plan
+
+    governance = assess_reconciliation_governance(
+        [
+            {"case_id": "late", "priority": "WARNING"},
+            {"case_id": "block", "priority": "BLOCKER"},
+            {"case_id": "resolved", "priority": "CRITICAL"},
+            {"case_id": "risk", "priority": "WARNING"},
+        ],
+        {
+            "cases": [
+                {"case_id": "late", "case_status": "IN_REVIEW", "assignee": "A"},
+                {"case_id": "block", "case_status": "OPEN"},
+                {"case_id": "resolved", "case_status": "RESOLVED"},
+                {"case_id": "risk", "case_status": "ACCEPTED_RISK"},
+            ],
+            "history": [
+                {"case_id": "late", "occurred_at": "2026-11-20T10:00:00Z"},
+                {"case_id": "block", "occurred_at": "2026-12-07T10:00:00Z"},
+                {"case_id": "resolved", "occurred_at": "2026-12-07T10:00:00Z"},
+                {"case_id": "risk", "occurred_at": "2026-12-07T10:00:00Z"},
+            ],
+        },
+        as_of_date="2026-12-08",
+        review_sla_days=5,
+    )
+    plan = build_governance_action_plan(governance)
+    queue = plan["action_queue"].set_index("case_id")
+    assert queue.loc["late", "recommended_action"] == "ESCALATE OVERDUE CASE"
+    assert queue.loc["block", "recommended_action"] == "PRIORITIZE SENIOR REVIEW"
+    assert queue.loc["resolved", "recommended_action"] == "REQUEST CLOSURE EVIDENCE"
+    assert queue.loc["risk", "recommended_action"] == "SCHEDULE RISK ACCEPTANCE REVIEW"
+    assert plan["urgent_count"] == 3
+    assert plan["read_only"]
+
+
+def test_governance_action_plan_handles_empty_and_rejects_invalid_input():
+    from portfolio_audit_governance import build_governance_action_plan
+
+    empty = assess_reconciliation_governance([], {}, as_of_date="2026-12-08")
+    plan = build_governance_action_plan(empty)
+    assert plan["status"] == "NO ACTIONS REQUIRED"
+    assert plan["action_queue"].empty
+    with pytest.raises(ValueError):
+        build_governance_action_plan(None)
