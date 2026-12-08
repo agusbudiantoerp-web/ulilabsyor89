@@ -125,7 +125,12 @@ def record_reconciliation_case_update(
         "source_status": _text(case.get("status"), "Source status", max_length=160),
         "priority": _text(case.get("priority"), "Priority", max_length=32),
         "ticker": _text(case.get("ticker"), "Ticker", max_length=40),
-        "account_id": _text(case.get("account_id"), "Account ID", max_length=160),
+        "account_scope_fingerprint": (
+            hashlib.sha256(
+                _text(case.get("account_id"), "Account ID", max_length=160).encode("utf-8")
+            ).hexdigest()[:16]
+            if _text(case.get("account_id"), "Account ID", max_length=160) else ""
+        ),
         "currency": _text(case.get("currency"), "Currency", max_length=16),
     }
     return record_audit_event(
@@ -180,5 +185,6 @@ def list_reconciliation_casework(
             "Status tindak lanjut adalah catatan reviewer, bukan bukti bahwa broker/bank telah menyelesaikan transaksi.",
             "Resolusi memerlukan referensi bukti yang diisi reviewer; file tidak otomatis diunggah atau diverifikasi.",
             "Case ID deterministik dari identitas bukti; perubahan sumber atau evidence key dapat menghasilkan case baru.",
+            "Riwayat ditampilkan dari maksimum 1.000 audit event terbaru yang dapat dibaca oleh identitas aktif.",
         ],
     }
