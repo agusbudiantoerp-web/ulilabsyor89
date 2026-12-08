@@ -16,6 +16,7 @@ from report_export_utils import safe_csv_bytes
 from valuation_reconciliation import reconcile_dcf_models
 from peer_filing_reconciliation import reconcile_peer_filing_records
 from financial_statement_bridge import equity_review_packet_rows
+from financial_valuation_linkage import build_financial_valuation_linkage
 
 
 def _peer_record(symbol: str, market: str) -> dict:
@@ -356,3 +357,51 @@ def render_valuation_intelligence() -> None:
             st.dataframe(pd.DataFrame(sensitivity_rows), use_container_width=True, hide_index=True)
             st.caption(f"Model currency: {result.get('model_currency', 'model')} · Quote currency: {result.get('quote_currency', 'quote')} · FX bridge: {result['fx_rate_quote_per_model']:,.6f} quote per model · market price in model currency: {result['market_price_model_currency']:,.4f}")
             st.warning(result["limitations"])
+
+    st.divider()
+    st.subheader("Financial Quality × Valuation Linkage")
+    st.caption(
+        "Menghubungkan PDF filing yang dipilih analis, earnings quality, dan output DCF yang sudah dihitung. "
+        "Panel ini memeriksa identitas dan kesiapan bukti; tidak membuat skor gabungan atau target harga baru."
+    )
+    linkage_quality = st.session_state.get("financial_statement_quality") or {}
+    linkage_reverse = st.session_state.get("reverse_dcf_result") or {}
+    linkage_multistage = st.session_state.get("equity_multistage_dcf") or {}
+    linkage_equity = st.session_state.get("equity_result") or {}
+    linkage_multistage = {
+        **linkage_multistage,
+        "ticker": linkage_multistage.get("ticker") or linkage_equity.get("ticker"),
+        "market": linkage_multistage.get("market") or linkage_equity.get("market"),
+    }
+    linkage_reconciliation = st.session_state.get("valuation_reconciliation_result") or {}
+    try:
+        linkage = build_financial_valuation_linkage(
+            pdf_packet, linkage_quality, linkage_reverse,
+            linkage_multistage, linkage_reconciliation,
+        )
+        l1, l2, l3 = st.columns(3)
+        l1.metric("PDF identity", "AVAILABLE" if linkage["identity_available"] else "NOT AVAILABLE")
+        l2.metric("Earnings quality link", "MATCHED" if linkage["quality_linked"] else "NOT LINKED")
+        l3.metric("Selected PDF fields", linkage["selected_pdf_field_count"])
+        if linkage["quality_linked"]:
+            q1, q2 = st.columns(2)
+            q1.metric("Earnings quality score", f"{linkage['quality_score']:.2f}/100" if linkage["quality_score"] is not None else "N/A")
+            q2.metric("Quality indicator coverage", f"{linkage['quality_coverage_pct']:.1f}%" if linkage["quality_coverage_pct"] is not None else "N/A")
+        if linkage["valuation_summary"]:
+            v = linkage["valuation_summary"]
+            v1, v2, v3 = st.columns(3)
+            v1.metric("Reverse DCF implied price", f"{v['implied_price']:,.2f} {v['quote_currency']}" if v["implied_price"] is not None else "N/A")
+            v2.metric("Market price", f"{v['market_price']:,.2f} {v['quote_currency']}" if v["market_price"] is not None else "N/A")
+            v3.metric("DCF model currency", v["model_currency"] or "N/A")
+        st.markdown("**Evidence and valuation readiness gates**")
+        st.dataframe(pd.DataFrame(linkage["gates"]), use_container_width=True, hide_index=True)
+        if linkage["dcf_reconciliation_available"]:
+            st.markdown("**Existing Multi-Stage / Reverse DCF reconciliation**")
+            st.json(linkage["dcf_reconciliation"])
+        st.info(linkage["interpretation"])
+        with st.expander("Linkage limitations"):
+            for note in linkage["limitations"]:
+                st.write("- " + note)
+    except Exception as exc:
+        st.error(f"Financial Quality × Valuation linkage tidak dapat ditampilkan: {type(exc).__name__}: {exc}")
+
