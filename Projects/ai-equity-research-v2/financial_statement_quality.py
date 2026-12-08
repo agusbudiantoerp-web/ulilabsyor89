@@ -217,3 +217,63 @@ def assess_earnings_quality(
             "All inputs remain extracted candidates. Confirm source pages, period columns, signs, units and accounting classifications before relying on any indicator.",
         ],
     }
+
+
+def analyze_earnings_quality_history(statements: list[dict[str, Any]]) -> dict[str, Any]:
+    """Analyze 2+ statements supplied oldest-to-newest by the analyst.
+
+    The function deliberately does not infer fiscal chronology or annualize periods.
+    """
+    if not isinstance(statements, list) or len(statements) < 2:
+        raise ValueError("At least two financial statement periods are required.")
+    for index, statement in enumerate(statements):
+        if not isinstance(statement, dict) or not isinstance(statement.get("metrics"), dict):
+            raise ValueError(f"Statement at position {index + 1} is invalid.")
+    identity_fields = ("ticker", "market", "currency", "unit", "consolidated")
+    reference = statements[0]
+    for index, statement in enumerate(statements[1:], start=2):
+        for field in identity_fields:
+            left, right = reference.get(field), statement.get(field)
+            if str(left or "").strip().casefold() != str(right or "").strip().casefold():
+                raise ValueError(f"All history periods must have matching {field}. Mismatch at position {index}.")
+    hashes = [item.get("document_sha256") for item in statements]
+    nonempty_hashes = [value for value in hashes if value]
+    if len(nonempty_hashes) != len(set(nonempty_hashes)):
+        raise ValueError("Each history period must come from a distinct PDF document.")
+
+    rows = []
+    assessments = []
+    for index, statement in enumerate(statements):
+        prior = statements[index - 1] if index else None
+        assessment = assess_earnings_quality(statement, prior)
+        assessments.append(assessment)
+        by_key = {item["key"]: item for item in assessment["indicators"]}
+        cash = by_key["cash_conversion"]
+        accrual = by_key["accrual_intensity"]
+        margin = by_key["net_margin_trend"]
+        rows.append({
+            "Period": statement.get("reporting_period") or f"Period {index + 1}",
+            "Quality score": assessment.get("score"),
+            "Coverage (%)": assessment.get("coverage_pct"),
+            "Rating": assessment.get("rating"),
+            "Operating cash flow / net income (x)": cash.get("value"),
+            "Accrual intensity proxy": accrual.get("value"),
+            "Net margin change (pp)": margin.get("value"),
+            "Risk flags": " | ".join(assessment.get("risk_flags") or []),
+            "Document SHA-256": statement.get("document_sha256"),
+        })
+    return {
+        "ticker": str(reference.get("ticker") or "").upper(),
+        "period_count": len(statements),
+        "ordering": "ANALYST-SUPPLIED OLDEST TO NEWEST",
+        "rows": rows,
+        "assessments": assessments,
+        "document_hashes": hashes,
+        "limitations": [
+            "The analyst supplied the period order. The engine does not parse dates, infer fiscal duration, or annualize quarterly/annual statements.",
+            "Every period must use the same ticker, market, currency, unit and consolidation basis and a distinct source PDF.",
+            "Scores are calculated period by period with available-data coverage; missing fields are not zero.",
+            "The first period has no prior-period margin trend. Later trends compare each period with the immediately preceding uploaded period.",
+            "This history view is a screening aid, not a validated prediction model, audit opinion or investment recommendation.",
+        ],
+    }
