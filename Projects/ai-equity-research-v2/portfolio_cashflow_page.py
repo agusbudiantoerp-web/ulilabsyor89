@@ -643,12 +643,48 @@ def render_portfolio_cashflow() -> None:
                     "Corporate action reconciliation belum tersedia pada sesi ini "
                     f"({type(exc).__name__})."
                 )
+            broker_metrics = st.session_state.get("portfolio_broker_reconciliation_metrics") or {}
+            broker_details = st.session_state.get("portfolio_broker_reconciliation_details")
+            broker_statement_review = {}
+            if broker_metrics:
+                internal_count = int(broker_metrics.get("internal_event_count", 0))
+                broker_count = int(broker_metrics.get("broker_event_count", 0))
+                matched_count = int(broker_metrics.get("matched_count", 0))
+                mismatch_count = int(broker_metrics.get("mismatch_count", 0))
+                missing_count = int(broker_metrics.get("missing_in_broker_count", 0))
+                unexpected_count = int(broker_metrics.get("unexpected_in_broker_count", 0))
+                if internal_count == broker_count == matched_count and not any(
+                    (mismatch_count, missing_count, unexpected_count)
+                ):
+                    broker_status = "MATCHED — BROKER STATEMENT" if broker_count else "NO STATEMENT EVENTS"
+                else:
+                    broker_status = "REVIEW REQUIRED — BROKER DIFFERENCES"
+                fee_count = int(
+                    broker_details["event_type"].eq("FEE").sum()
+                ) if isinstance(broker_details, pd.DataFrame) and "event_type" in broker_details else 0
+                tax_count = int(
+                    broker_details["event_type"].eq("TAX").sum()
+                ) if isinstance(broker_details, pd.DataFrame) and "event_type" in broker_details else 0
+                broker_statement_review = {
+                    "status": broker_status,
+                    "internal_event_count": internal_count,
+                    "broker_event_count": broker_count,
+                    "matched_count": matched_count,
+                    "mismatch_count": mismatch_count,
+                    "missing_in_broker_count": missing_count,
+                    "unexpected_in_broker_count": unexpected_count,
+                    "fee_event_count": fee_count,
+                    "tax_event_count": tax_count,
+                    "status_counts": broker_metrics.get("status_counts", {}),
+                    "details": broker_details if isinstance(broker_details, pd.DataFrame) else pd.DataFrame(),
+                }
             investment_intelligence = build_executive_investment_intelligence(
                 executive_review,
                 st.session_state.get("financial_valuation_linkage"),
                 thesis_record,
                 thesis_support,
                 corporate_action_review,
+                broker_statement_review,
             )
             st.session_state["executive_investment_intelligence"] = investment_intelligence
             st.metric("Cross-module status", investment_intelligence["status"])
@@ -680,6 +716,27 @@ def render_portfolio_cashflow() -> None:
                     st.dataframe(rights_entitlements, use_container_width=True, hide_index=True)
                 for note in corporate_review.get("warnings", [])[:6]:
                     st.warning(note)
+            broker_review = investment_intelligence.get("broker_statement_review") or {}
+            if broker_review:
+                st.markdown("**Broker statement × portfolio ledger**")
+                st.caption(
+                    f"Status: {broker_review.get('status')} · "
+                    f"Matched: {broker_review.get('matched_count', 0)} · "
+                    f"Mismatch: {broker_review.get('mismatch_count', 0)} · "
+                    f"Missing: {broker_review.get('missing_in_broker_count', 0)} · "
+                    f"Unexpected: {broker_review.get('unexpected_in_broker_count', 0)}"
+                )
+                st.caption(
+                    f"Fee events explicitly present: {broker_review.get('fee_event_count', 0)} · "
+                    f"Tax events explicitly present: {broker_review.get('tax_event_count', 0)}"
+                )
+                broker_review_details = broker_review.get("details")
+                if isinstance(broker_review_details, pd.DataFrame) and not broker_review_details.empty:
+                    st.dataframe(broker_review_details, use_container_width=True, hide_index=True)
+                st.caption(
+                    "Fee/pajak hanya dihitung bila baris FEE/TAX memang ada pada kedua sumber. "
+                    "Kesamaan nominal tidak membuktikan settlement, gross/net, atau pajak final."
+                )
             if investment_intelligence["matched_positions"]:
                 st.markdown("**Matched portfolio positions · exact ticker and market**")
                 st.dataframe(
@@ -703,6 +760,11 @@ def render_portfolio_cashflow() -> None:
                         "corporate_action_review_status": corporate_action_review.get("status", "NOT AVAILABLE"),
                         "estimated_dividend_count": corporate_action_review.get("estimated_dividend_count", 0),
                         "rights_estimate_count": corporate_action_review.get("rights_estimate_count", 0),
+                        "broker_statement_review_status": broker_statement_review.get("status", "NOT AVAILABLE"),
+                        "broker_statement_matched_count": broker_statement_review.get("matched_count", 0),
+                        "broker_statement_mismatch_count": broker_statement_review.get("mismatch_count", 0),
+                        "broker_fee_event_count": broker_statement_review.get("fee_event_count", 0),
+                        "broker_tax_event_count": broker_statement_review.get("tax_event_count", 0),
                     },
                 )
                 st.success("Aktivitas review integrasi dicatat ke audit log jika audit store tersedia.")
