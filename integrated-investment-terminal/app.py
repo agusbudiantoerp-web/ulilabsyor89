@@ -104,6 +104,10 @@ if previous_identity != current_identity:
     st.session_state["_integrated_auth_subject"] = identity["subject_id"]
     st.session_state["_integrated_auth_role"] = identity["role"]
 
+# Legacy engines read this trusted role key for their own permission checks.
+# Never derive it from user input; use only the OIDC-verified identity.
+st.session_state["_auth_role"] = identity["role"]
+
 # Load S3 credentials only from server-side Streamlit Secrets. boto3
 # consumes the standard AWS_* environment variables; no values are logged.
 neon_storage_configured = configure_neon_storage_environment(st.secrets)
