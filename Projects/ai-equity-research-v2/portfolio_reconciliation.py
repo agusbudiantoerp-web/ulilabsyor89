@@ -75,7 +75,7 @@ def reconcile_broker_statement(
             & broker["ticker"].eq(item["ticker"])
         ]
         for broker_index, candidate in candidates.iterrows():
-            internal_order = _reference_value(_reference_value(item.get("broker_order_id")))
+            internal_order = _reference_value(item.get("broker_order_id"))
             broker_order = _reference_value(candidate.get("broker_order_id"))
             if internal_order and broker_order and internal_order != broker_order:
                 continue
