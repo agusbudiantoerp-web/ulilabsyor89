@@ -48,13 +48,19 @@ jobs:
           cache: pip
           cache-dependency-path: Projects/ai-equity-research-v2/requirements.txt
 
-      - name: Verify Streamlit Cloud OCR system packages
+      - name: Install and verify Streamlit Cloud OCR system packages
         run: |
           test -f ../../packages.txt
           grep -Fx "tesseract-ocr" ../../packages.txt
           grep -Fx "poppler-utils" ../../packages.txt
           grep -Fx "tesseract-ocr-ind" ../../packages.txt
           test ! -f packages.txt
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tesseract-ocr poppler-utils tesseract-ocr-ind
+          command -v tesseract
+          command -v pdftoppm
+          tesseract --list-langs | grep -Fx "eng"
+          tesseract --list-langs | grep -Fx "ind"
 
       - name: Install application and test dependencies
         run: |
