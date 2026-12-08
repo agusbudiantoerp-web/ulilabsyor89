@@ -15,7 +15,7 @@ def _export_excel(result, analysis):
     metrics = []
     for key, item in result["metrics"].items():
         metrics.append({
-            "Field": DISPLAY_NAMES.get(key, key), "Value": item["value"],
+            "Field": DISPLAY_NAMES.get(key, key), "Reported value": item["reported_value"],\n            "Normalized value": item["normalized_value"], "Normalization": item["normalization_status"],
             "Page": item["page"], "Source line": item["source_line"],
             "Confidence": item["confidence"], "Method": item["extraction_method"],
         })
@@ -52,10 +52,10 @@ def _export_pdf(result, analysis):
         Paragraph("STATUS: REVIEW REQUIRED — extracted values are not verified.", styles["Heading2"]),
         Spacer(1, 10),
     ]
-    rows = [["Financial line item", "Value", "Page", "Source line"]]
+    rows = [["Financial line item", "Reported", "Normalized", "Page", "Source line"]]
     for key, item in result["metrics"].items():
-        rows.append([DISPLAY_NAMES.get(key, key), str(item["value"]), str(item["page"]), escape(item["source_line"][:120])])
-    table = Table(rows, colWidths=[130, 55, 35, 285], repeatRows=1)
+        rows.append([DISPLAY_NAMES.get(key, key), str(item["reported_value"]), str(item["normalized_value"]), str(item["page"]), escape(item["source_line"][:120])])
+    table = Table(rows, colWidths=[105, 55, 65, 30, 250], repeatRows=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163447")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
@@ -156,11 +156,11 @@ def render_financial_statement_analyzer():
         col.metric(name.replace("_", " ").title(), status)
     rows = [{
         "Financial line item": DISPLAY_NAMES.get(key, key),
-        "Extracted value": item["value"], "PDF page": item["page"],
+        "Reported value": item["reported_value"],\n        "Normalized value": item["normalized_value"], "Normalization": item["normalization_status"], "PDF page": item["page"],
         "Source text": item["source_line"], "Confidence": item["confidence"],
         "Method": item["extraction_method"],
     } for key, item in result["metrics"].items()]
-    st.subheader("Extracted financial statements")
+    st.caption("Reported value mempertahankan angka PDF. Normalized value hanya dikalikan skala eksplisit (ribu/juta/miliar); tidak ada konversi mata uang.")\n    st.subheader("Extracted financial statements")
     if rows:
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     else:
