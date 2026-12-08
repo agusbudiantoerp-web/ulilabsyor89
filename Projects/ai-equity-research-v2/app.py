@@ -102,6 +102,7 @@ PAGES = {
     "3g. Thesis Review Inbox": (render_thesis_reviews, "approve_thesis"),
     "3h. PDF Financial Statement Analyzer": (render_financial_statement_analyzer, "run_analysis"),
     "3j. Institutional Fund Governance": (render_institutional_fund_governance, "manage_portfolio"),
+    "3i. Global Research Intelligence": (lambda: render_macro_global_intelligence_page("3i · Global Research Intelligence"), "view_dashboard"),
     "3k. Macro & Global Intelligence": (lambda: render_macro_global_intelligence_page("3k · Macro & Global Intelligence"), "view_dashboard"),
     "4. Backtesting": (render_backtesting, "run_analysis"),
     "5. Performance Dashboard": (render_performance_dashboard, "view_dashboard"),
