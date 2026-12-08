@@ -1,6 +1,7 @@
 """Streamlit interface for portfolio cash-flow and return analysis."""
 from __future__ import annotations
 
+import json
 import math
 import pandas as pd
 import streamlit as st
@@ -29,6 +30,7 @@ from portfolio_reconciliation_intelligence import build_portfolio_reconciliation
 from portfolio_reconciliation_casework import (
     CASE_STATUSES, build_reconciliation_case_catalog,
     list_reconciliation_casework, record_reconciliation_case_update,
+    build_reconciliation_evidence_pack, verify_reconciliation_evidence_pack,
 )
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
@@ -1541,6 +1543,77 @@ def render_portfolio_cashflow() -> None:
                     "Belum ada exception terbuka untuk dibuatkan case. "
                     "Baris MATCHED tidak memerlukan tindak lanjut."
                 )
+            evidence_pack_cases = {}
+            if not case_catalog.empty:
+                for row in case_catalog.to_dict("records"):
+                    case_id = row["case_id"]
+                    evidence_pack_cases[case_id] = {
+                        **row, **latest_by_id.get(case_id, {}),
+                    }
+            if not casework_state["cases"].empty:
+                for row in casework_state["cases"].to_dict("records"):
+                    case_id = row.get("case_id")
+                    if case_id and case_id not in evidence_pack_cases:
+                        evidence_pack_cases[case_id] = row
+            if evidence_pack_cases:
+                st.markdown("**Reconciliation Evidence Pack**")
+                st.caption(
+                    "Ekspor paket kasus berisi identitas bukti, kronologi review, "
+                    "referensi dokumen, keputusan terakhir, dan checksum SHA-256. "
+                    "Paket tidak mengubah ledger dan tidak memverifikasi dokumen sumber."
+                )
+                selected_pack_case = st.selectbox(
+                    "Pilih case untuk paket audit",
+                    list(evidence_pack_cases),
+                    format_func=lambda case_id: (
+                        f"{evidence_pack_cases[case_id].get('priority', 'HISTORY')} · "
+                        f"{evidence_pack_cases[case_id].get('source', 'SOURCE')} · "
+                        f"{evidence_pack_cases[case_id].get('ticker') or 'GENERAL'} · "
+                        f"{evidence_pack_cases[case_id].get('case_status', 'NO REVIEW')}"
+                    ),
+                    key="portfolio_reconciliation_evidence_pack_case",
+                )
+                try:
+                    evidence_pack = build_reconciliation_evidence_pack(
+                        evidence_pack_cases[selected_pack_case],
+                        casework_state["history"],
+                        owner_id=owner,
+                    )
+                    if verify_reconciliation_evidence_pack(evidence_pack):
+                        st.caption(
+                            f"Checksum SHA-256 valid · "
+                            f"{evidence_pack['decision_summary']['review_event_count']} review events · "
+                            f"{evidence_pack['decision_summary']['evidence_reference_count']} evidence references"
+                        )
+                        st.download_button(
+                            "Unduh Reconciliation Evidence Pack (JSON)",
+                            data=json.dumps(
+                                evidence_pack, ensure_ascii=False, indent=2,
+                            ).encode("utf-8"),
+                            file_name=f"reconciliation_evidence_{selected_pack_case}.json",
+                            mime="application/json",
+                            key="portfolio_reconciliation_evidence_pack_download",
+                            on_click=lambda: _audit_cashflow(
+                                owner, role, "PORTFOLIO_RECONCILIATION_EVIDENCE_PACK_EXPORT",
+                                "portfolio_reconciliation_evidence_pack",
+                                selected_pack_case,
+                                {
+                                    "format": "json",
+                                    "checksum_algorithm": "SHA-256",
+                                    "checksum": evidence_pack["integrity"]["digest"],
+                                    "review_event_count": evidence_pack["decision_summary"]["review_event_count"],
+                                    "evidence_reference_count": evidence_pack["decision_summary"]["evidence_reference_count"],
+                                    "read_only": True,
+                                },
+                            ),
+                        )
+                    else:
+                        st.error("Checksum paket bukti tidak valid; ekspor diblokir.")
+                except Exception as pack_exc:
+                    st.error(
+                        "Evidence Pack belum dapat disusun: "
+                        f"{type(pack_exc).__name__}: {pack_exc}"
+                    )
             for note in casework_state.get("limitations", []):
                 st.caption(note)
 
