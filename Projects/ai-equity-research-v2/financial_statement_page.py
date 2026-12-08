@@ -8,6 +8,7 @@ from financial_statement_analyzer import (
 )
 from security_controls import require_permission, record_audit_event
 from financial_statement_bridge import build_equity_review_packet
+from financial_statement_comparison import compare_financial_statement_periods
 
 
 def _export_excel(result, analysis):
@@ -225,6 +226,64 @@ def render_financial_statement_analyzer():
             f"Review packet tersedia · {len(saved_packet.get('approved_fields') or {})} field · "
             f"{saved_packet.get('verification_status', 'REVIEW REQUIRED')}"
         )
+
+    st.subheader("Comparative financial statements · YoY / QoQ")
+    st.caption(
+        "Unggah PDF periode pembanding untuk menghitung perubahan nominal, pertumbuhan, dan common-size. "
+        "Sistem menolak perbandingan lintas ticker, mata uang, unit, atau basis konsolidasi yang berbeda."
+    )
+    prior_pdf = st.file_uploader(
+        "Upload prior/comparable-period PDF", type=["pdf"],
+        key="financial_statement_prior_pdf_upload",
+        help="Contoh: FY2025 dibanding FY2026, atau Q3 2025 dibanding Q3 2026. Pastikan durasi dan basis laporan setara.",
+    )
+    prior_period = st.text_input(
+        "Prior/comparable reporting period", placeholder="FY2024 / Q3 2025 / 2025-09-30",
+        key="financial_statement_prior_period",
+    )
+    confirm_periods = st.checkbox(
+        "Saya telah memastikan kedua periode sebanding (durasi fiskal, restatement, kebijakan akuntansi, dan basis laporan).",
+        value=False, key="financial_statement_comparison_confirm",
+    )
+    if st.button("Run comparative analysis", disabled=prior_pdf is None, key="run_financial_statement_comparison"):
+        try:
+            prior_result = extract_financial_statements_pdf(
+                prior_pdf.getvalue(), company=company, ticker=ticker, market=market,
+                reporting_period=prior_period, currency=currency, unit=unit,
+                consolidated=consolidated, enable_ocr=True,
+            )
+            comparison = compare_financial_statement_periods(
+                result, prior_result, confirm_comparable=confirm_periods,
+            )
+            st.session_state["financial_statement_comparison"] = comparison
+            record_audit_event(
+                st.session_state.get("_auth_subject_id", ""),
+                st.session_state.get("_auth_role", ""),
+                "FINANCIAL_STATEMENT_PERIODS_COMPARED", "financial_statement_analyzer",
+                ticker or company or "UNSPECIFIED",
+                details={
+                    "current_document_sha256": result["document_sha256"],
+                    "prior_document_sha256": prior_result["document_sha256"],
+                    "current_period": result.get("reporting_period"),
+                    "prior_period": prior_result.get("reporting_period"),
+                    "confirm_comparable": confirm_periods,
+                },
+            )
+        except Exception as exc:
+            st.error(f"Comparative analysis tidak dapat dijalankan: {type(exc).__name__}: {exc}")
+    comparison = st.session_state.get("financial_statement_comparison") or {}
+    if comparison and comparison.get("current_document_sha256") == result.get("document_sha256"):
+        st.info(
+            f"{comparison.get('ticker')} · {comparison.get('current_period')} vs {comparison.get('prior_period')} · "
+            f"{comparison.get('comparison_status')}"
+        )
+        st.markdown("**Period change / growth**")
+        st.dataframe(pd.DataFrame(comparison.get("change_rows") or []), use_container_width=True, hide_index=True)
+        st.markdown("**Common-size analysis**")
+        st.dataframe(pd.DataFrame(comparison.get("common_size_rows") or []), use_container_width=True, hide_index=True)
+        with st.expander("Comparative analysis limitations"):
+            for note in comparison.get("limitations") or []:
+                st.write("- " + note)
 
     st.subheader("Financial ratios & cash-flow analysis")
     st.dataframe(pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]), use_container_width=True, hide_index=True)
