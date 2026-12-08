@@ -179,3 +179,76 @@ def test_case_id_remains_stable_when_source_status_changes():
     first = casework.build_reconciliation_case_catalog(before)
     second = casework.build_reconciliation_case_catalog(after)
     assert first.iloc[0]["case_id"] == second.iloc[0]["case_id"]
+
+
+
+def test_evidence_pack_contains_case_chronology_and_unique_references():
+    case = {
+        "case_id": "case-01", "source": "BANK_CASH",
+        "evidence_layer": "matches", "status": "UNMATCHED",
+        "priority": "WARNING", "ticker": "BBRI", "currency": "IDR",
+        "account_id": "RAW-ACCOUNT-123",
+    }
+    history = [
+        {
+            "case_id": "case-01", "actor_id": "owner-1",
+            "audit_event_id": 2, "occurred_at": "2026-12-02",
+            "case_status": "RESOLVED", "assignee": "Reviewer",
+            "evidence_refs": ["statement.pdf#page=2", "statement.pdf#page=2"],
+            "note": "Matched against bank statement.",
+        },
+        {
+            "case_id": "case-02", "actor_id": "owner-1",
+            "audit_event_id": 3, "occurred_at": "2026-12-03",
+            "case_status": "OPEN",
+        },
+        {
+            "case_id": "case-01", "actor_id": "other-owner",
+            "audit_event_id": 4, "occurred_at": "2026-12-04",
+            "case_status": "ACCEPTED_RISK",
+        },
+    ]
+    pack = casework.build_reconciliation_evidence_pack(
+        case, history, owner_id="owner-1",
+        generated_at="2026-12-08T00:00:00+00:00",
+    )
+    assert pack["schema"] == "portfolio-reconciliation-evidence-pack/v1"
+    assert pack["decision_summary"]["latest_status"] == "RESOLVED"
+    assert pack["decision_summary"]["review_event_count"] == 1
+    assert pack["evidence_references"] == ["statement.pdf#page=2"]
+    assert len(pack["chronology"]) == 1
+    assert "account_id" not in pack["case"]
+    assert "RAW-ACCOUNT-123" not in json.dumps(pack)
+    assert casework.verify_reconciliation_evidence_pack(pack)
+
+
+def test_evidence_pack_checksum_detects_payload_tampering():
+    pack = casework.build_reconciliation_evidence_pack(
+        {"case_id": "case-02", "source": "BROKER"},
+        [], owner_id="owner-1", generated_at="2026-12-08T00:00:00+00:00",
+    )
+    assert casework.verify_reconciliation_evidence_pack(pack)
+    pack["decision_summary"]["latest_status"] = "RESOLVED"
+    assert not casework.verify_reconciliation_evidence_pack(pack)
+
+
+def test_evidence_pack_rejects_wrong_history_type_and_missing_owner():
+    with pytest.raises(ValueError, match="Riwayat case"):
+        casework.build_reconciliation_evidence_pack(
+            {"case_id": "case-03"}, object(), owner_id="owner-1",
+        )
+    with pytest.raises(ValueError, match="Owner wajib"):
+        casework.build_reconciliation_evidence_pack(
+            {"case_id": "case-03"}, [], owner_id="",
+        )
+
+
+def test_evidence_pack_handles_empty_history_and_never_claims_verification():
+    pack = casework.build_reconciliation_evidence_pack(
+        {"case_id": "case-04", "case_status": "OPEN"},
+        pd.DataFrame(), owner_id="owner-1",
+        generated_at="2026-12-08T00:00:00+00:00",
+    )
+    assert pack["decision_summary"]["latest_status"] == "OPEN"
+    assert pack["chronology"] == []
+    assert any("bukan konfirmasi" in item for item in pack["limitations"])
