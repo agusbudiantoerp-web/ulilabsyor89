@@ -1,6 +1,7 @@
 """Read-only bank/custodian cash statement validation and ledger matching."""
 from __future__ import annotations
 
+import io
 import math
 import re
 import pandas as pd
@@ -61,7 +62,7 @@ def normalize_bank_statement(source, *, locale="auto"):
         delimiter = max((",", ";", "\\t", "|"), key=header.count)
         if header.count(delimiter) == 0:
             delimiter = ","
-        frame = pd.read_csv(pd.io.common.BytesIO(payload), sep=delimiter, dtype=object, encoding="utf-8-sig")
+        frame = pd.read_csv(io.BytesIO(payload), sep=delimiter, dtype=object, encoding="utf-8-sig")
     if frame.empty:
         raise ValueError("Statement bank kosong.")
     headers = {re.sub(r"[^a-z0-9]+", " ", str(c).lower()).strip(): c for c in frame.columns}
