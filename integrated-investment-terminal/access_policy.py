@@ -6,6 +6,7 @@ ALL_ENGINES = (
     "PE/VC Investment Engine",
     "TSFA Dual Market",
     "AI Equity Research V2",
+    "3i · Macro & Global Intelligence",
 )
 
 
@@ -15,5 +16,5 @@ def engines_for_role(role: str | None) -> tuple[str, ...]:
     if normalized == "admin":
         return ALL_ENGINES
     if normalized in {"viewer", "analyst", "portfolio_manager"}:
-        return ("Overview", "AI Equity Research V2")
+        return ("Overview", "AI Equity Research V2", "3i · Macro & Global Intelligence")
     return ("Overview",)
