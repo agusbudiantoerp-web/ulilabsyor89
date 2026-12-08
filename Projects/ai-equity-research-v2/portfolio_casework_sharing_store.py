@@ -49,18 +49,42 @@ def _validate_snapshot(snapshot: Mapping) -> tuple[str, str, str]:
     owner_id = str(snapshot.get("owner_id") or "").strip()
     reviewer_id = str(snapshot.get("reviewer_id") or "").strip()
     checksum = str(snapshot.get("sha256") or "").strip()
-    if not owner_id or not reviewer_id or len(checksum) != 64:
-        raise ValueError("Identitas atau checksum snapshot tidak lengkap.")
+    if not owner_id or not reviewer_id or owner_id == reviewer_id or len(checksum) != 64:
+        raise ValueError("Identitas owner/reviewer atau checksum snapshot tidak lengkap.")
+    allowed_top_level = {
+        "schema_version", "owner_id", "reviewer_id", "reviewer_role",
+        "membership_type", "generated_at", "case", "scope", "limitations", "sha256",
+    }
+    if set(snapshot) != allowed_top_level:
+        raise ValueError("Snapshot memuat field tingkat atas yang tidak diizinkan.")
+    if snapshot.get("membership_type") != "REVIEWER":
+        raise ValueError("Snapshot hanya boleh ditujukan kepada reviewer.")
+    if str(snapshot.get("reviewer_role") or "").strip().lower() not in {
+        "portfolio_manager", "admin",
+    }:
+        raise ValueError("Role reviewer snapshot tidak diizinkan.")
+    case = snapshot.get("case")
+    allowed_case_fields = {
+        "case_id", "source", "evidence_layer", "status", "priority", "ticker",
+        "reference", "settlement_reference", "date", "settlement_date",
+        "currency", "event_id", "fingerprint",
+    }
+    if not isinstance(case, Mapping) or not set(case).issubset(allowed_case_fields):
+        raise ValueError("Snapshot memuat field kasus di luar allowlist privasi.")
+    if not isinstance(snapshot.get("limitations"), list):
+        raise ValueError("Limitasi snapshot harus berupa daftar.")
     payload = {key: value for key, value in snapshot.items() if key != "sha256"}
     canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+    if len(canonical.encode("utf-8")) > 32_000:
+        raise ValueError("Snapshot case melebihi batas ukuran 32 KB.")
     expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     if not hmac.compare_digest(checksum, expected):
         raise ValueError("Checksum snapshot tidak valid.")
     if snapshot.get("scope") != "CASE_SNAPSHOT_ONLY":
         raise ValueError("Scope snapshot tidak diizinkan.")
-    case_id = str((snapshot.get("case") or {}).get("case_id") or "").strip()
-    if not case_id:
-        raise ValueError("Case ID snapshot tidak tersedia.")
+    case_id = str(case.get("case_id") or "").strip()
+    if not case_id or len(case_id) > 64:
+        raise ValueError("Case ID snapshot tidak tersedia atau melebihi batas.")
     return owner_id, reviewer_id, case_id
 
 
