@@ -1,4 +1,6 @@
 import copy
+import hashlib
+import json
 
 import pytest
 
@@ -188,3 +190,58 @@ def test_owner_inventory_returns_metadata_without_snapshot_payload(monkeypatch):
     assert result == rows
     assert "snapshot" not in result[0]
     assert "WHERE owner_id=%s" in cursor.executed[0][0]
+
+
+
+def _refresh_checksum(snapshot):
+    payload = {key: value for key, value in snapshot.items() if key != "sha256"}
+    canonical = json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str
+    )
+    snapshot["sha256"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return snapshot
+
+
+def test_persistence_rejects_sensitive_case_fields_even_with_valid_checksum(monkeypatch):
+    monkeypatch.setattr(
+        store, "_connect",
+        lambda *_args: pytest.fail("Privacy validation must happen before database access"),
+    )
+    snapshot = _snapshot()
+    snapshot["case"]["account_id"] = "PRIVATE_ACCOUNT"
+    _refresh_checksum(snapshot)
+
+    with pytest.raises(ValueError, match="allowlist privasi"):
+        store.save_shared_case_snapshot(
+            snapshot, identity=IDENTITY_OWNER, memberships=MEMBERSHIPS
+        )
+
+
+def test_persistence_rejects_oversized_snapshot_even_with_valid_checksum(monkeypatch):
+    monkeypatch.setattr(
+        store, "_connect",
+        lambda *_args: pytest.fail("Size validation must happen before database access"),
+    )
+    snapshot = _snapshot()
+    snapshot["case"]["reference"] = "X" * 33_000
+    _refresh_checksum(snapshot)
+
+    with pytest.raises(ValueError, match="32 KB"):
+        store.save_shared_case_snapshot(
+            snapshot, identity=IDENTITY_OWNER, memberships=MEMBERSHIPS
+        )
+
+
+def test_persistence_rejects_unexpected_top_level_fields(monkeypatch):
+    monkeypatch.setattr(
+        store, "_connect",
+        lambda *_args: pytest.fail("Schema validation must happen before database access"),
+    )
+    snapshot = _snapshot()
+    snapshot["raw_statement"] = "PRIVATE DOCUMENT"
+    _refresh_checksum(snapshot)
+
+    with pytest.raises(ValueError, match="tingkat atas"):
+        store.save_shared_case_snapshot(
+            snapshot, identity=IDENTITY_OWNER, memberships=MEMBERSHIPS
+        )
