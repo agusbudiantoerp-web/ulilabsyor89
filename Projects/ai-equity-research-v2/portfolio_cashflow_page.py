@@ -53,10 +53,13 @@ from report_export_utils import safe_csv_bytes
 
 
 def _audit_cashflow(owner, role, action, resource_type, resource_id, details):
+    """Record an audit event and return whether the write was confirmed."""
     try:
         record_audit_event(owner, role, action, resource_type, resource_id, details=details)
+        return True
     except Exception as exc:
         st.warning(f"Aktivitas selesai, tetapi audit event gagal dicatat ({type(exc).__name__}).")
+        return False
 
 
 def render_portfolio_cashflow() -> None:
@@ -1971,7 +1974,7 @@ def render_portfolio_cashflow() -> None:
                                     snapshot, identity=current_identity,
                                     memberships=casework_memberships,
                                 )
-                                _audit_cashflow(
+                                audit_recorded = _audit_cashflow(
                                     owner, role, "PORTFOLIO_CASE_SNAPSHOT_SHARED",
                                     "portfolio_casework_share", share_id,
                                     {
@@ -1983,7 +1986,15 @@ def render_portfolio_cashflow() -> None:
                                         "read_only": True,
                                     },
                                 )
-                                st.success(f"Snapshot berhasil dibagikan. Share ID: {share_id}")
+                                if audit_recorded:
+                                    st.success(
+                                        f"Snapshot dibagikan dan aktivitas tercatat di audit log. Share ID: {share_id}"
+                                    )
+                                else:
+                                    st.warning(
+                                        f"Snapshot tersimpan dengan Share ID {share_id}, tetapi audit log belum mengonfirmasi pencatatan. "
+                                        "Jangan anggap proses berbagi telah memiliki jejak audit lengkap."
+                                    )
                         elif not evidence_pack_cases:
                             st.info("Belum ada kasus yang dapat dibagikan.")
                         else:
@@ -2026,12 +2037,18 @@ def render_portfolio_cashflow() -> None:
                                         selected_owner_id=owner,
                                     )
                                     if revoked:
-                                        _audit_cashflow(
+                                        audit_recorded = _audit_cashflow(
                                             owner, role, "PORTFOLIO_CASE_SNAPSHOT_REVOKED",
                                             "portfolio_casework_share", selected_revoke_id,
                                             {"scope": "CASE_SNAPSHOT_ONLY", "read_only": True},
                                         )
-                                        st.success("Akses snapshot telah dicabut.")
+                                        if audit_recorded:
+                                            st.success("Akses snapshot dicabut dan aktivitas tercatat di audit log.")
+                                        else:
+                                            st.warning(
+                                                "Akses snapshot sudah dicabut, tetapi audit log belum mengonfirmasi pencatatan. "
+                                                "Status pencabutan berlaku; jejak audit perlu ditinjau."
+                                            )
                                         st.rerun()
                                     else:
                                         st.info("Snapshot sudah dicabut atau tidak ditemukan.")
