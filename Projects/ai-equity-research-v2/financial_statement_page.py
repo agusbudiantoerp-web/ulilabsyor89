@@ -9,7 +9,7 @@ from financial_statement_analyzer import (
 from security_controls import require_permission, record_audit_event
 from financial_statement_bridge import build_equity_review_packet
 from financial_statement_comparison import compare_financial_statement_periods
-from financial_statement_quality import assess_earnings_quality
+from financial_statement_quality import assess_earnings_quality, analyze_earnings_quality_history
 
 
 def _export_excel(result, analysis):
@@ -86,6 +86,67 @@ def _export_pdf(result, analysis):
     doc.build(story)
     return output.getvalue()
 
+
+
+def _export_quality_history_excel(history):
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        pd.DataFrame(history.get("rows") or []).to_excel(writer, sheet_name="Period Trend", index=False)
+        indicator_rows, evidence_rows = [], []
+        for assessment in history.get("assessments") or []:
+            for indicator in assessment.get("indicators") or []:
+                indicator_rows.append({
+                    "Period": assessment.get("reporting_period"),
+                    "Indicator": indicator.get("indicator"), "Value": indicator.get("value"),
+                    "Unit": indicator.get("unit"), "Score": indicator.get("score"),
+                    "Weight (%)": indicator.get("weight"), "Interpretation": indicator.get("interpretation"),
+                })
+                for evidence in indicator.get("evidence") or []:
+                    evidence_rows.append({"Period": assessment.get("reporting_period"), "Indicator": indicator.get("indicator"), **evidence})
+        pd.DataFrame(indicator_rows).to_excel(writer, sheet_name="Indicator Detail", index=False)
+        pd.DataFrame(evidence_rows).to_excel(writer, sheet_name="Source Evidence", index=False)
+        pd.DataFrame({"Methodology limitations": history.get("limitations") or []}).to_excel(writer, sheet_name="Limitations", index=False)
+    return output.getvalue()
+
+
+def _export_quality_history_pdf(history):
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    output = BytesIO()
+    doc = SimpleDocTemplate(output, pagesize=landscape(A4), rightMargin=28, leftMargin=28, topMargin=28, bottomMargin=28)
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph("AI Equity Research · Multi-period Earnings Quality", styles["Title"]),
+        Paragraph(escape("Ticker: " + str(history.get("ticker") or "N/A") + " · Periods: " + str(history.get("period_count"))), styles["Heading2"]),
+        Paragraph("ANALYTICAL SCREEN — REVIEW REQUIRED · Period order supplied by analyst (oldest to newest).", styles["Normal"]),
+        Spacer(1, 10),
+    ]
+    rows = [["Period", "Score", "Coverage", "Rating", "Cash conversion", "Accrual proxy", "Margin Δ (pp)"]]
+    for item in history.get("rows") or []:
+        rows.append([
+            str(item.get("Period")), str(item.get("Quality score")), str(item.get("Coverage (%)")),
+            str(item.get("Rating")), str(item.get("Operating cash flow / net income (x)")),
+            str(item.get("Accrual intensity proxy")), str(item.get("Net margin change (pp)")),
+        ])
+    table = Table(rows, repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163447")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), .3, colors.grey),
+        ("FONTSIZE", (0, 0), (-1, -1), 7), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("PADDING", (0, 0), (-1, -1), 5),
+    ]))
+    story += [table, Spacer(1, 12), Paragraph("Methodology and limitations", styles["Heading2"])]
+    for note in history.get("limitations") or []:
+        story.append(Paragraph("• " + escape(note), styles["BodyText"]))
+    for item in history.get("rows") or []:
+        if item.get("Risk flags"):
+            story.append(Paragraph(escape(str(item.get("Period")) + ": " + str(item.get("Risk flags"))), styles["BodyText"]))
+    doc.build(story)
+    return output.getvalue()
 
 def render_financial_statement_analyzer():
     require_permission(st.session_state.get("_auth_role"), "run_analysis")
@@ -359,6 +420,76 @@ def render_financial_statement_analyzer():
             for note in quality.get("limitations", []):
                 st.write("- " + note)
         st.caption(quality.get("status", "ANALYTICAL SCREEN — REVIEW REQUIRED"))
+
+    st.subheader("Multi-period earnings quality · historical trend")
+    st.caption(
+        "Tambahkan PDF periode yang lebih lama. Urutkan file dari paling lama ke paling baru; "
+        "periode saat ini yang sedang dianalisis otomatis ditempatkan paling akhir."
+    )
+    history_pdfs = st.file_uploader(
+        "Upload historical financial statement PDFs (oldest to newest)",
+        type=["pdf"], accept_multiple_files=True,
+        key="financial_statement_quality_history_upload",
+    )
+    history_period_labels = st.text_input(
+        "Historical period labels, separated by |",
+        placeholder="FY2023 | FY2024 | FY2025",
+        key="financial_statement_quality_history_labels",
+    )
+    history_confirm = st.checkbox(
+        "Saya telah mengurutkan PDF dari periode terlama ke terbaru dan memastikan durasi fiskal serta basis laporan dapat dibandingkan.",
+        value=False, key="financial_statement_quality_history_confirm",
+    )
+    if st.button(
+        "Analyze multi-period earnings quality", type="primary",
+        key="run_financial_statement_quality_history",
+        disabled=not history_pdfs or not history_confirm,
+    ):
+        try:
+            labels = [label.strip() for label in history_period_labels.split("|") if label.strip()]
+            if len(labels) != len(history_pdfs):
+                raise ValueError("Jumlah label periode harus sama dengan jumlah PDF historis.")
+            history_statements = []
+            for historical_pdf, historical_period in zip(history_pdfs, labels):
+                historical_result = extract_financial_statements_pdf(
+                    historical_pdf.getvalue(), company=company, ticker=ticker, market=market,
+                    reporting_period=historical_period, currency=currency, unit=unit,
+                    consolidated=consolidated, enable_ocr=True,
+                )
+                history_statements.append(historical_result)
+            history_statements.append(result)
+            history = analyze_earnings_quality_history(history_statements)
+            st.session_state["financial_statement_quality_history"] = history
+            record_audit_event(
+                st.session_state.get("_auth_subject_id", ""),
+                st.session_state.get("_auth_role", ""),
+                "FINANCIAL_STATEMENT_EARNINGS_QUALITY_HISTORY_ANALYZED",
+                "financial_statement_analyzer",
+                ticker or company or "UNSPECIFIED",
+                details={"document_hashes": history.get("document_hashes"), "period_count": history.get("period_count")},
+            )
+        except Exception as exc:
+            st.error(f"Multi-period analysis tidak dapat dijalankan: {type(exc).__name__}: {exc}")
+    history = st.session_state.get("financial_statement_quality_history") or {}
+    if history and history.get("document_hashes", [])[-1:] == [result.get("document_sha256")]:
+        st.info(
+            f"{history.get('ticker')} · {history.get('period_count')} periods · "
+            f"{history.get('ordering')} · REVIEW REQUIRED"
+        )
+        st.dataframe(pd.DataFrame(history.get("rows") or []), use_container_width=True, hide_index=True)
+        hx, hp = st.columns(2)
+        hx.download_button(
+            "Download multi-period analysis (Excel)", _export_quality_history_excel(history),
+            file_name="earnings_quality_history.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        hp.download_button(
+            "Download multi-period analysis (PDF)", _export_quality_history_pdf(history),
+            file_name="earnings_quality_history.pdf", mime="application/pdf",
+        )
+        with st.expander("Multi-period methodology & limitations"):
+            for note in history.get("limitations") or []:
+                st.write("- " + note)
 
     st.subheader("Financial ratios & cash-flow analysis")
     st.dataframe(pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]), use_container_width=True, hide_index=True)
