@@ -101,3 +101,47 @@ def test_statement_with_multiple_accounts_or_currencies_is_rejected():
     rows.loc[1,"account_id"]="ACC-2"
     with pytest.raises(ValueError,match="satu rekening"):
         normalize_bank_statement(rows)
+
+
+def test_ambiguous_bank_candidates_are_not_matched_arbitrarily():
+    rows = pd.DataFrame([
+        {"date":"2026-11-25","debit":100,"credit":0,"net_amount":-100,"reference":"R1"},
+        {"date":"2026-11-25","debit":100,"credit":0,"net_amount":-100,"reference":"R2"},
+    ])
+    events = [{"date":"2026-11-25","event_type":"BUY","amount":100,"ticker":"BBCA"}]
+    result = reconcile_bank_cash_statement(events, rows, opening_balance=1000,
+                                           date_tolerance_days=0)
+    assert result["matched_count"] == 0
+    assert result["ambiguous_match_count"] == 1
+    assert result["unmatched_bank_count"] == 2
+    assert result["matches"].iloc[0]["status"] == "AMBIGUOUS_MATCH"
+
+
+def test_multiple_ledger_events_competing_for_one_bank_row_are_ambiguous():
+    events = [
+        {"date":"2026-11-25","event_type":"BUY","amount":100,"ticker":"BBCA"},
+        {"date":"2026-11-25","event_type":"FEE","amount":100,"ticker":"BBRI"},
+    ]
+    rows = pd.DataFrame([
+        {"date":"2026-11-25","debit":100,"credit":0,"net_amount":-100,"reference":"R1"},
+    ])
+    result = reconcile_bank_cash_statement(events, rows, opening_balance=1000,
+                                           date_tolerance_days=0)
+    assert result["matched_count"] == 0
+    assert result["ambiguous_match_count"] == 2
+    assert set(result["matches"]["status"]) == {"AMBIGUOUS_MATCH"}
+
+
+def test_one_sided_currency_identity_blocks_cash_matching():
+    result = reconcile_bank_cash_statement([], bank_rows(), opening_balance=1000,
+                                           bank_currency="IDR")
+    assert result["status"] == "CURRENCY_MISMATCH"
+    assert result["currency_verified"] is False
+    assert result["matched_count"] == 0
+
+
+def test_empty_generator_and_iso_date_parse_without_dayfirst_warning():
+    events = (item for item in [])
+    result = reconcile_bank_cash_statement(events, bank_rows(), opening_balance=1000,
+                                           date_tolerance_days=0)
+    assert result["matched_count"] == 0
