@@ -37,6 +37,21 @@ def explain_split_related_position_differences(snapshot_result, corporate_events
             "read_only": True,
             "limitations": ["Bridge split hanya berjalan jika snapshot comparable dan account ID ledger/broker telah cocok dan diverifikasi."],
         }
+    if corporate_events is None:
+        corporate_events = []
+    elif not isinstance(corporate_events, pd.DataFrame):
+        corporate_events = list(corporate_events)
+    if isinstance(corporate_events, pd.DataFrame) and corporate_events.empty:
+        corporate_events = []
+    if isinstance(corporate_events, list) and not corporate_events:
+        return {
+            "status": "NO CORPORATE ACTION EVIDENCE",
+            "details": pd.DataFrame(),
+            "explained_count": 0,
+            "review_count": 0,
+            "read_only": True,
+            "limitations": ["Corporate action calendar kosong; tidak ada bukti split untuk menjelaskan perbedaan posisi."],
+        }
     ledger_date = pd.Timestamp(snapshot_result.get("ledger_as_of_date"))
     broker_date = pd.Timestamp(snapshot_result.get("broker_as_of_date"))
     if pd.isna(ledger_date) or pd.isna(broker_date) or broker_date < ledger_date:
