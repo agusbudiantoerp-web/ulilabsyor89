@@ -85,39 +85,3 @@ jobs:
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
         run: python -m pytest -q -p no:cacheprovider tests
- requirements.txt
-          test -f ../../packages.txt
-          test ! -f packages.txt
-          grep -Fx "tesseract-ocr" ../../packages.txt
-          grep -Fx "poppler-utils" ../../packages.txt
-          grep -Fx "tesseract-ocr-ind" ../../packages.txt
-
-      - name: Install and verify Streamlit Cloud OCR system packages
-        run: |
-          test -f ../../packages.txt
-          grep -Fx "tesseract-ocr" ../../packages.txt
-          grep -Fx "poppler-utils" ../../packages.txt
-          grep -Fx "tesseract-ocr-ind" ../../packages.txt
-          test ! -f packages.txt
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends tesseract-ocr poppler-utils tesseract-ocr-ind
-          command -v tesseract
-          command -v pdftoppm
-          tesseract --list-langs | grep -Fx "eng"
-          tesseract --list-langs | grep -Fx "ind"
-
-      - name: Install application and test dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pip-audit
-
-      - name: Compile all Python modules
-        run: python -m compileall -q .
-
-      - name: Audit Python dependencies
-        run: python -m pip_audit -r requirements.txt
-
-      - name: Run complete test suite
-        env:
-          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
-        run: python -m pytest -q -p no:cacheprovider tests
