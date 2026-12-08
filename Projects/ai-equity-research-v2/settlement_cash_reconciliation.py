@@ -7,6 +7,7 @@ It does not infer settlement calendars or modify the source ledger.
 from __future__ import annotations
 
 import math
+import numbers
 from collections import defaultdict
 from collections.abc import Mapping
 
@@ -16,7 +17,7 @@ from portfolio_cashflow import normalize_events
 
 
 def _as_date(value, label: str) -> pd.Timestamp:
-    if value is None or isinstance(value, bool) or type(value).__name__ in {"bool_", "bool"}:
+    if value is None or isinstance(value, numbers.Number) or isinstance(value, bool) or type(value).__name__ in {"bool_", "bool"}:
         raise ValueError(f"{label} harus berupa tanggal valid.")
     parsed = pd.to_datetime(value, errors="coerce")
     if pd.isna(parsed):
