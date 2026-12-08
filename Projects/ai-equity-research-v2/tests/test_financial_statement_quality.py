@@ -95,3 +95,35 @@ def test_balance_sheet_mismatch_is_flagged_and_reduces_indicator_score():
 def test_invalid_input_is_rejected():
     with pytest.raises(ValueError):
         assess_earnings_quality({})
+
+
+from financial_statement_quality import analyze_earnings_quality_history
+
+
+def test_multi_period_history_preserves_analyst_order_and_period_evidence():
+    oldest = statement("FY2024", "k", full_values(revenue=800, net_income=64, ocf=70))
+    middle = statement("FY2025", "l", full_values(revenue=900, net_income=81, ocf=85))
+    newest = statement("FY2026", "m", full_values(revenue=1000, net_income=100, ocf=120))
+    result = analyze_earnings_quality_history([oldest, middle, newest])
+    assert result["period_count"] == 3
+    assert result["ordering"] == "ANALYST-SUPPLIED OLDEST TO NEWEST"
+    assert [row["Period"] for row in result["rows"]] == ["FY2024", "FY2025", "FY2026"]
+    assert result["rows"][0]["Net margin change (pp)"] is None
+    assert result["rows"][1]["Net margin change (pp)"] == pytest.approx(1.0)
+    assert result["rows"][2]["Net margin change (pp)"] == pytest.approx(1.0)
+    assert result["rows"][2]["Document SHA-256"] == newest["document_sha256"]
+
+
+def test_multi_period_history_requires_at_least_two_distinct_documents():
+    with pytest.raises(ValueError, match="at least two"):
+        analyze_earnings_quality_history([statement("FY2026", "n", full_values())])
+    duplicate = statement("FY2026", "o", full_values())
+    with pytest.raises(ValueError, match="distinct PDF"):
+        analyze_earnings_quality_history([duplicate, duplicate])
+
+
+def test_multi_period_history_rejects_mismatched_units_or_ticker():
+    first = statement("FY2025", "p", full_values())
+    second = statement("FY2026", "q", full_values(), unit="Rp miliar")
+    with pytest.raises(ValueError, match="unit"):
+        analyze_earnings_quality_history([first, second])
