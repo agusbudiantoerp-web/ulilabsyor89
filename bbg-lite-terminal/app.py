@@ -12,18 +12,15 @@ if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 
 import numpy as np, pandas as pd, plotly.graph_objects as go, streamlit as st
-from bbg_engine import core, ecst, ecfc, glco, cpfc, fa, ds, modl, rv
+from bbg_engine import core, ecst, ecfc, glco, cpfc, fa, ds, modl, rv, quality, ui_theme
 
 st.set_page_config(page_title="BBG-Lite Terminal", layout="wide", page_icon="📟")
-st.markdown("""<style>
-.block-container{padding-top:1rem} h1,h2,h3{color:#ffa028} .stTabs [data-baseweb=tab]{font-weight:600}
-div[data-testid=stMetricValue]{color:#ffa028} .tick{background:#111;border:1px solid #333;padding:6px 12px;font-family:monospace;color:#ddd;border-radius:4px}
-</style>""", unsafe_allow_html=True)
+ui_theme.apply_theme()
 
-FUNCS = {"ECST": "World Economic Statistics", "ECFC": "Economic Forecasts", "GLCO": "Global Commodity Prices", "CPFC": "Commodity Price Forecasts",
+FUNCS = {"HOME": "Institutional Command Center", "DQ": "Data Quality & Source Registry", "ECST": "World Economic Statistics", "ECFC": "Economic Forecasts", "GLCO": "Global Commodity Prices", "CPFC": "Commodity Price Forecasts",
          "FA": "Financial Analysis", "DS": "Document Search & Analytics", "MODL": "Company Financials", "RV": "Relative Valuation", "EQRV": "Equity Relative Valuation"}
 ss = st.session_state
-ss.setdefault("func", "ECST")
+ss.setdefault("func", "HOME")
 
 # ----------------------------------------------------------------------------- sidebar
 def _cmd():
@@ -459,4 +456,68 @@ def page_eqrv():
         s = rv.eqrv_vs_self(ticker, None, w, panel); st.dataframe(s["table"].set_index("Metric"), use_container_width=True); export(s["table"], "eqrv_self", "eqv")
         for m, bd in s["bands"].items(): line(bd, f"{m} vs rata-rata & ±1 SD", 260)
 
-{"ECST": page_ecst, "ECFC": page_ecfc, "GLCO": page_glco, "CPFC": page_cpfc, "FA": page_fa, "DS": page_ds, "MODL": page_modl, "RV": page_rv, "EQRV": page_eqrv}[ss.func]()
+
+# =============================================================================== HOME / DATA QUALITY
+def page_home():
+    st.title("Institutional Command Center")
+    st.caption("Cross-market research workspace · evidence-led analytics · human review required")
+    q = fa.ticker_bar(ticker)
+    if "price" in q:
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Selected Security", ticker, q.get("name", ""))
+        m2.metric("Last Price", f"{q['price']:,.2f}", f"{q.get('chg_pct', 0):+.2f}%")
+        m3.metric("Session Change", f"{q.get('chg', 0):+,.2f}", "Yahoo Finance")
+        m4.metric("Quote Currency", q.get("currency", "—"), "Source: Yahoo Finance")
+    else:
+        st.warning(f"Quote untuk {ticker} belum tersedia. Modul riset tetap dapat dibuka; periksa ticker dan log sumber data.")
+    st.markdown("### Research engine overview")
+    st.markdown('<span class="bbg-chip">9 RESEARCH ENGINES</span> &nbsp; <span class="bbg-chip">7 SOURCE FAMILIES</span> &nbsp; <span class="bbg-chip">READ / ANALYZE / EXPORT</span>', unsafe_allow_html=True)
+    modules = list(quality.MODULES)
+    for start in range(0, len(modules), 3):
+        cols = st.columns(3)
+        for col, item in zip(cols, modules[start:start + 3]):
+            code, name, sources, coverage = item
+            with col:
+                st.markdown(f'<div class="bbg-card"><div class="bbg-card-kicker">{code} · ENGINE</div><div class="bbg-card-title">{name}</div><div class="bbg-card-copy">{coverage}<br><br><b>Sources:</b> {sources}</div></div>', unsafe_allow_html=True)
+                if st.button(f"Open {code}", key=f"home_open_{code}", use_container_width=True):
+                    ss.func = code
+                    st.rerun()
+    st.divider()
+    a, b = st.columns(2)
+    with a:
+        st.markdown("#### Operating principles")
+        st.markdown("- Data source and publication lag must remain visible.\n- Estimates and model outputs are not reported as actuals.\n- Human review is required before investment decisions.\n- No order execution or automated investment approval.")
+    with b:
+        st.markdown("#### System readiness")
+        st.metric("Engine packages imported", "9 / 9", "Application startup completed")
+        st.metric("Persistent storage", "Not configured", "Phase 2 implementation")
+        st.metric("Live source validation", "Pending", "Phase 1–3 validation")
+    st.info("This workspace is a research and decision-support system, not a Bloomberg data terminal and not investment advice.")
+
+def page_quality():
+    st.title("Data Quality & Source Registry")
+    st.caption("Transparansi sumber, batasan data, dan diagnostik runtime. Status koneksi tidak diasumsikan hanya dari keberhasilan import.")
+    m, s = quality.module_frame(), quality.source_frame()
+    a, b, c = st.columns(3)
+    a.metric("Research engines", len(m), "Imported at app startup")
+    b.metric("Registered source families", len(s), "Coverage registry")
+    c.metric("Runtime warnings", len(core.LOG), "Current app session")
+    st.subheader("Module coverage registry")
+    st.dataframe(m, use_container_width=True, hide_index=True)
+    st.download_button("Download module registry · CSV", m.to_csv(index=False).encode("utf-8"), "bbg_lite_module_registry.csv", "text/csv")
+    st.subheader("Source registry & limitations")
+    st.dataframe(s, use_container_width=True, hide_index=True)
+    st.download_button("Download source registry · CSV", s.to_csv(index=False).encode("utf-8"), "bbg_lite_source_registry.csv", "text/csv")
+    st.subheader("Runtime diagnostics")
+    logs = quality.classify_log(core.LOG)
+    if logs.empty:
+        st.success("Belum ada warning yang tercatat pada sesi aplikasi ini. Ini bukan bukti bahwa seluruh provider berhasil divalidasi.")
+    else:
+        st.warning(f"{len(logs)} warning tercatat pada sesi ini.")
+        st.dataframe(logs, use_container_width=True, hide_index=True)
+        st.download_button("Download runtime warnings · CSV", logs.to_csv(index=False).encode("utf-8"), "bbg_lite_runtime_warnings.csv", "text/csv")
+    with st.expander("Data classification policy"):
+        st.markdown("- **Actual:** nilai historis yang diterbitkan provider.\n- **Estimate / Forecast:** konsensus analis atau proyeksi institusi.\n- **Model output:** hasil perhitungan engine dengan asumsi yang dapat berubah.\n- **Proxy:** instrumen/seri pengganti ketika seri target tidak tersedia.\n- **Manual input:** data yang diunggah atau dimasukkan pengguna; provenance harus dicatat.")
+    st.info("Pemeriksaan freshness per seri, cross-provider reconciliation, dan immutable audit trail akan ditambahkan pada pengembangan berikutnya; saat ini belum diklaim tersedia.")
+
+{"HOME": page_home, "DQ": page_quality, "ECST": page_ecst, "ECFC": page_ecfc, "GLCO": page_glco, "CPFC": page_cpfc, "FA": page_fa, "DS": page_ds, "MODL": page_modl, "RV": page_rv, "EQRV": page_eqrv}[ss.func]()
