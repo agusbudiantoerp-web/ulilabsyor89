@@ -14,7 +14,7 @@ Last updated: 2026-12-08
 
 ## Automated verification
 
-The PostgreSQL-backed quality gate completed successfully on commit `4bab928fe55c0172d797aa571813ae71d9e84ef6`: **891 passed, 3 subtests passed, 0 skipped**. Python compilation and `pip-audit` also succeeded. The suite includes real PostgreSQL integration checks for backup/restore, schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants.
+The PostgreSQL-backed quality gate completed successfully on commit `7b14adc2ea8791bfd79ec5580403c6a19e48342e`: **891 passed, 3 subtests passed, 0 skipped**. Python compilation and `pip-audit` also succeeded (`No known vulnerabilities found`). CI additionally installed the same OCR system packages declared for Streamlit Cloud and verified the `tesseract` and `pdftoppm` executables plus both `eng` and `ind` language data. The suite includes real PostgreSQL integration checks for backup/restore, schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants.
 
 GitHub Actions provisions an ephemeral PostgreSQL 18 service and sets `AI_EQUITY_RESEARCH_TEST_DATABASE_URL` for the complete test suite. PostgreSQL client tools available on the runner are compatible with the service major version; the real backup/restore round-trip is exercised in CI.
 
