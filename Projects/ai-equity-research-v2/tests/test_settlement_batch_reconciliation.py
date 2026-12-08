@@ -36,7 +36,7 @@ def test_gross_trade_adds_explicit_fee_and_tax_once_to_settlement_batch():
 
 
 def test_net_trade_does_not_double_count_separate_fee_and_tax_rows():
-    result = reconcile_settlement_batches(bank_row(), broker_rows("NET"))
+    result = reconcile_settlement_batches(bank_row(amount=-1000), broker_rows("NET"))
     batch = result["batches"].iloc[0]
     assert batch["expected_net_cash"] == -1012
     assert batch["status"] == "MATCHED_REFERENCE_AMOUNT_DATE"
