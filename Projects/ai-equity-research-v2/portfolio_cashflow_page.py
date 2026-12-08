@@ -296,6 +296,7 @@ def render_portfolio_cashflow() -> None:
                      "matched_count": int(bank_result["matched_count"]),
                      "unmatched_ledger_count": int(bank_result["unmatched_ledger_count"]),
                      "unmatched_bank_count": int(bank_result["unmatched_bank_count"]),
+                     "ambiguous_match_count": int(bank_result["ambiguous_match_count"]),
                      "running_balance_exception_count": int(bank_result["running_balance_exception_count"]),
                      "closing_status": bank_result["closing_status"], "read_only": True},
                 )
@@ -307,11 +308,15 @@ def render_portfolio_cashflow() -> None:
             st.markdown("**Preview mutasi bank (belum disimpan)**")
             st.dataframe(bank_preview, use_container_width=True, hide_index=True)
         if bank_report:
-            st.caption(f"Status: {bank_report['status']} · Account verified: {bank_report['account_verified']} · Currency comparable: {bank_report['currency_comparable']}")
-            b1, b2, b3 = st.columns(3)
+            st.caption(f"Status: {bank_report['status']} · Account verified: {bank_report['account_verified']} · Currency verified: {bank_report['currency_verified']}")
+            b1, b2, b3, b4 = st.columns(4)
             b1.metric("Saldo akhir terhitung", f"{bank_report['calculated_closing_balance']:,.2f}")
             b2.metric("Mutasi cocok", bank_report["matched_count"])
-            b3.metric("Mutasi bank belum cocok", bank_report["unmatched_bank_count"])
+            b3.metric("Pencocokan ambigu", bank_report["ambiguous_match_count"])
+            b4.metric("Mutasi bank belum cocok", bank_report["unmatched_bank_count"])
+            if bank_report["matches"] is not None and not bank_report["matches"].empty:
+                st.markdown("**Hasil pencocokan ke ledger**")
+                st.dataframe(bank_report["matches"], use_container_width=True, hide_index=True)
             st.metric("Saldo akhir resmi", bank_report["reported_closing_balance"] if bank_report["reported_closing_balance"] is not None else "Tidak diberikan")
             st.caption(f"Status closing balance: {bank_report['closing_status']} · Selisih: {bank_report['closing_difference'] if bank_report['closing_difference'] is not None else '—'}")
             st.markdown("**Pencocokan ledger ↔ bank**")
