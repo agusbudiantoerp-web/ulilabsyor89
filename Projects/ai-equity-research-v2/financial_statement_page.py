@@ -15,7 +15,8 @@ def _export_excel(result, analysis):
     metrics = []
     for key, item in result["metrics"].items():
         metrics.append({
-            "Field": DISPLAY_NAMES.get(key, key), "Reported value": item["reported_value"],\n            "Normalized value": item["normalized_value"], "Normalization": item["normalization_status"],
+            "Field": DISPLAY_NAMES.get(key, key), "Reported value": item["reported_value"],
+            "Normalized value": item["normalized_value"], "Normalization": item["normalization_status"],
             "Page": item["page"], "Source line": item["source_line"],
             "Confidence": item["confidence"], "Method": item["extraction_method"],
         })
@@ -156,11 +157,13 @@ def render_financial_statement_analyzer():
         col.metric(name.replace("_", " ").title(), status)
     rows = [{
         "Financial line item": DISPLAY_NAMES.get(key, key),
-        "Reported value": item["reported_value"],\n        "Normalized value": item["normalized_value"], "Normalization": item["normalization_status"], "PDF page": item["page"],
+        "Reported value": item["reported_value"],
+        "Normalized value": item["normalized_value"], "Normalization": item["normalization_status"], "PDF page": item["page"],
         "Source text": item["source_line"], "Confidence": item["confidence"],
         "Method": item["extraction_method"],
     } for key, item in result["metrics"].items()]
-    st.caption("Reported value mempertahankan angka PDF. Normalized value hanya dikalikan skala eksplisit (ribu/juta/miliar); tidak ada konversi mata uang.")\n    st.subheader("Extracted financial statements")
+    st.caption("Reported value mempertahankan angka PDF. Normalized value hanya dikalikan skala eksplisit (ribu/juta/miliar); tidak ada konversi mata uang.")
+    st.subheader("Extracted financial statements")
     if rows:
         st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     else:
