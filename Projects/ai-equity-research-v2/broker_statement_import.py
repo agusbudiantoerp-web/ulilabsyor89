@@ -24,6 +24,7 @@ ALIASES = {
     "account_id": {"account id", "account number", "client code", "no rekening", "nomor rekening", "kode nasabah"},
     "currency": {"currency", "ccy", "mata uang", "valuta"},
     "settlement_date": {"settlement date", "settle date", "tanggal settlement", "tgl settlement"},
+    "amount_basis": {"amount basis", "cash amount basis", "nominal basis", "basis nominal", "gross net", "gross/net"},
 }
 EVENT_ALIASES = {
     "BUY": "BUY", "B": "BUY", "BELI": "BUY", "PURCHASE": "BUY",
@@ -151,6 +152,13 @@ def normalize_broker_statement(source, *, locale: str = "auto") -> dict:
                 item[field] = abs(_number(row[mapping[field]], locale))
         if "notes" in mapping and pd.notna(row[mapping["notes"]]):
             item["notes"] = str(row[mapping["notes"]])
+        if "amount_basis" in mapping and pd.notna(row[mapping["amount_basis"]]):
+            basis = str(row[mapping["amount_basis"]]).strip().upper()
+            if basis not in {"GROSS", "NET"}:
+                raise ValueError(f"Basis nominal baris {row_number + 2} harus GROSS atau NET.")
+            item["amount_basis"] = basis
+        else:
+            item["amount_basis"] = "UNKNOWN"
         for field in ("broker_order_id", "settlement_reference", "account_id", "currency"):
             if field in mapping and pd.notna(row[mapping[field]]):
                 value = str(row[mapping[field]]).strip()
@@ -174,7 +182,8 @@ def normalize_broker_statement(source, *, locale: str = "auto") -> dict:
         "warnings": [
             "Nominal dibaca sebagai nilai absolut; parser tidak menentukan apakah kolom amount merupakan gross atau net.",
             "Biaya dan pajak hanya dipertahankan sebagai event eksplisit; parser tidak menghitungnya dari nilai transaksi.",
-            "Order ID, settlement reference, account ID, currency, dan settlement date dipertahankan bila tersedia; tidak dibuat bila kosong.",
+            "Order ID, settlement reference, account ID, currency, settlement date, dan amount_basis dipertahankan bila tersedia.",
+            "Untuk rekonsiliasi batch, amount_basis transaksi BUY/SELL harus eksplisit GROSS atau NET; UNKNOWN tidak dihitung.",
             "Konversi mata uang dan konfirmasi settlement oleh broker/kustodian tidak dilakukan.",
             "Periksa preview sebelum membandingkan; hasil import tidak menulis ke ledger.",
         ],
