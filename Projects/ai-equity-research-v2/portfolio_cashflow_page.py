@@ -22,6 +22,7 @@ from portfolio_snapshot_reconciliation import (
 )
 from broker_statement_import import normalize_broker_statement
 from bank_cash_statement_reconciliation import normalize_bank_statement, reconcile_bank_cash_statement
+from broker_bank_reference_linkage import link_bank_references_to_broker
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
 from security_controls import record_audit_event, require_permission
@@ -327,6 +328,31 @@ def render_portfolio_cashflow() -> None:
             st.dataframe(bank_report["running_balance_checks"], use_container_width=True, hide_index=True)
             for warning in bank_report["warnings"]:
                 st.warning(warning)
+            broker_evidence = st.session_state.get("portfolio_broker_reconciliation_details")
+            if isinstance(bank_preview, pd.DataFrame) and isinstance(broker_evidence, pd.DataFrame):
+                linkage = link_bank_references_to_broker(bank_preview, broker_evidence)
+                st.markdown("**Tautan reference bank ↔ bukti broker**")
+                st.caption(
+                    f"Status: {linkage['status']} · Reference linked: {linkage['linked_count']} · "
+                    f"Ambiguous: {linkage['ambiguous_count']} · Unlinked/unverified: {linkage['unlinked_count']}"
+                )
+                st.dataframe(linkage["details"], use_container_width=True, hide_index=True)
+                st.download_button(
+                    "Unduh bank-broker reference linkage CSV",
+                    safe_csv_bytes(linkage["details"]),
+                    file_name="bank_broker_reference_linkage.csv",
+                    mime="text/csv",
+                    key="portfolio_bank_broker_linkage_download",
+                    on_click=lambda: _audit_cashflow(
+                        owner, role, "BANK_BROKER_REFERENCE_LINKAGE_EXPORT",
+                        "bank_broker_reference_linkage", "cashflow_ledger",
+                        {"linked_count": linkage["linked_count"],
+                         "ambiguous_count": linkage["ambiguous_count"],
+                         "unlinked_count": linkage["unlinked_count"]},
+                    ),
+                )
+                for limitation in linkage["limitations"]:
+                    st.caption(limitation)
 
     if not events.empty:
         st.markdown("**Rekonsiliasi saldo kas & saham**")
