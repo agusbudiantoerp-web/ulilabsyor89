@@ -585,6 +585,11 @@ def page_investment():
                 export(sens,"dcf_sensitivity","dcf_sensitivity")
                 ss.last_dcf=sens.reset_index().to_dict(orient="records")
             except Exception as e: st.error(str(e))
+        if ss.get("last_dcf") and st.button("Save latest DCF sensitivity to workspace",disabled=not bool(workspace.database_url())):
+            config={"fcf0":fcf,"shares":shares,"net_debt":debt,"years":int(years),"terminal_growth":tg}
+            version=workspace.register_model("generic-dcf-sensitivity",config) or "dcf-sensitivity-v1"
+            workspace.save_analysis(ticker,"INVESTMENT_INTELLIGENCE","MODEL_OUTPUT",{"assumptions":config,"sensitivity":ss.last_dcf},version)
+            st.success("DCF sensitivity and model fingerprint saved to PostgreSQL.")
     with tab2:
         c=st.columns(3)
         revenue=c[0].number_input("Base revenue", min_value=0.0, value=10000.0, step=500.0)
@@ -602,6 +607,11 @@ def page_investment():
         scen=pd.DataFrame(scenarios).set_index("Scenario")
         st.dataframe(scen.style.format("{:,.2f}"),use_container_width=True)
         export(scen,"scenario_valuation","scenario_valuation")
+        if st.button("Save scenario analysis to workspace",disabled=not bool(workspace.database_url())):
+            config={"base_revenue":revenue,"shares":sh,"net_debt":nd,"scenarios":scenarios}
+            version=workspace.register_model("ev-ebitda-scenario",config) or "scenario-v1"
+            workspace.save_analysis(ticker,"INVESTMENT_INTELLIGENCE","MODEL_OUTPUT",{"assumptions":config,"results":scenarios},version)
+            st.success("Scenario analysis and model fingerprint saved to PostgreSQL.")
     with tab3:
         st.markdown("Upload CSV with columns `actual`, `forecast`, and optionally `model`. Include one matched observation per period.")
         uploaded=st.file_uploader("Forecast validation CSV",type=["csv"],key="forecast_accuracy_upload")
