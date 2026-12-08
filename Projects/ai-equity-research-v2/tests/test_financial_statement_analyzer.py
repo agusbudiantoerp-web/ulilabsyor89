@@ -4,7 +4,7 @@ import pytest
 from pypdf import PdfWriter
 
 from financial_statement_analyzer import (
-    _number, analyze_financial_statements, extract_financial_statements_pdf,
+    _number, _unit_scale, analyze_financial_statements, extract_financial_statements_pdf,
 )
 
 
@@ -18,6 +18,38 @@ def make_pdf(text: str) -> bytes:
         y -= 18
     pdf.save()
     return output.getvalue()
+
+
+def test_explicit_statement_units_are_normalized_without_overwriting_reported_values():
+    assert _unit_scale("Rp juta") == (1_000_000, "NORMALIZED — reported scale only; currency not converted")
+    assert _unit_scale("USD millions") == (1_000_000, "NORMALIZED — reported scale only; currency not converted")
+    assert _unit_scale("Rp miliar") == (1_000_000_000, "NORMALIZED — reported scale only; currency not converted")
+    assert _unit_scale("As stated in report")[0] is None
+    assert _unit_scale("Other / not stated")[0] is None
+
+
+def test_extraction_preserves_reported_value_and_adds_explicit_normalized_value():
+    result = extract_financial_statements_pdf(
+        make_pdf("Income Statement\\nRevenue 125\\nNet income 25"),
+        currency="IDR", unit="Rp juta", enable_ocr=False,
+    )
+    revenue = result["metrics"]["revenue"]
+    assert revenue["value"] == 125
+    assert revenue["reported_value"] == 125
+    assert revenue["normalized_value"] == 125_000_000
+    assert result["unit_scale_multiplier"] == 1_000_000
+    assert "currency not converted" in revenue["normalization_status"]
+
+
+def test_unknown_or_ambiguous_unit_never_creates_normalized_values():
+    result = extract_financial_statements_pdf(
+        make_pdf("Income Statement\\nRevenue 125"),
+        currency="Other / not stated", unit="As stated in report", enable_ocr=False,
+    )
+    revenue = result["metrics"]["revenue"]
+    assert revenue["value"] == 125
+    assert revenue["normalized_value"] is None
+    assert result["unit_scale_multiplier"] is None
 
 
 def test_number_parser_handles_indonesian_and_us_formats():
