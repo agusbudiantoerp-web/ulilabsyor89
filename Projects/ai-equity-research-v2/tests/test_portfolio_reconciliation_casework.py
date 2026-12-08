@@ -158,3 +158,24 @@ def test_case_update_deduplicates_references_and_rejects_secrets(monkeypatch):
             "IN_REVIEW", note="Periksa ulang",
             evidence_refs=[f"doc-{i}" for i in range(21)],
         )
+
+
+
+def test_case_id_remains_stable_when_source_status_changes():
+    before = pd.DataFrame([{
+        "source": "BROKER_BANK_REFERENCE",
+        "evidence_layer": "details",
+        "status": "NO_SHARED_REFERENCE",
+        "priority": "WARNING",
+        "reference": "BANK-REF-5",
+        "ticker": "BBRI",
+    }])
+    after = before.copy()
+    after.loc[0, "status"] = "REFERENCE_LINKED — NOT BROKER CONFIRMED"
+    after.loc[0, "priority"] = "MATCHED"
+    # A matched source row is no longer an open case; the evidence identity
+    # remains deterministic when the case is catalogued before resolution.
+    after.loc[0, "priority"] = "REVIEW"
+    first = casework.build_reconciliation_case_catalog(before)
+    second = casework.build_reconciliation_case_catalog(after)
+    assert first.iloc[0]["case_id"] == second.iloc[0]["case_id"]
