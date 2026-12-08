@@ -149,3 +149,28 @@ def test_scanned_pdf_ocr_extracts_review_only_values_when_system_tools_exist():
     assert result["analyst_review_required"] is True
     assert result["status"] == "REVIEW REQUIRED"
 
+def test_specific_financial_labels_are_not_captured_by_shorter_overlapping_labels():
+    pdf = make_pdf("""Income Statement
+Revenue 10000
+Cost of revenue 6000
+Gross profit 4000
+Operating income 2000
+Net income 1000
+Balance Sheet
+Total current assets 5000
+Total assets 20000
+Total current liabilities 2500
+Total liabilities 12000
+Total equity 8000
+""")
+    result = extract_financial_statements_pdf(pdf, enable_ocr=False)
+    metrics = result["metrics"]
+    assert metrics["revenue"]["value"] == 10000
+    assert metrics["cost_of_revenue"]["value"] == 6000
+    assert metrics["gross_profit"]["value"] == 4000
+    assert metrics["operating_income"]["value"] == 2000
+    assert metrics["current_assets"]["value"] == 5000
+    assert metrics["total_assets"]["value"] == 20000
+    assert metrics["current_liabilities"]["value"] == 2500
+    assert metrics["total_liabilities"]["value"] == 12000
+
