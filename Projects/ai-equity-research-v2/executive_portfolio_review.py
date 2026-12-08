@@ -74,6 +74,8 @@ def build_executive_portfolio_review(
                 if value is not None and value >= 0:
                     exposure_rows.append({
                         "ticker": str(row.get("Ticker") or "").strip().upper(),
+                        "market": str(row.get("Market") or "").strip().upper(),
+                        "sector": str(row.get("Sector") or "").strip(),
                         "currency": str(row.get("Currency") or "").strip().upper(),
                         "market_value": value,
                         "weight_within_currency_pct": _finite(row.get("Weight within currency %")),
