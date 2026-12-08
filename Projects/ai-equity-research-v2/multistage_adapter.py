@@ -47,6 +47,20 @@ def calculate_multistage_dcf(
         if any(fragment.lower() in str(warning).lower() for fragment in critical_data_warning_fragments)
     ]
 
+    # Critical source-period/currency/statement gaps must be surfaced before
+    # downstream model prerequisites are checked. This keeps the review
+    # decision explicit and prevents an unrelated missing input from hiding it.
+    if critical_data_warnings and not allow_data_quality_override:
+        return {
+            "available": False,
+            "review_status": "REVIEW REQUIRED",
+            "reason": "Requires Manual Review: " + " ".join(critical_data_warnings),
+            "warnings": [],
+            "critical_data_quality_warnings": critical_data_warnings,
+            "data_quality_warnings": informational_warnings,
+            "data_quality_override": False,
+        }
+
     sector = str(data.get("sector", "")).lower()
     industry = str(data.get("industry", "")).lower()
 
