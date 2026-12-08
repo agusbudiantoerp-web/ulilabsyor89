@@ -23,6 +23,14 @@ SOURCES = [
     ("Manual CSV / PDF", "User-provided estimates, consensus and research documents", "Requires source, date and analyst/provenance checks"),
 ]
 
+WORKFLOWS = [
+    ("Data Governance", "Freshness, provenance, actual/estimate labels and manual cross-source reconciliation"),
+    ("Investment Intelligence", "DCF sensitivity, scenario valuation, forecast error metrics and model comparison"),
+    ("Portfolio Intelligence", "Exposure, concentration, drawdown, stress tests and indicative risk attribution"),
+    ("Permanent Workspace", "PostgreSQL watchlist, thesis, documents, analysis history and audit trail"),
+    ("Institutional Reporting", "Executive PDF, spreadsheet export and model-version fingerprints"),
+]
+
 def module_frame():
     return pd.DataFrame(MODULES, columns=["Module", "Name", "Primary sources", "Coverage"])
 
