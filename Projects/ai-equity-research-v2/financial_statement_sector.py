@@ -108,7 +108,32 @@ def validate_sector_metric_entry(
         "value": float(value),
         "unit": unit_name,
         "source_page": source_page,
+        "page_count": page_count,
         "source_line": source,
         "document_sha256": digest,
         "status": "REVIEW REQUIRED — NOT VERIFIED",
     }
+
+
+def append_sector_metric_entry(existing_entries: list[dict], entry: dict) -> list[dict]:
+    """Append a sector metric once per document, metric and source page."""
+    if not isinstance(entry, dict):
+        raise ValueError("Sector metric entry must be a dictionary.")
+    identity = (
+        str(entry.get("document_sha256") or "").lower(),
+        str(entry.get("sector") or ""),
+        str(entry.get("metric") or ""),
+        entry.get("source_page"),
+    )
+    if not identity[0] or not identity[1] or not identity[2] or identity[3] is None:
+        raise ValueError("Sector metric entry is missing its deduplication identity.")
+    for existing in existing_entries or []:
+        existing_identity = (
+            str(existing.get("document_sha256") or "").lower(),
+            str(existing.get("sector") or ""),
+            str(existing.get("metric") or ""),
+            existing.get("source_page"),
+        )
+        if existing_identity == identity:
+            raise ValueError("This sector metric is already recorded for the same document and source page.")
+    return [*(existing_entries or []), dict(entry)]
