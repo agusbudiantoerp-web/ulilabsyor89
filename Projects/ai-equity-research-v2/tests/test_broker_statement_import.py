@@ -99,3 +99,27 @@ def test_auto_locale_preserves_two_digit_decimal_values():
     row = result["events"].iloc[0]
     assert row["amount"] == pytest.approx(1234.56)
     assert row["price"] == pytest.approx(617.28)
+
+
+
+def test_preserves_broker_order_settlement_account_currency_and_settlement_date():
+    csv_text = (
+        "Trade Date,Type,Amount,Ticker,Qty,Price,Order ID,Settlement Reference,Account ID,Currency,Settlement Date\\n"
+        "2026-11-25,BUY,1000,BBCA,10,100,ORD-778,SET-991,ACC-01,IDR,2026-11-27\\n"
+    )
+    result = normalize_broker_statement(csv_text, locale="en")
+    row = result["events"].iloc[0]
+    assert row["broker_order_id"] == "ORD-778"
+    assert row["settlement_reference"] == "SET-991"
+    assert row["account_id"] == "ACC-01"
+    assert row["currency"] == "IDR"
+    assert row["settlement_date"] == pd.Timestamp("2026-11-27")
+
+
+def test_rejects_invalid_explicit_settlement_date():
+    csv_text = (
+        "date,type,amount,ticker,quantity,price,settlement date\\n"
+        "2026-11-25,BUY,1000,BBCA,10,100,not-a-date\\n"
+    )
+    with pytest.raises(ValueError, match="Tanggal settlement"):
+        normalize_broker_statement(csv_text, locale="en")
