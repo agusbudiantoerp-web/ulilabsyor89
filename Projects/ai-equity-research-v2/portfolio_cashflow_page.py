@@ -481,6 +481,8 @@ def render_portfolio_cashflow() -> None:
         broker_cash = c1.number_input("Saldo kas broker", min_value=0.0, value=0.0, key="snapshot_broker_cash")
         broker_currency = c2.selectbox("Mata uang broker", ["IDR", "USD"], key="snapshot_broker_currency")
         broker_date = st.date_input("Tanggal cut-off broker", key="snapshot_broker_date")
+        ledger_account_id = st.text_input("ID rekening ledger (opsional)", key="snapshot_ledger_account_id").strip()
+        broker_account_id = st.text_input("ID rekening broker (opsional)", key="snapshot_broker_account_id").strip()
         holdings_raw = st.text_area(
             "Holdings broker (TICKER,SHARES per baris)", value="",
             key="snapshot_broker_holdings", help="Contoh format: BBCA,100 lalu TLKM,50. Masukkan jumlah saham, bukan nilai pasar.",
@@ -529,6 +531,7 @@ def render_portfolio_cashflow() -> None:
                     ledger_currency=ledger_currency, broker_currency=broker_currency,
                     ledger_as_of_date=ledger_date, broker_as_of_date=broker_date,
                     cash_tolerance=cash_tol, shares_tolerance=share_tol, date_tolerance_days=int(date_tol),
+                    ledger_account_id=ledger_account_id, broker_account_id=broker_account_id,
                 )
                 exception_report = classify_snapshot_exceptions(result["details"])
                 st.session_state["snapshot_broker_details"] = exception_report["details"].copy()
@@ -536,6 +539,7 @@ def render_portfolio_cashflow() -> None:
                     key: result[key] for key in (
                         "status", "cash_difference", "matched_count", "exception_count",
                         "warnings", "method", "ledger_currency", "broker_currency",
+                        "ledger_account_id", "broker_account_id", "account_verified",
                         "ledger_as_of_date", "broker_as_of_date", "date_difference_days",
                         "comparable", "read_only",
                     )
@@ -553,6 +557,9 @@ def render_portfolio_cashflow() -> None:
                         "comparable": bool(result["comparable"]),
                         "ledger_currency": str(result["ledger_currency"]),
                         "broker_currency": str(result["broker_currency"]),
+                        "ledger_account_id": result["ledger_account_id"],
+                        "broker_account_id": result["broker_account_id"],
+                        "account_verified": bool(result["account_verified"]),
                         "ledger_as_of_date": str(result["ledger_as_of_date"]),
                         "broker_as_of_date": str(result["broker_as_of_date"]),
                         "date_difference_days": int(result["date_difference_days"]),
@@ -580,6 +587,8 @@ def render_portfolio_cashflow() -> None:
             st.caption(
                 f"Cut-off ledger: {summary['ledger_as_of_date']} ({summary['ledger_currency']}) · "
                 f"Snapshot broker: {summary['broker_as_of_date']} ({summary['broker_currency']}) · "
+                f"Rekening ledger/broker: {summary.get('ledger_account_id') or 'belum diisi'} / {summary.get('broker_account_id') or 'belum diisi'} · "
+                f"Account verified: {summary.get('account_verified', False)} · "
                 f"Selisih tanggal: {summary['date_difference_days']} hari · "
                 f"Event ledger yang digunakan: {summary['ledger_event_count']}"
             )
