@@ -108,7 +108,7 @@ def test_ambiguous_bank_candidates_are_not_matched_arbitrarily():
         {"date":"2026-11-25","debit":100,"credit":0,"net_amount":-100,"reference":"R1"},
         {"date":"2026-11-25","debit":100,"credit":0,"net_amount":-100,"reference":"R2"},
     ])
-    events = [{"date":"2026-11-25","event_type":"BUY","amount":100,"ticker":"BBCA"}]
+    events = [{"date":"2026-11-25","event_type":"BUY","amount":100,"ticker":"BBCA","quantity":1,"price":100}]
     result = reconcile_bank_cash_statement(events, rows, opening_balance=1000,
                                            date_tolerance_days=0)
     assert result["matched_count"] == 0
@@ -119,7 +119,7 @@ def test_ambiguous_bank_candidates_are_not_matched_arbitrarily():
 
 def test_multiple_ledger_events_competing_for_one_bank_row_are_ambiguous():
     events = [
-        {"date":"2026-11-25","event_type":"BUY","amount":100,"ticker":"BBCA"},
+        {"date":"2026-11-25","event_type":"BUY","amount":100,"ticker":"BBCA","quantity":1,"price":100},
         {"date":"2026-11-25","event_type":"FEE","amount":100,"ticker":"BBRI"},
     ]
     rows = pd.DataFrame([
