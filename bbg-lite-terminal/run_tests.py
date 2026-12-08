@@ -69,4 +69,27 @@ def ds_t():
     r = ds.search('"net interest margin" -digital', docs); r2 = ds.search("sustainability OR margin", docs)
     ds.add_alert("NPL", "BBCA"); return (len(docs), len(r), len(r2), ds.trends(["margin"], docs).shape, ds.ask("what is NIM margin?", docs)["answer"][:40], ds.check_alerts())
 t("ds", ds_t)
+
+# Institutional workflow analytics tests
+from bbg_engine import analytics, governance
+
+t("governance freshness", lambda: governance.assess_freshness(pd.DataFrame([
+    {"indicator":"CPI","period":"2026-11","provider":"BPS","observed_at":"2026-12-07","frequency":"monthly","classification":"ACTUAL","value":2.1}
+]), as_of="2026-12-08T00:00:00Z")["status"].iloc[0])
+t("governance reconciliation", lambda: governance.reconcile(pd.DataFrame([
+    {"indicator":"CPI","period":"2026-11","provider":"BPS","value":2.1},
+    {"indicator":"CPI","period":"2026-11","provider":"FRED","value":2.11}
+]), 2.0)["status"].iloc[0])
+t("governance classification", lambda: governance.classify_observation("forecast"))
+t("dcf sensitivity", lambda: analytics.dcf_sensitivity(1000,100).shape)
+t("scenario valuation", lambda: analytics.scenario_valuation(10000,0.08,0.2,7,1000)["value_per_share"])
+t("forecast accuracy", lambda: analytics.forecast_accuracy(pd.DataFrame({"actual":[100,110],"forecast":[102,108]}))["RMSE"])
+t("model comparison", lambda: analytics.compare_models(pd.DataFrame({"actual":[100,110,100,110],"forecast":[102,108,105,105],"model":["A","A","B","B"]})).shape)
+positions=pd.DataFrame({"ticker":["AAA","BBB"],"market_value":[60,40],"sector":["Banks","Energy"]})
+t("portfolio exposure", lambda: analytics.portfolio_exposure(positions)[2])
+returns=pd.DataFrame({"AAA":[0.01,-0.02,0.015,0.01],"BBB":[0.005,-0.01,0.01,-0.005]})
+t("portfolio drawdown", lambda: analytics.drawdown_stats(returns)[1]["max_drawdown_pct"])
+t("portfolio risk attribution", lambda: analytics.risk_attribution(returns,{"AAA":0.6,"BBB":0.4}).shape)
+t("portfolio stress", lambda: analytics.stress_test(positions,{"Banks":-10,"Energy":-20})["pnl_stress"].sum())
+
 print(f"\n{ok} passed"); print("LOG tail:", core.LOG[-5:])
