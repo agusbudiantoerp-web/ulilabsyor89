@@ -344,3 +344,54 @@ def test_evidence_pack_export_attestation_rejects_tampered_pack_and_malformed_ev
             owner_id="owner-1", actor_role="analyst",
             case_id="case-08", audit_events=object(),
         )
+
+
+
+def test_case_update_captures_only_matching_verified_oidc_reviewer(monkeypatch):
+    captured = {}
+    monkeypatch.setattr(
+        casework, "record_audit_event",
+        lambda *args, **kwargs: captured.update(args=args, kwargs=kwargs) or 91,
+    )
+    principal = "https://issuer.example|subject-123"
+    casework.record_reconciliation_case_update(
+        principal, "analyst", {"case_id": "case-oidc"}, "IN_REVIEW",
+        note="Review dimulai", reviewer_principal_id=principal,
+    )
+    details = captured["kwargs"]["details"]
+    assert details["reviewer_identity_verified"] is True
+    assert details["reviewer_identity_source"] == "VERIFIED_STREAMLIT_OIDC_ISS_SUB"
+    assert len(details["reviewer_principal_fingerprint"]) == 16
+    assert principal not in json.dumps(details)
+
+    casework.record_reconciliation_case_update(
+        principal, "analyst", {"case_id": "case-legacy"}, "IN_REVIEW",
+        note="Review tanpa identity binding",
+        reviewer_principal_id="https://other.example|subject-999",
+    )
+    assert captured["kwargs"]["details"]["reviewer_identity_verified"] is False
+
+
+def test_case_history_preserves_verified_reviewer_provenance(monkeypatch):
+    principal = "https://issuer.example|subject-456"
+    import hashlib
+    details = {
+        "case_id": "case-reviewer",
+        "case_status": "RESOLVED",
+        "reviewer_identity_verified": True,
+        "reviewer_principal_fingerprint": hashlib.sha256(principal.encode()).hexdigest()[:16],
+        "reviewer_identity_source": "VERIFIED_STREAMLIT_OIDC_ISS_SUB",
+    }
+    events = [{
+        "id": 101, "actor_id": principal, "actor_role": "portfolio_manager",
+        "occurred_at": "2026-12-08T10:00:00+00:00",
+        "resource_type": "portfolio_reconciliation_case",
+        "action": "PORTFOLIO_RECONCILIATION_CASE_UPDATE",
+        "details_json": json.dumps(details),
+    }]
+    monkeypatch.setattr(casework, "list_audit_events", lambda **kwargs: events)
+    result = casework.list_reconciliation_casework(principal, "portfolio_manager")
+    row = result["history"].iloc[0]
+    assert row["reviewer_identity_verified"] is True
+    assert row["actor_role"] == "portfolio_manager"
+    assert row["reviewer_principal_fingerprint"] == details["reviewer_principal_fingerprint"]
