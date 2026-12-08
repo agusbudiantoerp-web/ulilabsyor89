@@ -87,3 +87,11 @@ def test_same_snapshot_date_has_no_intervening_split_window():
     data["broker_as_of_date"] = data["ledger_as_of_date"]
     result = explain_split_related_position_differences(data, split_event())
     assert result["status"] == "NO INTERVENING CORPORATE ACTION WINDOW"
+
+
+
+def test_empty_corporate_action_calendar_is_a_safe_no_evidence_result():
+    result = explain_split_related_position_differences(snapshot(), [])
+    assert result["status"] == "NO CORPORATE ACTION EVIDENCE"
+    assert result["details"].empty
+    assert result["explained_count"] == 0
