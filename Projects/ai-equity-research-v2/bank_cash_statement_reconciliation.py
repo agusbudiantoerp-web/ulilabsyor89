@@ -160,11 +160,11 @@ def reconcile_bank_cash_statement(events, bank_rows, *, opening_balance, reporte
     account_left=str(ledger_account_id or "").strip()
     account_right=str(bank_account_id or "").strip()
     account_verified=bool(account_left and account_right and account_left.casefold()==account_right.casefold())
-    account_ok=(not account_left and not account_right) or account_verified
+    account_ok=account_verified
     ccy_left=str(ledger_currency or "").strip().upper()
     ccy_right=str(bank_currency or "").strip().upper()
     currency_verified=bool(ccy_left and ccy_right and ccy_left==ccy_right)
-    currency_ok=(not ccy_left and not ccy_right) or currency_verified
+    currency_ok=currency_verified
     if isinstance(events,pd.DataFrame):
         ledger_source=events
     else:
@@ -235,9 +235,12 @@ def reconcile_bank_cash_statement(events, bank_rows, *, opening_balance, reporte
                   "expected_cash_flow":x["signed_amount"],"bank_date":None,"bank_net_amount":None,
                   "date_gap_days":None,"status":"NOT_COMPARABLE"} for x in expected]
     unmatched=bank.loc[~bank["matched"]].copy()
-    if not account_ok: reason="ACCOUNT_MISMATCH_OR_UNVERIFIED"
-    elif not currency_ok: reason="CURRENCY_MISMATCH"
-    else: reason="COMPARABLE"
+    if not account_ok:
+        reason = "ACCOUNT_MISMATCH" if account_left and account_right else "ACCOUNT_ID_UNVERIFIED"
+    elif not currency_ok:
+        reason = "CURRENCY_MISMATCH" if ccy_left and ccy_right else "CURRENCY_UNVERIFIED"
+    else:
+        reason = "COMPARABLE"
     balance_frame=pd.DataFrame(balance_checks)
     return {"status":reason,"account_verified":account_verified,"currency_comparable":currency_ok,
             "currency_verified":currency_verified,
