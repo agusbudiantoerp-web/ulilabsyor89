@@ -88,3 +88,23 @@ def test_empty_inputs_are_safe():
     result = reconcile_settlement_batches(pd.DataFrame(), pd.DataFrame())
     assert result["status"] == "INSUFFICIENT_DATA"
     assert result["matched_count"] == 0
+
+
+
+def test_one_bank_movement_cannot_match_two_nearby_settlement_batches():
+    rows = broker_rows("GROSS").iloc[[0]].copy()
+    second = rows.copy()
+    second["settlement_reference"] = "SET-1"
+    second["settlement_date"] = "2026-11-28"
+    second["ticker"] = "BBRI"
+    second["amount"] = 1000
+    combined = pd.concat([rows, second], ignore_index=True)
+    result = reconcile_settlement_batches(
+        bank_row(amount=-1000, date="2026-11-27"), combined,
+        date_tolerance_days=1,
+    )
+    assert len(result["batches"]) == 2
+    assert set(result["batches"]["status"]) == {"AMBIGUOUS_BATCH"}
+    assert result["matched_count"] == 0
+    assert result["ambiguous_count"] == 2
+    assert result["unmatched_bank_count"] == 1
