@@ -47,7 +47,7 @@ def link_bank_references_to_broker(bank_rows, broker_details):
             broker_account = _value(selected.get("broker_account_id"))
             bank_currency = _value(row.get("currency")).upper()
             broker_currency = _value(selected.get("broker_currency")).upper()
-            if bool(bank_account) != bool(broker_account) or bool(bank_currency) != bool(broker_currency):
+            if not bank_account or not broker_account or not bank_currency or not broker_currency:
                 status = "IDENTITY_UNVERIFIED"
             elif bank_account and bank_account.casefold() != broker_account.casefold():
                 status = "IDENTITY_MISMATCH"
