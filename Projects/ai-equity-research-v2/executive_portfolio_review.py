@@ -106,7 +106,6 @@ def build_executive_portfolio_review(
             "twr_pct": twr,
             "twr_period_count": _count(twr_result.get("period_count")) if isinstance(twr_result, dict) else 0,
             "xirr_pct": xirr,
-            "xirr_period_years": _finite(xirr_result.get("years")) if isinstance(xirr_result, dict) else None,
         },
         "performance_available": performance_available,
         "performance": performance,
