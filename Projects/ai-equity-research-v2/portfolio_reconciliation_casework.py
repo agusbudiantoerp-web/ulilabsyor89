@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
+from datetime import datetime, timezone
 
 import pandas as pd
 
@@ -188,3 +189,144 @@ def list_reconciliation_casework(
             "Riwayat ditampilkan dari maksimum 1.000 audit event terbaru yang dapat dibaca oleh identitas aktif.",
         ],
     }
+
+
+
+_EVIDENCE_PACK_CASE_FIELDS = (
+    "case_id", "source", "evidence_layer", "status", "priority", "ticker",
+    "reference", "settlement_reference", "date", "settlement_date",
+    "currency", "source_evidence", "event_id", "fingerprint",
+    "account_scope_fingerprint", "case_status", "assignee", "note",
+)
+_EVIDENCE_PACK_EVENT_FIELDS = (
+    "audit_event_id", "occurred_at", "actor_id", "case_status", "assignee",
+    "note", "evidence_refs", "source", "evidence_layer", "source_status",
+    "priority", "ticker", "account_scope_fingerprint", "currency",
+)
+
+
+def _pack_safe(value):
+    """Convert pandas/numpy values to stable JSON primitives."""
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return {str(key): _pack_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_pack_safe(item) for item in value]
+    if hasattr(value, "item") and callable(value.item):
+        try:
+            value = value.item()
+        except (TypeError, ValueError):
+            pass
+    if pd.isna(value):
+        return None
+    if isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def build_reconciliation_evidence_pack(
+    case: dict,
+    history,
+    *,
+    owner_id: str,
+    generated_at: str | None = None,
+) -> dict:
+    """Build a read-only, owner-scoped case evidence pack with a SHA-256 checksum."""
+    owner = _text(owner_id, "Owner", required=True, max_length=512)
+    if not isinstance(case, dict):
+        raise ValueError("Data case tidak valid.")
+    case_id = _text(case.get("case_id"), "Case ID", required=True, max_length=64)
+    if isinstance(history, pd.DataFrame):
+        history_rows = history.to_dict("records")
+    elif history is None:
+        history_rows = []
+    elif isinstance(history, (list, tuple)):
+        history_rows = list(history)
+    else:
+        raise ValueError("Riwayat case harus berupa DataFrame atau daftar event.")
+
+    chronology = []
+    for event in history_rows:
+        if not isinstance(event, dict):
+            continue
+        if str(event.get("case_id") or "") != case_id:
+            continue
+        if str(event.get("actor_id") or "") != owner:
+            continue
+        chronology.append({
+            field: _pack_safe(event.get(field))
+            for field in _EVIDENCE_PACK_EVENT_FIELDS
+            if field in event
+        })
+    chronology.sort(key=lambda row: (
+        str(row.get("occurred_at") or ""),
+        int(row.get("audit_event_id") or 0),
+    ))
+    case_snapshot = {
+        field: _pack_safe(case.get(field))
+        for field in _EVIDENCE_PACK_CASE_FIELDS
+        if field in case
+    }
+    references = []
+    for reference in list(case.get("evidence_refs") or []):
+        normalized = _text(reference, "Referensi bukti", required=True, max_length=500)
+        if normalized not in references:
+            references.append(normalized)
+    for event in chronology:
+        for reference in event.get("evidence_refs") or []:
+            normalized = _text(reference, "Referensi bukti", required=True, max_length=500)
+            if normalized not in references:
+                references.append(normalized)
+    latest_status = (
+        chronology[-1].get("case_status")
+        if chronology else case_snapshot.get("case_status", "NOT YET ASSIGNED")
+    )
+    timestamp = generated_at or datetime.now(timezone.utc).isoformat()
+    payload = {
+        "schema": "portfolio-reconciliation-evidence-pack/v1",
+        "generated_at_utc": _text(timestamp, "Generated at", required=True, max_length=80),
+        "owner_scope": hashlib.sha256(owner.encode("utf-8")).hexdigest()[:16],
+        "case": case_snapshot,
+        "decision_summary": {
+            "latest_status": latest_status,
+            "review_event_count": len(chronology),
+            "evidence_reference_count": len(references),
+            "assignee": chronology[-1].get("assignee") if chronology else case_snapshot.get("assignee"),
+        },
+        "evidence_references": references,
+        "chronology": chronology,
+        "limitations": [
+            "Paket ini merupakan ekspor catatan review; bukan konfirmasi penyelesaian dari broker, bank, kustodian, atau regulator.",
+            "Referensi bukti dicatat sebagaimana dimasukkan reviewer dan tidak otomatis diunggah atau diverifikasi.",
+            "SHA-256 adalah checksum integritas file, bukan tanda tangan digital atau bukti identitas penerbit.",
+            "Nominal transaksi dan nomor rekening mentah tidak disertakan; mata uang dan fingerprint scope hanya konteks identitas.",
+            "Paket hanya mencakup riwayat audit yang tersedia pada hasil pembacaan pemilik saat ekspor.",
+        ],
+    }
+    canonical = json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+    )
+    payload["integrity"] = {
+        "algorithm": "SHA-256",
+        "digest": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "scope": "canonical JSON payload excluding integrity field",
+    }
+    return payload
+
+
+def verify_reconciliation_evidence_pack(pack: dict) -> bool:
+    """Verify pack checksum; this does not authenticate the issuer or evidence files."""
+    if not isinstance(pack, dict) or not isinstance(pack.get("integrity"), dict):
+        return False
+    integrity = pack.get("integrity") or {}
+    if integrity.get("algorithm") != "SHA-256":
+        return False
+    digest = integrity.get("digest")
+    if not isinstance(digest, str) or len(digest) != 64:
+        return False
+    payload = {key: value for key, value in pack.items() if key != "integrity"}
+    canonical = json.dumps(
+        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest() == digest
