@@ -97,3 +97,40 @@ def test_invalid_packet_hash_blocks_linkage():
 def test_boolean_numeric_valuation_is_not_exposed():
     result = build_financial_valuation_linkage(packet(), quality(), reverse(implied_price=True))
     assert result["valuation_summary"]["implied_price"] is None
+
+
+def test_peer_valuation_links_only_when_ticker_and_currency_match():
+    peers = {
+        "industry": "Banks", "currency": "IDR",
+        "records": [
+            {"ticker": "BBRI", "pe_ttm": 10, "pb": 1.2},
+            {"ticker": "BBCA", "pe_ttm": 15, "pb": 2.0},
+        ],
+        "metrics": {
+            "pe_ttm": {"median": 12.5},
+            "pb": {"median": 1.6},
+        },
+    }
+    linked = build_financial_valuation_linkage(
+        packet(), quality(), peer_comparison=peers, peer_selected_ticker="BBRI"
+    )
+    assert linked["peer_comparison_linked"] is True
+    assert linked["peer_comparison_summary"]["ticker"] == "BBRI"
+    not_linked = build_financial_valuation_linkage(
+        packet(), quality(), peer_comparison=peers, peer_selected_ticker="BBCA"
+    )
+    assert not_linked["peer_comparison_linked"] is False
+
+
+def test_peer_valuation_currency_mismatch_is_not_linked():
+    peers = {
+        "industry": "Banks", "currency": "USD",
+        "records": [{"ticker": "BBRI", "pe_ttm": 10}],
+        "metrics": {"pe_ttm": {"median": 10}},
+    }
+    result = build_financial_valuation_linkage(
+        packet(), quality(), peer_comparison=peers, peer_selected_ticker="BBRI"
+    )
+    assert result["peer_comparison_linked"] is False
+    gate = next(x for x in result["gates"] if x["gate"] == "Peer valuation identity and reporting currency")
+    assert gate["status"] == "CURRENCY DIFFERENCE"
