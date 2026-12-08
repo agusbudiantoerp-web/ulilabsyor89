@@ -3,6 +3,7 @@ import pytest
 
 from portfolio_audit_governance import (
     assess_reconciliation_governance,
+    build_governance_action_plan,
     summarize_audit_chain_verification,
 )
 
