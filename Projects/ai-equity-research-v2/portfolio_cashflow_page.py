@@ -15,6 +15,7 @@ from executive_portfolio_review import build_executive_portfolio_review
 from executive_investment_intelligence import build_executive_investment_intelligence
 from corporate_event_store import list_events as list_corporate_action_events
 from corporate_action_portfolio_reconciliation import build_corporate_action_portfolio_reconciliation
+from corporate_action_position_bridge import explain_split_related_position_differences
 from portfolio_reconciliation import reconcile_broker_statement
 from portfolio_snapshot_reconciliation import (
     reconcile_broker_snapshot, classify_snapshot_exceptions,
@@ -765,6 +766,49 @@ def render_portfolio_cashflow() -> None:
                 )
                 st.caption("Urutan laporan: blocker → critical → warning → matched. Rekomendasi adalah panduan pemeriksaan, bukan instruksi koreksi otomatis.")
             st.caption(summary["method"])
+            try:
+                split_bridge = explain_split_related_position_differences(
+                    {
+                        "comparable": bool(summary.get("comparable")),
+                        "account_verified": bool(summary.get("account_verified")),
+                        "ledger_as_of_date": summary.get("ledger_as_of_date"),
+                        "broker_as_of_date": summary.get("broker_as_of_date"),
+                        "details": details,
+                    },
+                    list_corporate_action_events(owner),
+                    shares_tolerance=float(st.session_state.get("snapshot_share_tolerance", 1e-8)),
+                )
+                st.markdown("**Corporate action bridge · stock split terhadap selisih jumlah saham**")
+                st.caption(
+                    f"{split_bridge['status']} · Selisih terjelaskan: {split_bridge['explained_count']} · "
+                    f"Masih perlu review: {split_bridge['review_count']}"
+                )
+                if not split_bridge["details"].empty:
+                    st.dataframe(split_bridge["details"], use_container_width=True, hide_index=True)
+                    st.download_button(
+                        "Unduh split position bridge CSV",
+                        safe_csv_bytes(split_bridge["details"]),
+                        file_name="corporate_action_position_bridge.csv",
+                        mime="text/csv",
+                        key="snapshot_split_position_bridge_download",
+                        on_click=lambda: _audit_cashflow(
+                            owner, role, "CORPORATE_ACTION_POSITION_BRIDGE_EXPORT",
+                            "corporate_action_position_bridge", "cashflow_ledger",
+                            {"explained_count": split_bridge["explained_count"],
+                             "review_count": split_bridge["review_count"]},
+                        ),
+                    )
+                for limitation in split_bridge["limitations"]:
+                    st.caption(limitation)
+                _audit_cashflow(
+                    owner, role, "CORPORATE_ACTION_POSITION_BRIDGE_VIEWED",
+                    "corporate_action_position_bridge", "cashflow_ledger",
+                    {"status": split_bridge["status"],
+                     "explained_count": split_bridge["explained_count"],
+                     "review_count": split_bridge["review_count"]},
+                )
+            except Exception as exc:
+                st.warning(f"Corporate action position bridge belum tersedia: {type(exc).__name__}: {exc}")
 
     st.divider()
     with st.expander("Portfolio Performance Attribution (realized + unrealized P&L)", expanded=False):
