@@ -17,6 +17,7 @@ def build_executive_investment_intelligence(
     thesis_support: dict | None = None,
     corporate_action_review: dict | None = None,
     broker_statement_review: dict | None = None,
+    broker_snapshot_review: dict | None = None,
 ) -> dict:
     portfolio = portfolio_review if isinstance(portfolio_review, dict) else {}
     valuation = valuation_linkage if isinstance(valuation_linkage, dict) else {}
@@ -24,6 +25,7 @@ def build_executive_investment_intelligence(
     support = thesis_support if isinstance(thesis_support, dict) else {}
     corporate = corporate_action_review if isinstance(corporate_action_review, dict) else {}
     broker_review = broker_statement_review if isinstance(broker_statement_review, dict) else {}
+    snapshot_review = broker_snapshot_review if isinstance(broker_snapshot_review, dict) else {}
 
     ticker = _symbol(thesis.get("ticker") or support.get("ticker"))
     market = str(thesis.get("market") or support.get("market") or "").strip().upper()
@@ -80,6 +82,9 @@ def build_executive_investment_intelligence(
         {"gate": "Broker statement / portfolio ledger",
          "status": broker_review.get("status", "NOT AVAILABLE"),
          "detail": "One-to-one statement matching; fees and taxes count only when explicitly recorded as FEE/TAX events. No automatic ledger adjustment."},
+        {"gate": "Broker cash & holdings snapshot",
+         "status": snapshot_review.get("status", "NOT AVAILABLE"),
+         "detail": "Cash and share balances are compared only for compatible currency and cut-off dates; no FX aggregation or automatic adjustment."},
     ]
 
     if not thesis_identity:
@@ -109,6 +114,7 @@ def build_executive_investment_intelligence(
         "matched_positions": matched_positions,
         "corporate_action_review": corporate,
         "broker_statement_review": broker_review,
+        "broker_snapshot_review": snapshot_review,
         "gates": gates,
         "interpretation": (
             "Cross-module evidence and governance monitoring only. No blended score, "
