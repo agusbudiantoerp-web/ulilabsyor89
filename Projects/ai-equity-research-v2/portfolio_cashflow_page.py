@@ -36,6 +36,7 @@ from portfolio_reconciliation_casework import (
 from portfolio_audit_governance import (
     assess_reconciliation_governance, summarize_audit_chain_verification,
     build_governance_action_plan, build_audit_review_dashboard,
+    build_case_review_effectiveness,
 )
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
@@ -1515,6 +1516,9 @@ def render_portfolio_cashflow() -> None:
                     "portfolio_reconciliation_chain_verification"
                 ),
             )
+            workflow_effectiveness = build_case_review_effectiveness(
+                casework_state, owner_id=owner,
+            )
             st.caption(
                 "Ringkasan workflow dan event export dalam scope pengguna aktif. "
                 "Status hash chain hanya berubah setelah verifikasi administrator."
@@ -1538,6 +1542,27 @@ def render_portfolio_cashflow() -> None:
                 audit_review["evidence_pack_export_event_count"]
                 if export_history_available else "N/A",
             )
+            st.markdown("**Case Review Effectiveness · Workflow Evidence**")
+            w1, w2, w3, w4 = st.columns(4)
+            w1.metric("Recorded transitions", workflow_effectiveness["recorded_transition_count"])
+            w2.metric("Cases touched", workflow_effectiveness["cases_touched"])
+            w3.metric("Recorded resolutions", workflow_effectiveness["resolved_case_count"])
+            w4.metric(
+                "Median days to resolution",
+                "N/A" if workflow_effectiveness["median_days_to_recorded_resolution"] is None
+                else f"{workflow_effectiveness['median_days_to_recorded_resolution']:.1f}",
+            )
+            st.caption(
+                "Reviewer performance individual belum dapat diukur: casework saat ini "
+                "menyimpan owner principal sebagai actor ID dan assignee berupa teks bebas."
+            )
+            with st.expander("Metodologi dan batasan workflow effectiveness", expanded=False):
+                st.metric(
+                    "Evidence-bearing transitions",
+                    workflow_effectiveness["evidence_bearing_transition_count"],
+                )
+                for effectiveness_note in workflow_effectiveness["limitations"]:
+                    st.caption(effectiveness_note)
             chain_info = audit_review["audit_chain"]
             st.caption(
                 f"Audit chain: {chain_info['status']} · "
