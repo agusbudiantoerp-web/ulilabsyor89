@@ -41,7 +41,7 @@ SOURCES = {
     "PE/VC Investment Engine": ROOT / "pevc-terminal" / "app.py",
     "TSFA Dual Market": ROOT / "time-series" / "TSFA_MASTER_APP.py",
     "AI Equity Research V2": ROOT / "Projects" / "ai-equity-research-v2" / "app.py",
-    "3i · Macro & Global Intelligence": APP_DIR / "macro_global_intelligence_app.py",
+    "3k · Macro & Global Intelligence": APP_DIR / "macro_global_intelligence_app.py",
 }
 SOURCE_DIRS = [
     APP_DIR / "idx_terminal",
@@ -240,7 +240,7 @@ if engine == "Overview":
     - **PE/VC Investment Engine** — 8 tabs: Overview, Data Quality & Audit, DCF & Sensitivity, LBO Debt Schedule, VC Cap Table & Waterfall, Monte Carlo, Due Diligence and Investment Memo.
     - **TSFA Dual Market** — 5 versions: V1.1, V1.2, V1.3, V1.4 and V1.5, with portfolio, risk, benchmark, lifecycle, stress, rebalancing and reporting modules.
     - **AI Equity Research V2** — 18 role-controlled menus, including Equity Research, Daily Stock Signal, Portfolio & Risk, Advanced Technical Intelligence, Cash Flow Ledger, Valuation Intelligence, Bank Valuation, Cross-Market, Corporate Actions, Thesis, Macro & Global Intelligence, Backtesting, Performance and Security & Audit.
-    - **3i · Macro & Global Intelligence** — akses langsung ke Macro Dashboard, Commodities, Global Indices, FX Monitor, News & Impact, Economic Calendar, AI Reports & Alerts and Quant Sensitivity.
+    - **3k · Macro & Global Intelligence** — akses langsung ke Macro Dashboard, Commodities, Global Indices, FX Monitor, News & Impact, Economic Calendar, AI Reports & Alerts and Quant Sensitivity.
     """)
     st.info("Untuk PE/VC, unggah workbook finansial yang sudah diverifikasi jika workbook contoh tidak tersedia. AI Equity Research V2 memerlukan konfigurasi Secrets/OIDC/Neon yang sesuai pada deployment baru; jangan menaruh nilai rahasia di GitHub.")
     st.caption("Data contoh, proxy, dan keluaran model tidak otomatis menjadi data terverifikasi. Periksa provenance, tanggal data, asumsi, serta status validasi masing-masing engine.")
