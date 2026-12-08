@@ -18,7 +18,7 @@ SECTOR_GUIDANCE = {
     },
     "Insurance": {
         "focus": ["Reserve adequacy and claims development", "Underwriting profitability", "Investment income and solvency"],
-        "metrics": ["Loss / claims ratio", "Expense ratio and combined ratio", "Premium growth and persistency", "Technical reserves", "Risk-based capital / solvency ratio"],
+        "metrics": ["Incurred loss ratio", "Expense ratio", "Combined ratio", "Gross written premium (GWP) growth", "Net written premium (NWP) growth", "Policy persistency ratio", "Claims reserve / technical provisions", "Claims development / reserve adequacy", "Reinsurance recoverables", "Investment yield", "Risk-based capital (RBC) / solvency ratio"],
         "caution": "Net income and operating cash flow can be distorted by premium collection, claims timing, reserve movements and investment cash flows. Review actuarial disclosures.",
     },
     "Mining": {
