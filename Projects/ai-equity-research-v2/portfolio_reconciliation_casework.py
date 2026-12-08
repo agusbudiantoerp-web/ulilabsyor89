@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -199,7 +200,7 @@ _EVIDENCE_PACK_CASE_FIELDS = (
     "account_scope_fingerprint", "case_status", "assignee", "note",
 )
 _EVIDENCE_PACK_EVENT_FIELDS = (
-    "audit_event_id", "occurred_at", "actor_id", "case_status", "assignee",
+    "audit_event_id", "occurred_at", "case_status", "assignee",
     "note", "evidence_refs", "source", "evidence_layer", "source_status",
     "priority", "ticker", "account_scope_fingerprint", "currency",
 )
@@ -219,6 +220,8 @@ def _pack_safe(value):
         except (TypeError, ValueError):
             pass
     if pd.isna(value):
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
         return None
     if isinstance(value, (str, int, float, bool)):
         return value
@@ -254,11 +257,15 @@ def build_reconciliation_evidence_pack(
             continue
         if str(event.get("actor_id") or "") != owner:
             continue
-        chronology.append({
+        event_payload = {
             field: _pack_safe(event.get(field))
             for field in _EVIDENCE_PACK_EVENT_FIELDS
             if field in event
-        })
+        }
+        event_payload["actor_scope_fingerprint"] = hashlib.sha256(
+            owner.encode("utf-8")
+        ).hexdigest()[:16]
+        chronology.append(event_payload)
     chronology.sort(key=lambda row: (
         str(row.get("occurred_at") or ""),
         int(row.get("audit_event_id") or 0),
@@ -268,13 +275,23 @@ def build_reconciliation_evidence_pack(
         for field in _EVIDENCE_PACK_CASE_FIELDS
         if field in case
     }
+    if not case_snapshot.get("account_scope_fingerprint") and case.get("account_id"):
+        case_snapshot["account_scope_fingerprint"] = hashlib.sha256(
+            _text(case.get("account_id"), "Account ID", max_length=160).encode("utf-8")
+        ).hexdigest()[:16]
     references = []
-    for reference in list(case.get("evidence_refs") or []):
+    raw_case_refs = case.get("evidence_refs") or []
+    if isinstance(raw_case_refs, str):
+        raw_case_refs = [raw_case_refs]
+    for reference in list(raw_case_refs):
         normalized = _text(reference, "Referensi bukti", required=True, max_length=500)
         if normalized not in references:
             references.append(normalized)
     for event in chronology:
-        for reference in event.get("evidence_refs") or []:
+        event_refs = event.get("evidence_refs") or []
+        if isinstance(event_refs, str):
+            event_refs = [event_refs]
+        for reference in event_refs:
             normalized = _text(reference, "Referensi bukti", required=True, max_length=500)
             if normalized not in references:
                 references.append(normalized)
