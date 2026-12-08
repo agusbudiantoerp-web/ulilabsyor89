@@ -261,3 +261,42 @@ def test_audit_review_dashboard_rejects_missing_owner_and_malformed_inputs():
         build_audit_review_dashboard(
             {**governance, "case_detail": []}, plan, owner_id="owner-1",
         )
+
+
+def test_case_review_effectiveness_reports_workflow_not_personal_performance():
+    from portfolio_audit_governance import build_case_review_effectiveness
+
+    result = build_case_review_effectiveness(
+        {"history": [
+            {"actor_id": "owner-1", "case_id": "c1", "occurred_at": "2026-12-01T00:00:00Z",
+             "case_status": "OPEN", "evidence_refs": []},
+            {"actor_id": "owner-1", "case_id": "c1", "occurred_at": "2026-12-03T00:00:00Z",
+             "case_status": "IN_REVIEW", "evidence_refs": ["statement.pdf"]},
+            {"actor_id": "owner-1", "case_id": "c1", "occurred_at": "2026-12-05T00:00:00Z",
+             "case_status": "RESOLVED", "evidence_refs": ["statement.pdf"]},
+            {"actor_id": "owner-1", "case_id": "c2", "occurred_at": "2026-12-02T00:00:00Z",
+             "case_status": "OPEN", "evidence_refs": []},
+            {"actor_id": "other-owner", "case_id": "c3", "occurred_at": "2026-12-01T00:00:00Z",
+             "case_status": "RESOLVED", "evidence_refs": ["x.pdf"]},
+            {"actor_id": "owner-1", "case_id": "c4", "occurred_at": "not-a-date",
+             "case_status": "RESOLVED", "evidence_refs": []},
+        ]},
+        owner_id="owner-1",
+    )
+    assert result["recorded_transition_count"] == 4
+    assert result["cases_touched"] == 2
+    assert result["resolved_case_count"] == 1
+    assert result["evidence_bearing_transition_count"] == 2
+    assert result["median_days_to_recorded_resolution"] == 4.0
+    assert result["reviewer_performance_available"] is False
+    assert result["reviewer_identity_status"] == "NOT CAPTURED IN CASEWORK AUDIT EVENTS"
+
+
+def test_case_review_effectiveness_handles_empty_and_rejects_missing_owner():
+    from portfolio_audit_governance import build_case_review_effectiveness
+
+    empty = build_case_review_effectiveness({"history": []}, owner_id="owner-1")
+    assert empty["status"] == "NO CASE HISTORY"
+    assert empty["median_days_to_recorded_resolution"] is None
+    with pytest.raises(ValueError, match="Owner review effectiveness"):
+        build_case_review_effectiveness({}, owner_id="")
