@@ -12,6 +12,7 @@ from financial_statement_comparison import compare_financial_statement_periods
 from financial_statement_quality import assess_earnings_quality, analyze_earnings_quality_history
 from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE, validate_sector_metric_entry, append_sector_metric_entry
 from banking_financial_quality import assess_banking_metrics
+from mining_energy_financial_quality import assess_mining_energy_metrics
 
 
 def _export_excel(result, analysis):
@@ -539,6 +540,23 @@ def render_financial_statement_analyzer():
             st.markdown("**Logical consistency checks**")
             st.dataframe(pd.DataFrame(bank_result["consistency_checks"]), use_container_width=True, hide_index=True)
         for note in bank_result["limitations"]:
+            st.caption("• " + note)
+
+    if sector_default in {"Mining", "Energy"}:
+        st.markdown(f"**{sector_default} financial diagnostics · evidence-based**")
+        st.caption("Analisis unit economics dan kelengkapan bukti sumber. Hasil indikatif bukan margin operasi, valuasi cadangan, atau rekomendasi investasi.")
+        industry_result = assess_mining_energy_metrics(sector_metric_entries, sector_default)
+        m1, m2 = st.columns(2)
+        m1.metric(f"{sector_default} metric coverage", f"{industry_result['coverage_pct']:.1f}%")
+        m2.metric("Metrics with source evidence", f"{industry_result['evidence_count']} / {industry_result['expected_metric_count']}")
+        st.dataframe(pd.DataFrame(industry_result["metric_rows"]), use_container_width=True, hide_index=True)
+        if industry_result["consistency_checks"]:
+            st.markdown("**Unit-economics / consistency checks**")
+            st.dataframe(pd.DataFrame(industry_result["consistency_checks"]), use_container_width=True, hide_index=True)
+        if industry_result["all_observations"]:
+            with st.expander("All source observations"):
+                st.dataframe(pd.DataFrame(industry_result["all_observations"]), use_container_width=True, hide_index=True)
+        for note in industry_result["limitations"]:
             st.caption("• " + note)
 
     quality_with_prior = st.checkbox(
