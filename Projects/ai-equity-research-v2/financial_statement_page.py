@@ -88,6 +88,89 @@ def _export_pdf(result, analysis):
 
 
 
+
+def _export_quality_assessment_excel(quality):
+    output = BytesIO()
+    indicator_rows, evidence_rows = [], []
+    for item in quality.get("indicators") or []:
+        indicator_rows.append({
+            "Indicator": item.get("indicator"), "Value": item.get("value"),
+            "Unit": item.get("unit"), "Score": item.get("score"),
+            "Weight (%)": item.get("weight"), "Interpretation": item.get("interpretation"),
+        })
+        for evidence in item.get("evidence") or []:
+            evidence_rows.append({"Indicator": item.get("indicator"), **evidence})
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        pd.DataFrame([{
+            "Ticker": quality.get("ticker"), "Reporting period": quality.get("reporting_period"),
+            "Comparison period": quality.get("prior_period"), "Quality score": quality.get("score"),
+            "Coverage (%)": quality.get("coverage_pct"), "Rating": quality.get("rating"),
+            "Status": quality.get("status"),
+            "Current PDF SHA-256": quality.get("current_document_sha256"),
+            "Prior PDF SHA-256": quality.get("prior_document_sha256"),
+        }]).to_excel(writer, sheet_name="Assessment", index=False)
+        pd.DataFrame(indicator_rows).to_excel(writer, sheet_name="Indicators", index=False)
+        pd.DataFrame(evidence_rows).to_excel(writer, sheet_name="Source Evidence", index=False)
+        pd.DataFrame({"Risk flags": quality.get("risk_flags") or ["No risk flags from available indicators"]}).to_excel(writer, sheet_name="Risk Flags", index=False)
+        pd.DataFrame({"Methodology limitations": quality.get("limitations") or []}).to_excel(writer, sheet_name="Limitations", index=False)
+    return output.getvalue()
+
+
+def _export_quality_assessment_pdf(quality):
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    output = BytesIO()
+    doc = SimpleDocTemplate(output, pagesize=landscape(A4), rightMargin=30, leftMargin=30, topMargin=28, bottomMargin=28)
+    styles = getSampleStyleSheet()
+    score = quality.get("score")
+    score_label = f"{score:.2f}/100" if isinstance(score, (int, float)) else "N/A"
+    story = [
+        Paragraph("AI Equity Research · Earnings Quality Assessment", styles["Title"]),
+        Paragraph(escape(f"{quality.get('ticker') or 'N/A'} · {quality.get('reporting_period') or 'Period not specified'}"), styles["Heading2"]),
+        Paragraph(escape(f"Score: {score_label} · Coverage: {quality.get('coverage_pct', 0):.2f}% · {quality.get('rating', 'INSUFFICIENT DATA')}"), styles["Normal"]),
+        Paragraph("ANALYTICAL SCREEN — REVIEW REQUIRED · Not an audit opinion or investment recommendation.", styles["Heading2"]),
+        Spacer(1, 10),
+    ]
+    rows = [["Indicator", "Value", "Unit", "Score", "Weight (%)", "Interpretation"]]
+    for item in quality.get("indicators") or []:
+        rows.append([
+            escape(str(item.get("indicator", ""))), str(item.get("value")),
+            escape(str(item.get("unit", ""))), str(item.get("score")),
+            str(item.get("weight")), escape(str(item.get("interpretation", ""))),
+        ])
+    table = Table(rows, colWidths=[125, 55, 105, 45, 55, 340], repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163447")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), .3, colors.grey),
+        ("FONTSIZE", (0, 0), (-1, -1), 7),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("PADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story += [table, Spacer(1, 12), Paragraph("Risk flags", styles["Heading2"])]
+    for flag in quality.get("risk_flags") or ["No risk flags from available indicators; this does not establish that the statement is risk-free."]:
+        story.append(Paragraph("• " + escape(str(flag)), styles["BodyText"]))
+    story.append(Paragraph("Source evidence", styles["Heading2"]))
+    for item in quality.get("indicators") or []:
+        story.append(Paragraph("<b>" + escape(str(item.get("indicator", ""))) + "</b>", styles["BodyText"]))
+        for evidence in item.get("evidence") or []:
+            line = (
+                f"Field: {evidence.get('field')} · Reported: {evidence.get('reported_value')} · "
+                f"Page: {evidence.get('page')} · Confidence: {evidence.get('confidence')} · "
+                f"Method: {evidence.get('extraction_method')} · Source: {evidence.get('source_line')}"
+            )
+            story.append(Paragraph(escape(line), styles["BodyText"]))
+    story.append(Paragraph("Methodology and limitations", styles["Heading2"]))
+    for note in quality.get("limitations") or []:
+        story.append(Paragraph("• " + escape(str(note)), styles["BodyText"]))
+    story.append(Paragraph("Current PDF SHA-256: " + escape(str(quality.get("current_document_sha256") or "")), styles["BodyText"]))
+    doc.build(story)
+    return output.getvalue()
+
+
 def _export_quality_history_excel(history):
     output = BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
@@ -420,6 +503,18 @@ def render_financial_statement_analyzer():
             for note in quality.get("limitations", []):
                 st.write("- " + note)
         st.caption(quality.get("status", "ANALYTICAL SCREEN — REVIEW REQUIRED"))
+        qx, qp = st.columns(2)
+        qx.download_button(
+            "Download earnings quality (Excel)", _export_quality_assessment_excel(quality),
+            file_name="earnings_quality_assessment.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key="download_single_quality_excel",
+        )
+        qp.download_button(
+            "Download earnings quality (PDF)", _export_quality_assessment_pdf(quality),
+            file_name="earnings_quality_assessment.pdf", mime="application/pdf",
+            key="download_single_quality_pdf",
+        )
 
     st.subheader("Multi-period earnings quality · historical trend")
     st.caption(
