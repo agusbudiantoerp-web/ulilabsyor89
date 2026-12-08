@@ -90,7 +90,7 @@ def reconcile_settlement_cash(
             "net_cash_including_pending": cash,
             "positions": positions,
             "pending_settlements": pd.DataFrame(columns=[
-                "trade_date", "settlement_date", "event_type", "ticker", "amount",
+                "trade_date", "settlement_date", "event_type", "ticker", "amount", "settlement_status",
             ]),
             "timeline": pd.DataFrame(),
             "event_count": 0,
@@ -104,8 +104,9 @@ def reconcile_settlement_cash(
         if row["event_type"] not in {"BUY", "SELL"}:
             continue
         value = row.get("settlement_date")
-        settlement = _as_date(value, "Settlement date") if value is not None and not pd.isna(value) and str(value).strip() else pd.Timestamp(row["date"]).normalize()
-        if settlement < pd.Timestamp(row["date"]).normalize():
+        supplied = value is not None and not pd.isna(value) and str(value).strip() != ""
+        settlement = _as_date(value, "Settlement date") if supplied else None
+        if settlement is not None and settlement < pd.Timestamp(row["date"]).normalize():
             raise ValueError("Settlement date tidak boleh lebih awal dari trade date.")
         settlement_map[idx] = settlement
     frame["_settlement_date"] = pd.Series(settlement_map).reindex(frame.index)
@@ -120,7 +121,7 @@ def reconcile_settlement_cash(
     }
     timeline_dates = set(event_groups)
     timeline_dates.update(
-        value for value in settlement_map.values() if value <= as_of
+        value for value in settlement_map.values() if value is not None and value <= as_of
     )
     timeline_dates.add(as_of)
     rows = []
@@ -155,15 +156,17 @@ def reconcile_settlement_cash(
                     raise ValueError(f"Cash tersedia tidak cukup untuk BUY {ticker} pada {when.date()}.")
                 positions[ticker] = positions.get(ticker, 0.0) + quantity
                 raw_settlement = row.get("_settlement_date")
-                settlement_date = when if raw_settlement is None or pd.isna(raw_settlement) else pd.Timestamp(raw_settlement)
-                if settlement_date > when:
+                settlement_date = None if raw_settlement is None or pd.isna(raw_settlement) else pd.Timestamp(raw_settlement)
+                if settlement_date is None or settlement_date > when:
                     item = {
                         "trade_date": when, "settlement_date": settlement_date,
                         "event_type": "BUY", "ticker": ticker, "amount": amount,
+                        "settlement_status": "SETTLEMENT DATE NOT RECORDED" if settlement_date is None else "PENDING SETTLEMENT",
                         "cash_delta": -amount,
                     }
                     unsettled_payables += amount
-                    settlements_by_date[settlement_date].append(item)
+                    if settlement_date is not None:
+                        settlements_by_date[settlement_date].append(item)
                     pending.append(item)
                 else:
                     cash -= amount
@@ -172,15 +175,17 @@ def reconcile_settlement_cash(
                     raise ValueError(f"SELL {ticker} melebihi jumlah saham tersedia.")
                 positions[ticker] = max(0.0, positions.get(ticker, 0.0) - quantity)
                 raw_settlement = row.get("_settlement_date")
-                settlement_date = when if raw_settlement is None or pd.isna(raw_settlement) else pd.Timestamp(raw_settlement)
-                if settlement_date > when:
+                settlement_date = None if raw_settlement is None or pd.isna(raw_settlement) else pd.Timestamp(raw_settlement)
+                if settlement_date is None or settlement_date > when:
                     item = {
                         "trade_date": when, "settlement_date": settlement_date,
                         "event_type": "SELL", "ticker": ticker, "amount": amount,
+                        "settlement_status": "SETTLEMENT DATE NOT RECORDED" if settlement_date is None else "PENDING SETTLEMENT",
                         "cash_delta": amount,
                     }
                     unsettled_receivables += amount
-                    settlements_by_date[settlement_date].append(item)
+                    if settlement_date is not None:
+                        settlements_by_date[settlement_date].append(item)
                     pending.append(item)
                 else:
                     cash += amount
@@ -202,9 +207,14 @@ def reconcile_settlement_cash(
     pending_frame = pd.DataFrame([
         {key: value for key, value in item.items() if key != "cash_delta"}
         for item in pending
-    ], columns=["trade_date", "settlement_date", "event_type", "ticker", "amount"])
+    ], columns=["trade_date", "settlement_date", "event_type", "ticker", "amount", "settlement_status"])
     timeline = pd.DataFrame(rows).set_index("date")
-    status = "SETTLED — NO PENDING TRADES" if pending_frame.empty else "PENDING SETTLEMENTS — REVIEW REQUIRED"
+    if pending_frame.empty:
+        status = "SETTLED — NO PENDING TRADES"
+    elif pending_frame["settlement_date"].isna().any():
+        status = "SETTLEMENT DATE NOT RECORDED — REVIEW REQUIRED"
+    else:
+        status = "PENDING SETTLEMENTS — REVIEW REQUIRED"
     return {
         "as_of_date": as_of.date().isoformat(),
         "settled_cash": float(timeline["settled_cash"].iloc[-1]),
