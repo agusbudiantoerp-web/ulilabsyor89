@@ -73,7 +73,7 @@ def test_sector_metric_review_is_included_in_excel_export():
     rows = list(workbook["Sector Metrics Review"].values)
     assert rows[1][1] == "Cash cost per tonne / unit"
     assert rows[1][4] == 12
-    assert rows[1][7] == "REVIEW REQUIRED — NOT VERIFIED"
+    assert rows[1][8] == "REVIEW REQUIRED — NOT VERIFIED"
 
 
 def test_sector_metric_review_is_included_in_pdf_export():
