@@ -157,10 +157,13 @@ def revoke_shared_case_snapshot(
 
 
 def list_shared_case_snapshots(
-    *, identity: Mapping, memberships: Mapping
+    *, identity: Mapping, memberships: Mapping,
+    selected_owner_id: str | None = None,
 ) -> list[dict]:
     """Owner-only inventory; returns metadata, never the snapshot payload."""
-    access = resolve_portfolio_casework_access(identity, memberships)
+    access = resolve_portfolio_casework_access(
+        identity, memberships, selected_owner_id=selected_owner_id
+    )
     if access["membership_type"] != "OWNER" or access["actor_id"] != access["owner_id"]:
         raise PermissionError("Inventaris berbagi hanya tersedia bagi owner tenant.")
     with _connect(access["owner_id"], access["actor_id"], access["actor_role"]) as db:
