@@ -33,7 +33,7 @@ SECTOR_GUIDANCE = {
     },
     "Property": {
         "focus": ["Pre-sales and cash collection", "Inventory / landbank quality", "Leverage, refinancing and project delivery"],
-        "metrics": ["Pre-sales / marketing sales", "Cash collection vs pre-sales", "Contract liabilities / advances", "Inventory ageing and landbank", "Net gearing", "Interest coverage", "Recurring rental occupancy"],
+        "metrics": ["Pre-sales / marketing sales", "Cash collection vs pre-sales", "Contract liabilities / advances", "Inventory ageing and landbank", "Net gearing", "Interest coverage", "Recurring rental occupancy", "Recurring rental income", "Project completion / construction progress", "Revenue recognized vs cash collected"],
         "caution": "Revenue recognition, project completion, customer advances and landbank valuation make conventional revenue growth and operating cash flow comparisons sensitive to project cycles.",
     },
     "Manufacturing": {
