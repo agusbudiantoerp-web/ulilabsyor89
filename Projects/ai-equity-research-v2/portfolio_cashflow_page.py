@@ -36,7 +36,7 @@ from portfolio_reconciliation_casework import (
 from portfolio_audit_governance import (
     assess_reconciliation_governance, summarize_audit_chain_verification,
     build_governance_action_plan, build_audit_review_dashboard,
-    build_case_review_effectiveness,
+    build_case_review_effectiveness, build_reviewer_accountability,
 )
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
@@ -1519,6 +1519,9 @@ def render_portfolio_cashflow() -> None:
             workflow_effectiveness = build_case_review_effectiveness(
                 casework_state, owner_id=owner,
             )
+            reviewer_accountability = build_reviewer_accountability(
+                casework_state, owner_id=owner,
+            )
             st.caption(
                 "Ringkasan workflow dan event export dalam scope pengguna aktif. "
                 "Status hash chain hanya berubah setelah verifikasi administrator."
@@ -1552,10 +1555,28 @@ def render_portfolio_cashflow() -> None:
                 "N/A" if workflow_effectiveness["median_days_to_recorded_resolution"] is None
                 else f"{workflow_effectiveness['median_days_to_recorded_resolution']:.1f}",
             )
+            st.markdown("**Reviewer Identity & Accountability · OIDC Evidence**")
+            r1, r2, r3 = st.columns(3)
+            r1.metric("Verified reviewer identities", reviewer_accountability["verified_reviewer_count"])
+            r2.metric("Verified transitions", reviewer_accountability["verified_transition_count"])
+            r3.metric("Legacy / unverified transitions", reviewer_accountability["unverified_transition_count"])
+            if not reviewer_accountability["reviewer_summary"].empty:
+                st.dataframe(
+                    reviewer_accountability["reviewer_summary"],
+                    use_container_width=True, hide_index=True,
+                )
             st.caption(
-                "Reviewer performance individual belum dapat diukur: casework saat ini "
-                "menyimpan owner principal sebagai actor ID dan assignee berupa teks bebas."
+                "Identitas reviewer diturunkan dari principal OIDC issuer|sub yang diverifikasi server; "
+                "UI hanya menampilkan fingerprint pseudonim, bukan email atau nama."
             )
+            with st.expander("Metodologi identitas reviewer dan batas kolaborasi", expanded=False):
+                st.caption(
+                    "Identitas audit event dicocokkan dengan fingerprint SHA-256 principal OIDC "
+                    "dan penanda provenance yang ditulis saat transisi. Assignee tidak digunakan "
+                    "sebagai identitas reviewer."
+                )
+                for reviewer_note in reviewer_accountability["limitations"]:
+                    st.caption(reviewer_note)
             with st.expander("Metodologi dan batasan workflow effectiveness", expanded=False):
                 st.metric(
                     "Evidence-bearing transitions",
@@ -1739,6 +1760,7 @@ def render_portfolio_cashflow() -> None:
                             owner, role, catalog_rows[selected_case_id],
                             next_case_status, assignee=case_assignee,
                             note=case_note, evidence_refs=evidence_refs,
+                            reviewer_principal_id=owner,
                         )
                         st.success(
                             f"Tindak lanjut tersimpan pada audit event #{audit_event_id}."
