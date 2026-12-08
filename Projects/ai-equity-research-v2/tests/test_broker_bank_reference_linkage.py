@@ -63,3 +63,10 @@ def test_empty_bank_rows_are_safe():
     result = link_bank_references_to_broker(pd.DataFrame(), pd.DataFrame())
     assert result["status"] == "NO_BANK_ROWS"
     assert result["linked_count"] == 0
+
+def test_reference_match_without_bilateral_account_and_currency_is_unverified():
+    bank = pd.DataFrame([{"reference": "SET-001", "net_amount": -100}])
+    broker = pd.DataFrame([{"broker_settlement_reference": "SET-001"}])
+    result = link_bank_references_to_broker(bank, broker)
+    assert result["details"].iloc[0]["status"] == "IDENTITY_UNVERIFIED"
+    assert result["linked_count"] == 0
