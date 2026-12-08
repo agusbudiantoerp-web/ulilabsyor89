@@ -46,6 +46,14 @@ jobs:
           cache: pip
           cache-dependency-path: Projects/ai-equity-research-v2/requirements.txt
 
+      - name: Verify Streamlit Cloud OCR system packages
+        run: |
+          test -f ../../packages.txt
+          grep -Fx "tesseract-ocr" ../../packages.txt
+          grep -Fx "poppler-utils" ../../packages.txt
+          grep -Fx "tesseract-ocr-ind" ../../packages.txt
+          test ! -f packages.txt
+
       - name: Install application and test dependencies
         run: |
           python -m pip install --upgrade pip
