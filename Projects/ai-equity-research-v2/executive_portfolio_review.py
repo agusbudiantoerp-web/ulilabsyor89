@@ -24,6 +24,8 @@ def build_executive_portfolio_review(
     holdings: pd.DataFrame | None = None,
     risk: pd.DataFrame | None = None,
     exposure: pd.DataFrame | None = None,
+    twr_result: dict | None = None,
+    xirr_result: dict | None = None,
 ) -> dict:
     """Create a concise executive review without inventing unavailable metrics."""
     summary = performance_summary if isinstance(performance_summary, dict) else {}
@@ -45,6 +47,10 @@ def build_executive_portfolio_review(
     if not holdings_frame.empty and "market_value" in holdings_frame.columns:
         priced_holdings = int(pd.to_numeric(holdings_frame["market_value"], errors="coerce").notna().sum())
 
+    def _count(value):
+        number = _finite(value)
+        return int(number) if number is not None and number >= 0 else 0
+
     risk_rows = []
     if not risk_frame.empty:
         for row in risk_frame.to_dict("records"):
@@ -55,7 +61,7 @@ def build_executive_portfolio_review(
                 "historical_es_95_1d_pct": _finite(row.get("Historical ES 95% 1d %")),
                 "max_drawdown_pct": _finite(row.get("Max drawdown %")),
                 "market_value_coverage_pct": _finite(row.get("Market value coverage %")),
-                "observations": int(row.get("Observations") or 0),
+                "observations": _count(row.get("Observations")),
                 "coverage_status": str(row.get("Coverage status") or "UNKNOWN"),
             })
 
@@ -92,8 +98,16 @@ def build_executive_portfolio_review(
     } | {
         item["currency"] for item in risk_rows if item["currency"]
     })
+    twr = _finite(twr_result.get("twr_pct")) if isinstance(twr_result, dict) else None
+    xirr = _finite(xirr_result.get("xirr_pct")) if isinstance(xirr_result, dict) else None
     return {
         "as_of_date": summary.get("as_of_date") if performance_available else None,
+        "return_metrics": {
+            "twr_pct": twr,
+            "twr_period_count": _count(twr_result.get("period_count")) if isinstance(twr_result, dict) else 0,
+            "xirr_pct": xirr,
+            "xirr_period_years": _finite(xirr_result.get("years")) if isinstance(xirr_result, dict) else None,
+        },
         "performance_available": performance_available,
         "performance": performance,
         "holding_count": holding_count,
