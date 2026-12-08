@@ -1880,9 +1880,42 @@ def render_portfolio_cashflow() -> None:
             try:
                 casework_memberships = st.secrets.get("portfolio_casework_memberships", {})
                 current_identity = {"subject_id": owner, "role": str(role or "").lower()}
-                current_access = resolve_portfolio_casework_access(
-                    current_identity, casework_memberships,
-                )
+                if owner in casework_memberships:
+                    current_access = resolve_portfolio_casework_access(
+                        current_identity, casework_memberships,
+                        selected_owner_id=owner,
+                    )
+                else:
+                    reviewer_tenants = []
+                    for tenant_principal, tenant_grants in casework_memberships.items():
+                        if not isinstance(tenant_grants, dict) and not hasattr(tenant_grants, "get"):
+                            continue
+                        grant = tenant_grants.get(owner)
+                        if not isinstance(grant, dict) and not hasattr(grant, "get"):
+                            continue
+                        grant_roles = grant.get("roles", [])
+                        if isinstance(grant_roles, str):
+                            grant_roles = [grant_roles]
+                        if (
+                            str(grant.get("status") or "").upper() == "ACTIVE"
+                            and str(role or "").lower() in {
+                                str(grant_role).lower() for grant_role in grant_roles
+                            }
+                        ):
+                            reviewer_tenants.append(str(tenant_principal))
+                    if not reviewer_tenants:
+                        raise PermissionError(
+                            "Tidak ada tenant yang memberikan grant reviewer aktif."
+                        )
+                    selected_reviewer_tenant = st.selectbox(
+                        "Pilih tenant yang membagikan kasus",
+                        reviewer_tenants,
+                        key="portfolio_casework_reviewer_tenant",
+                    )
+                    current_access = resolve_portfolio_casework_access(
+                        current_identity, casework_memberships,
+                        selected_owner_id=selected_reviewer_tenant,
+                    )
                 if current_access["membership_type"] == "OWNER":
                     with st.expander("Kelola pembagian snapshot (owner)", expanded=False):
                         configured_reviewers = []
