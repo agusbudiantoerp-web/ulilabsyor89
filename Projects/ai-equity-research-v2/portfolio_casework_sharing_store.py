@@ -1,0 +1,147 @@
+"""PostgreSQL persistence for explicitly shared, privacy-minimized case snapshots.
+
+This store is intentionally separate from portfolio ledgers and broker/bank data.
+Database RLS is the final authorization boundary; Python checks provide an
+additional fail-closed layer, not a replacement for RLS.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+from collections.abc import Mapping
+from typing import Any
+from uuid import uuid4
+
+from portfolio_casework_access import resolve_portfolio_casework_access
+from portfolio_casework_sharing import authorize_shared_case_snapshot
+
+
+def _database_url() -> str:
+    value = os.getenv("DATABASE_URL") or os.getenv("CLOUD_DATABASE_URL")
+    if value:
+        return str(value).strip()
+    try:
+        import streamlit as st
+        value = st.secrets.get("DATABASE_URL") or st.secrets.get("CLOUD_DATABASE_URL")
+        if not value:
+            database = st.secrets.get("database", {})
+            value = database.get("url") if hasattr(database, "get") else None
+        if value:
+            return str(value).strip()
+    except Exception:
+        pass
+    raise RuntimeError("DATABASE_URL belum dikonfigurasi untuk casework sharing.")
+
+
+def _connect(owner_id: str, actor_id: str, actor_role: str):
+    from postgres_rls import connect_with_owner_context
+    return connect_with_owner_context(
+        _database_url(), owner_id, actor_id, actor_role=actor_role
+    )
+
+
+def _validate_snapshot(snapshot: Mapping) -> tuple[str, str, str]:
+    if not isinstance(snapshot, Mapping) or snapshot.get("schema_version") != 1:
+        raise ValueError("Format snapshot case tidak didukung.")
+    owner_id = str(snapshot.get("owner_id") or "").strip()
+    reviewer_id = str(snapshot.get("reviewer_id") or "").strip()
+    checksum = str(snapshot.get("sha256") or "").strip()
+    if not owner_id or not reviewer_id or len(checksum) != 64:
+        raise ValueError("Identitas atau checksum snapshot tidak lengkap.")
+    payload = {key: value for key, value in snapshot.items() if key != "sha256"}
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+    expected = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if not hashlib.compare_digest(checksum, expected):
+        raise ValueError("Checksum snapshot tidak valid.")
+    if snapshot.get("scope") != "CASE_SNAPSHOT_ONLY":
+        raise ValueError("Scope snapshot tidak diizinkan.")
+    case_id = str((snapshot.get("case") or {}).get("case_id") or "").strip()
+    if not case_id:
+        raise ValueError("Case ID snapshot tidak tersedia.")
+    return owner_id, reviewer_id, case_id
+
+
+def save_shared_case_snapshot(
+    snapshot: Mapping, *, identity: Mapping, memberships: Mapping
+) -> str:
+    """Owner-only insert; a reviewer cannot create or replace a shared snapshot."""
+    owner_id, reviewer_id, case_id = _validate_snapshot(snapshot)
+    access = resolve_portfolio_casework_access(identity, memberships, selected_owner_id=owner_id)
+    if access["membership_type"] != "OWNER" or access["actor_id"] != owner_id:
+        raise PermissionError("Hanya owner tenant yang dapat membagikan snapshot.")
+    serialized = json.dumps(dict(snapshot), sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+    share_id = str(uuid4())
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect(owner_id, access["actor_id"], access["actor_role"]) as db:
+        with db.cursor() as cur:
+            cur.execute(
+                """INSERT INTO portfolio_casework_shares
+                   (share_id, owner_id, case_id, reviewer_id, snapshot, checksum, created_at)
+                   VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s)""",
+                (share_id, owner_id, case_id, reviewer_id, serialized, snapshot["sha256"], now),
+            )
+    return share_id
+
+
+def get_shared_case_snapshot(
+    share_id: str, *, identity: Mapping, memberships: Mapping,
+    selected_owner_id: str | None = None,
+) -> dict:
+    """Read only the caller's own tenant snapshot or a snapshot addressed to them."""
+    if not str(share_id or "").strip():
+        raise ValueError("Share ID wajib diisi.")
+    principal = str(identity.get("subject_id") or "").strip()
+    if not principal:
+        raise PermissionError("Identitas OIDC tidak tersedia.")
+    if selected_owner_id:
+        owner_hint = selected_owner_id
+    else:
+        # Resolve without guessing a tenant; the RLS query remains tenant-bound.
+        access = resolve_portfolio_casework_access(identity, memberships)
+        owner_hint = access["owner_id"]
+    access = resolve_portfolio_casework_access(identity, memberships, selected_owner_id=owner_hint)
+    with _connect(access["owner_id"], access["actor_id"], access["actor_role"]) as db:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT snapshot FROM portfolio_casework_shares
+                   WHERE share_id=%s AND owner_id=%s
+                     AND (reviewer_id=%s OR owner_id=%s)
+                     AND (revoked_at IS NULL OR owner_id=%s)""",
+                (share_id, access["owner_id"], access["actor_id"],
+                 access["actor_id"], access["actor_id"]),
+            )
+            row = cur.fetchone()
+    if not row:
+        raise PermissionError("Snapshot tidak ditemukan, telah dicabut, atau bukan untuk identitas ini.")
+    snapshot = row["snapshot"]
+    if isinstance(snapshot, str):
+        snapshot = json.loads(snapshot)
+    authorized = authorize_shared_case_snapshot(
+        snapshot, identity=identity, memberships=memberships,
+        selected_owner_id=access["owner_id"],
+    )
+    return {"share_id": share_id, **authorized}
+
+
+def revoke_shared_case_snapshot(
+    share_id: str, *, identity: Mapping, memberships: Mapping,
+    selected_owner_id: str | None = None,
+) -> bool:
+    """Owner-only soft revoke; reviewer access ends immediately after commit."""
+    access = resolve_portfolio_casework_access(
+        identity, memberships, selected_owner_id=selected_owner_id
+    )
+    if access["membership_type"] != "OWNER" or access["actor_id"] != access["owner_id"]:
+        raise PermissionError("Hanya owner tenant yang dapat mencabut snapshot.")
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect(access["owner_id"], access["actor_id"], access["actor_role"]) as db:
+        with db.cursor() as cur:
+            cur.execute(
+                """UPDATE portfolio_casework_shares SET revoked_at=%s
+                   WHERE share_id=%s AND owner_id=%s AND revoked_at IS NULL
+                   RETURNING share_id""",
+                (now, share_id, access["owner_id"]),
+            )
+            return cur.fetchone() is not None
