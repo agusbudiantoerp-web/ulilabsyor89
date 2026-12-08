@@ -129,7 +129,9 @@ def test_unverified_bank_identity_does_not_mislabel_all_rows_as_unmatched():
             }]),
         }
     )
-    assert result["evidence_row_count"] == 0
+    assert result["evidence_row_count"] == 1
+    assert result["priority_counts"]["BLOCKER"] == 1
+    assert result["exception_register"].iloc[0]["status"] == "ACCOUNT_ID_UNVERIFIED"
 
 
 def test_transaction_lifecycle_status_is_included_in_register():
