@@ -115,7 +115,7 @@ def test_multi_period_history_preserves_analyst_order_and_period_evidence():
 
 
 def test_multi_period_history_requires_at_least_two_distinct_documents():
-    with pytest.raises(ValueError, match="at least two"):
+    with pytest.raises(ValueError, match="(?i)at least two"):
         analyze_earnings_quality_history([statement("FY2026", "n", full_values())])
     duplicate = statement("FY2026", "o", full_values())
     with pytest.raises(ValueError, match="distinct PDF"):
