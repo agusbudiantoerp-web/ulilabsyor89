@@ -269,3 +269,78 @@ def test_evidence_pack_converts_non_finite_values_to_json_null():
     assert pack["case"]["source_evidence"] is None
     assert casework.verify_reconciliation_evidence_pack(pack)
     json.dumps(pack, allow_nan=False)
+
+
+def test_evidence_pack_export_attestation_matches_exact_owner_case_and_checksum():
+    pack = casework.build_reconciliation_evidence_pack(
+        {"case_id": "case-06", "source": "BANK"},
+        [], owner_id="owner-1", generated_at="2026-12-08T00:00:00+00:00",
+    )
+    digest = pack["integrity"]["digest"]
+    events = [{
+        "id": 81, "actor_id": "owner-1",
+        "action": "PORTFOLIO_RECONCILIATION_EVIDENCE_PACK_EXPORT",
+        "resource_type": "portfolio_reconciliation_evidence_pack",
+        "resource_id": "case-06",
+        "details_json": json.dumps({
+            "format": "json", "checksum_algorithm": "SHA-256",
+            "checksum": digest,
+        }),
+    }]
+    result = casework.verify_reconciliation_evidence_pack_attestation(
+        pack, owner_id="owner-1", actor_role="analyst",
+        case_id="case-06", audit_events=events,
+    )
+    assert result["attested"]
+    assert result["latest_audit_event_id"] == 81
+
+
+def test_evidence_pack_export_attestation_rejects_wrong_owner_case_or_digest():
+    pack = casework.build_reconciliation_evidence_pack(
+        {"case_id": "case-07"}, [], owner_id="owner-1",
+        generated_at="2026-12-08T00:00:00+00:00",
+    )
+    events = [{
+        "id": 82, "actor_id": "other-owner",
+        "action": "PORTFOLIO_RECONCILIATION_EVIDENCE_PACK_EXPORT",
+        "resource_type": "portfolio_reconciliation_evidence_pack",
+        "resource_id": "case-07",
+        "details_json": json.dumps({
+            "format": "json", "checksum_algorithm": "SHA-256",
+            "checksum": pack["integrity"]["digest"],
+        }),
+    }]
+    result = casework.verify_reconciliation_evidence_pack_attestation(
+        pack, owner_id="owner-1", actor_role="analyst",
+        case_id="case-07", audit_events=events,
+    )
+    assert not result["attested"]
+    events[0]["actor_id"] = "owner-1"
+    events[0]["resource_id"] = "different-case"
+    result = casework.verify_reconciliation_evidence_pack_attestation(
+        pack, owner_id="owner-1", actor_role="analyst",
+        case_id="case-07", audit_events=events,
+    )
+    assert not result["attested"]
+
+
+def test_evidence_pack_export_attestation_rejects_tampered_pack_and_malformed_events():
+    pack = casework.build_reconciliation_evidence_pack(
+        {"case_id": "case-08"}, [], owner_id="owner-1",
+        generated_at="2026-12-08T00:00:00+00:00",
+    )
+    pack["case"]["source"] = "TAMPERED"
+    result = casework.verify_reconciliation_evidence_pack_attestation(
+        pack, owner_id="owner-1", actor_role="analyst",
+        case_id="case-08", audit_events=[],
+    )
+    assert result["status"] == "PACK CHECKSUM INVALID"
+    with pytest.raises(ValueError, match="Audit events"):
+        casework.verify_reconciliation_evidence_pack_attestation(
+            casework.build_reconciliation_evidence_pack(
+                {"case_id": "case-08"}, [], owner_id="owner-1",
+                generated_at="2026-12-08T00:00:00+00:00",
+            ),
+            owner_id="owner-1", actor_role="analyst",
+            case_id="case-08", audit_events=object(),
+        )
