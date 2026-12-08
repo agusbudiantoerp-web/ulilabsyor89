@@ -26,6 +26,10 @@ from bank_cash_statement_reconciliation import normalize_bank_statement, reconci
 from broker_bank_reference_linkage import link_bank_references_to_broker
 from settlement_batch_reconciliation import reconcile_settlement_batches
 from portfolio_reconciliation_intelligence import build_portfolio_reconciliation_intelligence
+from portfolio_reconciliation_casework import (
+    CASE_STATUSES, build_reconciliation_case_catalog,
+    list_reconciliation_casework, record_reconciliation_case_update,
+)
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
 from security_controls import record_audit_event, require_permission
@@ -1430,6 +1434,116 @@ def render_portfolio_cashflow() -> None:
                 )
             for note in consolidated["limitations"]:
                 st.caption(note)
+
+            st.markdown("**Exception resolution & reviewer follow-up**")
+            case_catalog = build_reconciliation_case_catalog(register)
+            try:
+                casework_state = list_reconciliation_casework(owner, role)
+            except Exception as case_read_exc:
+                casework_state = {
+                    "cases": pd.DataFrame(), "history": pd.DataFrame(),
+                    "limitations": [],
+                }
+                st.warning(
+                    "Riwayat tindak lanjut belum dapat dibaca dari audit store "
+                    f"({type(case_read_exc).__name__})."
+                )
+            if not casework_state["cases"].empty:
+                st.markdown("**Status tindak lanjut terakhir**")
+                st.dataframe(
+                    casework_state["cases"].sort_values(
+                        "occurred_at", ascending=False
+                    ),
+                    use_container_width=True, hide_index=True,
+                )
+                with st.expander("Riwayat perubahan case (append-only)", expanded=False):
+                    st.dataframe(
+                        casework_state["history"].sort_values(
+                            "audit_event_id", ascending=False
+                        ),
+                        use_container_width=True, hide_index=True,
+                    )
+            if not case_catalog.empty:
+                latest_by_id = (
+                    casework_state["cases"].set_index("case_id").to_dict("index")
+                    if not casework_state["cases"].empty else {}
+                )
+                catalog_rows = {
+                    row["case_id"]: row
+                    for row in case_catalog.to_dict("records")
+                }
+                def _case_label(case_id):
+                    item = catalog_rows[case_id]
+                    latest = latest_by_id.get(case_id, {})
+                    current_status = latest.get("case_status", "NOT YET ASSIGNED")
+                    ticker_label = item.get("ticker") or "GENERAL"
+                    return (
+                        f"{item.get('priority') or 'REVIEW'} · "
+                        f"{item.get('source') or 'SOURCE'} · "
+                        f"{ticker_label} · {current_status}"
+                    )
+                with st.form("portfolio_reconciliation_case_update_form"):
+                    selected_case_id = st.selectbox(
+                        "Pilih exception untuk ditindaklanjuti",
+                        list(catalog_rows),
+                        format_func=_case_label,
+                        key="portfolio_reconciliation_case_select",
+                    )
+                    next_case_status = st.selectbox(
+                        "Status tindak lanjut",
+                        list(CASE_STATUSES),
+                        format_func=lambda value: {
+                            "OPEN": "Open",
+                            "IN_REVIEW": "In review",
+                            "WAITING_FOR_EVIDENCE": "Waiting for evidence",
+                            "RESOLVED": "Resolved (wajib referensi bukti)",
+                            "ACCEPTED_RISK": "Accepted risk (portfolio manager/admin)",
+                        }[value],
+                    )
+                    case_assignee = st.text_input(
+                        "Penanggung jawab / assignee",
+                        max_chars=160,
+                        key="portfolio_reconciliation_case_assignee",
+                    )
+                    case_note = st.text_area(
+                        "Catatan reviewer / alasan keputusan",
+                        max_chars=2000,
+                        key="portfolio_reconciliation_case_note",
+                    )
+                    case_evidence_text = st.text_area(
+                        "Referensi bukti (satu referensi per baris; wajib untuk Resolved)",
+                        max_chars=4000,
+                        key="portfolio_reconciliation_case_evidence",
+                    )
+                    save_case = st.form_submit_button("Simpan tindak lanjut ke audit history")
+                if save_case:
+                    try:
+                        evidence_refs = [
+                            line.strip() for line in case_evidence_text.splitlines()
+                            if line.strip()
+                        ]
+                        audit_event_id = record_reconciliation_case_update(
+                            owner, role, catalog_rows[selected_case_id],
+                            next_case_status, assignee=case_assignee,
+                            note=case_note, evidence_refs=evidence_refs,
+                        )
+                        st.success(
+                            f"Tindak lanjut tersimpan pada audit event #{audit_event_id}."
+                        )
+                        st.rerun()
+                    except Exception as case_write_exc:
+                        st.error(
+                            "Tindak lanjut tidak tersimpan: "
+                            f"{type(case_write_exc).__name__}: {case_write_exc}"
+                        )
+            else:
+                st.caption(
+                    "Belum ada exception terbuka untuk dibuatkan case. "
+                    "Baris MATCHED tidak memerlukan tindak lanjut."
+                )
+            for note in casework_state.get("limitations", []):
+                st.caption(note)
+
             if st.button(
                 "Catat Portfolio Reconciliation Intelligence",
                 key="portfolio_reconciliation_intelligence_audit",
