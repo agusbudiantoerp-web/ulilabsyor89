@@ -35,11 +35,13 @@ from portfolio_reconciliation_casework import (
 )
 from portfolio_audit_governance import (
     assess_reconciliation_governance, summarize_audit_chain_verification,
-    build_governance_action_plan,
+    build_governance_action_plan, build_audit_review_dashboard,
 )
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
-from security_controls import record_audit_event, require_permission, verify_audit_chain
+from security_controls import (
+    record_audit_event, require_permission, verify_audit_chain, list_audit_events,
+)
 from report_export_utils import safe_csv_bytes
 
 
@@ -1490,6 +1492,69 @@ def render_portfolio_cashflow() -> None:
                 f"Referensi bukti: {governance_result['evidence_reference_count']}"
             )
             action_plan = build_governance_action_plan(governance_result)
+            st.markdown("**Executive Audit Review Dashboard**")
+            try:
+                owner_audit_events = list_audit_events(
+                    limit=1000, actor_id=owner, actor_role=role,
+                )
+                export_history_available = True
+            except Exception as audit_read_exc:
+                owner_audit_events = []
+                export_history_available = False
+                st.warning(
+                    "Riwayat export Evidence Pack belum dapat dibaca "
+                    f"({type(audit_read_exc).__name__})."
+                )
+            audit_review = build_audit_review_dashboard(
+                governance_result,
+                action_plan,
+                casework_state,
+                owner_id=owner,
+                evidence_pack_export_events=owner_audit_events,
+                chain_verification=st.session_state.get(
+                    "portfolio_reconciliation_chain_verification"
+                ),
+            )
+            st.caption(
+                "Ringkasan workflow dan event export dalam scope pengguna aktif. "
+                "Status hash chain hanya berubah setelah verifikasi administrator."
+            )
+            if audit_review["audit_chain"]["valid"] is False:
+                st.error(audit_review["status"])
+            elif audit_review["status"] in {
+                "REVIEW ACTION REQUIRED", "OPEN CASES REQUIRE MONITORING",
+                "AUDIT CHAIN NOT VERIFIED",
+            }:
+                st.warning(audit_review["status"])
+            else:
+                st.success(audit_review["status"])
+            d1, d2, d3, d4, d5 = st.columns(5)
+            d1.metric("Exception cases", audit_review["case_count"])
+            d2.metric("Belum ditugaskan", audit_review["unassigned_case_count"])
+            d3.metric("Over SLA", audit_review["overdue_case_count"])
+            d4.metric("Urgent / high actions", audit_review["urgent_action_count"])
+            d5.metric(
+                "Evidence Pack exports",
+                audit_review["evidence_pack_export_event_count"]
+                if export_history_available else "N/A",
+            )
+            chain_info = audit_review["audit_chain"]
+            st.caption(
+                f"Audit chain: {chain_info['status']} · "
+                f"Checked events: {chain_info['checked_events']} · "
+                f"Latest Evidence Pack export: "
+                f"{audit_review['latest_evidence_pack_export_at'] or 'Belum tercatat'}"
+            )
+            status_frame = pd.DataFrame(
+                [
+                    {"Case status": key, "Count": value}
+                    for key, value in audit_review["case_status_counts"].items()
+                ]
+            )
+            with st.expander("Distribusi status case & batasan dashboard", expanded=False):
+                st.dataframe(status_frame, use_container_width=True, hide_index=True)
+                for dashboard_note in audit_review["limitations"]:
+                    st.caption(dashboard_note)
             st.markdown("**Governance Action Plan · Prioritas tindak lanjut**")
             a1, a2 = st.columns(2)
             a1.metric("Action queue", action_plan["action_count"])
@@ -1552,6 +1617,7 @@ def render_portfolio_cashflow() -> None:
                             actor_id=owner, actor_role=role,
                         )
                         chain_summary = summarize_audit_chain_verification(chain_raw)
+                        st.session_state["portfolio_reconciliation_chain_verification"] = chain_summary
                         if chain_summary["valid"]:
                             st.success(
                                 f"{chain_summary['status']} · "
