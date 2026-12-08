@@ -1,0 +1,87 @@
+from executive_investment_intelligence import build_executive_investment_intelligence
+
+
+def _portfolio():
+    return {
+        "review_status": "REVIEW AVAILABLE",
+        "as_of_date": "2026-12-08",
+        "position_exposure": [
+            {"ticker": "BBRI", "market": "IDX", "currency": "IDR",
+             "market_value": 250, "weight_within_currency_pct": 25},
+            {"ticker": "AAPL", "market": "US", "currency": "USD",
+             "market_value": 1000, "weight_within_currency_pct": 100},
+        ],
+    }
+
+
+def _valuation(**overrides):
+    return {
+        "ticker": "BBRI", "market": "IDX", "identity_available": True,
+        "quality_linked": True, "valuation_identity_match": True,
+        "peer_comparison_linked": True,
+    } | overrides
+
+
+def _thesis(**overrides):
+    return {"ticker": "BBRI", "market": "IDX", "status": "ACTIVE"} | overrides
+
+
+def _support(**overrides):
+    return {
+        "ticker": "BBRI", "market": "IDX",
+        "decision_status": "READY FOR GOVERNANCE REVIEW",
+        "gates": [{"gate": "Independent thesis review", "status": "APPROVED"}],
+    } | overrides
+
+
+def test_executive_intelligence_links_same_company_across_all_domains():
+    result = build_executive_investment_intelligence(
+        _portfolio(), _valuation(), _thesis(), _support()
+    )
+    assert result["status"] == "ALL LINKS AVAILABLE — GOVERNANCE MONITORING"
+    assert result["valuation_identity_match"] is True
+    assert result["quality_linked"] is True
+    assert result["dcf_linked"] is True
+    assert result["peer_linked"] is True
+    assert result["thesis_approved"] is True
+    assert result["portfolio_position_match"] is True
+    assert result["matched_positions"][0]["currency"] == "IDR"
+
+
+def test_executive_intelligence_rejects_valuation_identity_mismatch():
+    result = build_executive_investment_intelligence(
+        _portfolio(), _valuation(ticker="BBCA"), _thesis(), _support()
+    )
+    assert result["status"] == "IDENTITY MISMATCH — REVIEW REQUIRED"
+    assert result["valuation_identity_match"] is False
+    assert result["quality_linked"] is False
+    assert result["dcf_linked"] is False
+    assert result["peer_linked"] is False
+
+
+def test_executive_intelligence_requires_current_thesis_review_approval():
+    result = build_executive_investment_intelligence(
+        _portfolio(), _valuation(), _thesis(), _support(
+            gates=[{"gate": "Independent thesis review", "status": "NOT APPROVED"}]
+        )
+    )
+    assert result["thesis_approved"] is False
+    assert result["status"] == "PARTIAL LINKS — REVIEW REQUIRED"
+
+
+def test_executive_intelligence_does_not_match_ticker_without_market_identity():
+    portfolio = {"position_exposure": [
+        {"ticker": "BBRI", "currency": "IDR", "market_value": 100}
+    ]}
+    result = build_executive_investment_intelligence(
+        portfolio, _valuation(), _thesis(), _support()
+    )
+    assert result["portfolio_position_match"] is False
+
+
+def test_executive_intelligence_reports_missing_inputs_without_inference():
+    result = build_executive_investment_intelligence()
+    assert result["status"] == "INSUFFICIENT IDENTITY DATA"
+    assert result["ticker"] is None
+    assert result["matched_positions"] == []
+    assert result["valuation_identity_match"] is False
