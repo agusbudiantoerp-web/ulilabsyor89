@@ -25,6 +25,7 @@ from broker_statement_import import normalize_broker_statement
 from bank_cash_statement_reconciliation import normalize_bank_statement, reconcile_bank_cash_statement
 from broker_bank_reference_linkage import link_bank_references_to_broker
 from settlement_batch_reconciliation import reconcile_settlement_batches
+from portfolio_reconciliation_intelligence import build_portfolio_reconciliation_intelligence
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
 from security_controls import record_audit_event, require_permission
@@ -334,6 +335,7 @@ def render_portfolio_cashflow() -> None:
             broker_import_preview = st.session_state.get("portfolio_broker_import_preview")
             if isinstance(bank_preview, pd.DataFrame) and isinstance(broker_evidence, pd.DataFrame):
                 linkage = link_bank_references_to_broker(bank_preview, broker_evidence)
+                st.session_state["portfolio_bank_broker_linkage"] = linkage
                 st.markdown("**Tautan reference bank ↔ bukti broker**")
                 st.caption(
                     f"Status: {linkage['status']} · Reference linked: {linkage['linked_count']} · "
@@ -359,6 +361,7 @@ def render_portfolio_cashflow() -> None:
             if isinstance(bank_preview, pd.DataFrame) and isinstance(broker_import_preview, pd.DataFrame):
                 try:
                     batch_result = reconcile_settlement_batches(bank_preview, broker_import_preview)
+                    st.session_state["portfolio_settlement_batch_result"] = batch_result
                     st.markdown("**Rekonsiliasi broker settlement batch (agregasi nominal net)**")
                     st.caption(
                         f"Status: {batch_result['status']} · Batch cocok: {batch_result['matched_count']} · "
@@ -1318,3 +1321,135 @@ def render_portfolio_cashflow() -> None:
             st.caption(result["method"])
         except Exception as exc:
             st.error(f"XIRR tidak dapat dihitung: {type(exc).__name__}: {exc}")
+
+
+    st.divider()
+    with st.expander("Portfolio Reconciliation Intelligence · consolidated exception workflow", expanded=False):
+        st.caption(
+            "Satu register untuk meninjau bukti ledger, broker, bank/kustodian, settlement, "
+            "corporate action, dan snapshot. Baris bukti tidak dijumlahkan sebagai transaksi unik."
+        )
+        try:
+            broker_metrics = st.session_state.get("portfolio_broker_reconciliation_metrics") or {}
+            broker_details = st.session_state.get("portfolio_broker_reconciliation_details")
+            broker_review = {
+                "status": "BROKER STATEMENT REVIEW",
+                "details": broker_details if isinstance(broker_details, pd.DataFrame) else pd.DataFrame(),
+                "status_counts": broker_metrics.get("status_counts", {}),
+                "limitations": ["Broker statement adalah bukti pembanding; bukan konfirmasi settlement final."],
+            } if broker_metrics else None
+
+            corporate_review = None
+            try:
+                corporate_review = build_corporate_action_portfolio_reconciliation(
+                    stored_events, list_corporate_action_events(owner)
+                )
+            except Exception as corporate_exc:
+                st.warning(
+                    "Corporate action evidence tidak dapat dimuat ke register "
+                    f"({type(corporate_exc).__name__})."
+                )
+
+            snapshot_summary = st.session_state.get("snapshot_broker_summary") or {}
+            snapshot_details = st.session_state.get("snapshot_broker_details")
+            snapshot_review = None
+            split_review = None
+            if snapshot_summary:
+                snapshot_review = dict(snapshot_summary)
+                snapshot_review["details"] = (
+                    snapshot_details if isinstance(snapshot_details, pd.DataFrame) else pd.DataFrame()
+                )
+                try:
+                    split_review = explain_split_related_position_differences(
+                        {
+                            "comparable": bool(snapshot_summary.get("comparable")),
+                            "account_verified": bool(snapshot_summary.get("account_verified")),
+                            "ledger_as_of_date": snapshot_summary.get("ledger_as_of_date"),
+                            "broker_as_of_date": snapshot_summary.get("broker_as_of_date"),
+                            "details": snapshot_review["details"],
+                        },
+                        list_corporate_action_events(owner),
+                        shares_tolerance=float(st.session_state.get("snapshot_share_tolerance", 1e-8)),
+                    )
+                except Exception as split_exc:
+                    st.warning(
+                        "Split evidence belum dapat dimuat ke register "
+                        f"({type(split_exc).__name__})."
+                    )
+
+            consolidated = build_portfolio_reconciliation_intelligence(
+                broker_statement=broker_review,
+                bank_cash=st.session_state.get("portfolio_bank_recon_result"),
+                broker_bank_linkage=st.session_state.get("portfolio_bank_broker_linkage"),
+                settlement_batches=st.session_state.get("portfolio_settlement_batch_result"),
+                settlement_cash=st.session_state.get("portfolio_settlement_cash_replay"),
+                transaction_audit=st.session_state.get("portfolio_transaction_lifecycle_audit"),
+                corporate_actions=corporate_review,
+                snapshot=snapshot_review,
+                split_position_bridge=split_review,
+            )
+            st.metric("Consolidated status", consolidated["status"])
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Evidence rows", consolidated["evidence_row_count"])
+            m2.metric("Open exceptions", consolidated["exception_count"])
+            m3.metric("Blockers", consolidated["priority_counts"]["BLOCKER"])
+            m4.metric("Ambiguous / critical", consolidated["priority_counts"]["CRITICAL"])
+
+            st.markdown("**Coverage per evidence source**")
+            st.dataframe(consolidated["source_summary"], use_container_width=True, hide_index=True)
+            st.markdown("**Priority distribution**")
+            st.dataframe(
+                pd.DataFrame([
+                    {"priority": key, "row_count": value}
+                    for key, value in consolidated["priority_counts"].items()
+                ]),
+                use_container_width=True, hide_index=True,
+            )
+            register = consolidated["exception_register"]
+            if not register.empty:
+                open_rows = register.loc[register["priority"] != "MATCHED"].copy()
+                st.markdown("**Consolidated evidence & exception register**")
+                st.dataframe(open_rows if not open_rows.empty else register, use_container_width=True, hide_index=True)
+                st.download_button(
+                    "Unduh consolidated reconciliation register CSV",
+                    safe_csv_bytes(register),
+                    file_name="portfolio_reconciliation_intelligence.csv",
+                    mime="text/csv",
+                    key="portfolio_reconciliation_intelligence_export",
+                    on_click=lambda: _audit_cashflow(
+                        owner, role, "PORTFOLIO_RECONCILIATION_INTELLIGENCE_EXPORT",
+                        "portfolio_reconciliation_intelligence", "current_session",
+                        {
+                            "format": "csv",
+                            "row_count": int(len(register)),
+                            "exception_count": int(consolidated["exception_count"]),
+                            "status": consolidated["status"],
+                            "read_only": True,
+                        },
+                    ),
+                )
+            for note in consolidated["limitations"]:
+                st.caption(note)
+            if st.button(
+                "Catat Portfolio Reconciliation Intelligence",
+                key="portfolio_reconciliation_intelligence_audit",
+            ):
+                _audit_cashflow(
+                    owner, role, "PORTFOLIO_RECONCILIATION_INTELLIGENCE_VIEWED",
+                    "portfolio_reconciliation_intelligence", "current_session",
+                    {
+                        "status": consolidated["status"],
+                        "source_count": int(consolidated["source_count"]),
+                        "evidence_row_count": int(consolidated["evidence_row_count"]),
+                        "exception_count": int(consolidated["exception_count"]),
+                        "priority_counts": consolidated["priority_counts"],
+                        "cross_currency_arithmetic": False,
+                        "automatic_ledger_mutation": False,
+                    },
+                )
+                st.success("Aktivitas consolidated review dicatat ke audit log jika audit store tersedia.")
+        except Exception as exc:
+            st.error(
+                "Portfolio Reconciliation Intelligence belum dapat disusun "
+                f"({type(exc).__name__}: {exc})."
+            )
