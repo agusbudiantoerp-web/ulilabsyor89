@@ -10,6 +10,8 @@ from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
 from executive_portfolio_review import build_executive_portfolio_review
 from executive_investment_intelligence import build_executive_investment_intelligence
+from corporate_event_store import list_events as list_corporate_action_events
+from corporate_action_portfolio_reconciliation import build_corporate_action_portfolio_reconciliation
 from portfolio_reconciliation import reconcile_broker_statement
 from portfolio_snapshot_reconciliation import (
     reconcile_broker_snapshot, classify_snapshot_exceptions,
@@ -629,11 +631,24 @@ def render_portfolio_cashflow() -> None:
             thesis_support = st.session_state.get("executive_thesis_support") or {}
             if thesis_record.get("owner_subject_id") != owner:
                 thesis_record, thesis_support = {}, {}
+            corporate_action_review = {}
+            try:
+                corporate_events = list_corporate_action_events(owner)
+                portfolio_events = list_events(owner)
+                corporate_action_review = build_corporate_action_portfolio_reconciliation(
+                    portfolio_events, corporate_events
+                )
+            except Exception as exc:
+                st.warning(
+                    "Corporate action reconciliation belum tersedia pada sesi ini "
+                    f"({type(exc).__name__})."
+                )
             investment_intelligence = build_executive_investment_intelligence(
                 executive_review,
                 st.session_state.get("financial_valuation_linkage"),
                 thesis_record,
                 thesis_support,
+                corporate_action_review,
             )
             st.session_state["executive_investment_intelligence"] = investment_intelligence
             st.metric("Cross-module status", investment_intelligence["status"])
@@ -647,6 +662,24 @@ def render_portfolio_cashflow() -> None:
                 pd.DataFrame(investment_intelligence["gates"]),
                 use_container_width=True, hide_index=True,
             )
+            corporate_review = investment_intelligence.get("corporate_action_review") or {}
+            if corporate_review:
+                st.markdown("**Corporate actions × actual cash-flow reconciliation**")
+                st.caption(
+                    f"Status: {corporate_review.get('status', 'NOT AVAILABLE')} · "
+                    f"Dividen terestimasi: {corporate_review.get('estimated_dividend_count', 0)} · "
+                    f"Penerimaan kas tercatat: {corporate_review.get('dividend_receipt_recorded_count', 0)} · "
+                    f"Estimasi HMETD: {corporate_review.get('rights_estimate_count', 0)}"
+                )
+                dividend_reconciliation = corporate_review.get("dividend_reconciliation")
+                if isinstance(dividend_reconciliation, pd.DataFrame) and not dividend_reconciliation.empty:
+                    st.dataframe(dividend_reconciliation, use_container_width=True, hide_index=True)
+                rights_entitlements = corporate_review.get("rights_entitlements")
+                if isinstance(rights_entitlements, pd.DataFrame) and not rights_entitlements.empty:
+                    st.markdown("**HMETD · estimasi, bukan exercise terkonfirmasi**")
+                    st.dataframe(rights_entitlements, use_container_width=True, hide_index=True)
+                for note in corporate_review.get("warnings", [])[:6]:
+                    st.warning(note)
             if investment_intelligence["matched_positions"]:
                 st.markdown("**Matched portfolio positions · exact ticker and market**")
                 st.dataframe(
@@ -667,6 +700,9 @@ def render_portfolio_cashflow() -> None:
                         "status": investment_intelligence["status"],
                         "valuation_identity_match": investment_intelligence["valuation_identity_match"],
                         "portfolio_position_match": investment_intelligence["portfolio_position_match"],
+                        "corporate_action_review_status": corporate_action_review.get("status", "NOT AVAILABLE"),
+                        "estimated_dividend_count": corporate_action_review.get("estimated_dividend_count", 0),
+                        "rights_estimate_count": corporate_action_review.get("rights_estimate_count", 0),
                     },
                 )
                 st.success("Aktivitas review integrasi dicatat ke audit log jika audit store tersedia.")
