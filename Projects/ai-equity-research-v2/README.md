@@ -10,7 +10,7 @@ Yahoo Finance is a third-party source. Prices and fundamentals may be delayed, i
 - Python 3.11 is required by the patched Pillow release used to clear the current dependency vulnerability audit. Python 3.10 environments are no longer supported by this release candidate.
 - Install dependencies from this directory with `python -m pip install -r requirements.txt`.
 - Run the app locally with `streamlit run app.py`.
-- The GitHub Actions workflow provisions an ephemeral PostgreSQL 16 service, compiles all Python modules, audits resolved dependencies with `pip-audit`, and runs the complete unit and PostgreSQL tenant-isolation integration suite. The database and credentials exist only for the CI job.
+- The GitHub Actions workflow provisions an ephemeral PostgreSQL 18 service, compiles all Python modules, audits resolved dependencies with `pip-audit`, and runs the complete unit and PostgreSQL tenant-isolation integration suite. The database and credentials exist only for the CI job.
 - Windows workstation setup and PowerShell commands: see `WINDOWS_DEVELOPER_SETUP.md`.
 
 ## Interface and visual system
