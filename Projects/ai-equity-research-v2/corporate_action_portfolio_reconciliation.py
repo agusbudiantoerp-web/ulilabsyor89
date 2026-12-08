@@ -21,16 +21,20 @@ def build_corporate_action_portfolio_reconciliation(
     initial_positions=None,
     as_of: date | datetime | str | None = None,
 ) -> dict:
-    reference = pd.Timestamp(as_of or date.today())
+    try:
+        reference = pd.Timestamp(date.today() if as_of is None else as_of)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Tanggal as_of harus valid.") from None
     if pd.isna(reference):
         raise ValueError("Tanggal as_of harus valid.")
     reference = pd.Timestamp(reference.date())
-    ledger = normalize_events(portfolio_events or [])
+    portfolio_source = [] if portfolio_events is None else portfolio_events
+    ledger = normalize_events(portfolio_source)
     dividends = estimate_dividend_entitlements(
-        portfolio_events, corporate_events, initial_positions=initial_positions
+        portfolio_source, corporate_events, initial_positions=initial_positions
     )
     rights = estimate_rights_issue_entitlements(
-        portfolio_events, corporate_events, initial_positions=initial_positions
+        portfolio_source, corporate_events, initial_positions=initial_positions
     )
     receipts = ledger.loc[ledger["event_type"].eq("DIVIDEND")].copy()
     receipt_rows = []
