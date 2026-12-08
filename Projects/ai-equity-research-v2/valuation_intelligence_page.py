@@ -94,6 +94,8 @@ def render_valuation_intelligence() -> None:
                 "peer_filing_reconciliation_details",
                 "peer_filing_reconciliation_metrics",
                 "peer_filing_reconciliation_limitations",
+                "peer_valuation_comparison",
+                "peer_valuation_selected_ticker",
             ):
                 st.session_state.pop(stale_key, None)
             symbols = list(dict.fromkeys(
@@ -122,6 +124,7 @@ def render_valuation_intelligence() -> None:
             currency = c2.selectbox("Mata uang laporan", currencies, key="peer_currency")
             try:
                 comparison = build_peer_comparison(records, industry=industry, currency=currency)
+                st.session_state["peer_valuation_comparison"] = comparison
                 st.dataframe(pd.DataFrame(comparison["records"]), use_container_width=True, hide_index=True)
                 if any(bool(row.get("currency_mismatch")) for row in comparison["records"]):
                     st.warning("Sebagian peer memiliki quote currency berbeda dari financial reporting currency. Periksa sumber dan satuan laporan sebelum membandingkan.")
@@ -139,6 +142,7 @@ def render_valuation_intelligence() -> None:
                 st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
                 st.caption("Outlier ditandai dengan aturan IQR 1,5×; periksa manual sebelum mengecualikan perusahaan dari peer set.")
                 selected = st.selectbox("Ticker untuk dibandingkan dengan median", comparison["tickers"])
+                st.session_state["peer_valuation_selected_ticker"] = selected
                 compared = compare_company_to_peers(comparison, selected)
                 st.dataframe(pd.DataFrame([
                     {"Metric": metric, **values}
@@ -378,6 +382,8 @@ def render_valuation_intelligence() -> None:
         linkage = build_financial_valuation_linkage(
             pdf_packet, linkage_quality, linkage_reverse,
             linkage_multistage, linkage_reconciliation,
+            st.session_state.get("peer_valuation_comparison"),
+            st.session_state.get("peer_valuation_selected_ticker"),
         )
         l1, l2, l3 = st.columns(3)
         l1.metric("PDF identity", "AVAILABLE" if linkage["identity_available"] else "NOT AVAILABLE")
@@ -395,6 +401,12 @@ def render_valuation_intelligence() -> None:
             v3.metric("DCF model currency", v["model_currency"] or "N/A")
         st.markdown("**Evidence and valuation readiness gates**")
         st.dataframe(pd.DataFrame(linkage["gates"]), use_container_width=True, hide_index=True)
+        if linkage["peer_comparison_linked"]:
+            st.markdown("**Peer valuation comparison · same ticker and reporting currency**")
+            st.dataframe(pd.DataFrame([
+                {"Metric": metric, **values}
+                for metric, values in linkage["peer_comparison_summary"]["metrics"].items()
+            ]), use_container_width=True, hide_index=True)
         if linkage["dcf_reconciliation_available"]:
             st.markdown("**Existing Multi-Stage / Reverse DCF reconciliation**")
             st.json(linkage["dcf_reconciliation"])
