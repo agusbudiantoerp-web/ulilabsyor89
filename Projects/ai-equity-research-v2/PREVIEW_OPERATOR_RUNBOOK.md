@@ -15,7 +15,7 @@ This runbook is for a disposable Preview environment only. It does not authorize
 In Streamlit Community Cloud, create a separate app with:
 
 - Repository: `agusbudiantoerp-web/ulilabsyor89`
-- Branch: `recovery/ai-equity-research-2026-11-28` (isolated recovery validation; do not merge or deploy Production)
+- Branch: `main` (current integrated release candidate; use a separate Preview app and disposable Preview database, never the production app or database)
 - Main file: `Projects/ai-equity-research-v2/app.py`
 
 Record the assigned Preview hostname. Do not change the production app.
@@ -60,7 +60,7 @@ Do not grant this role membership in any other role. Do not make it the owner of
 
 ## 4. Run schema migration from a trusted workstation
 
-On a trusted workstation, check out the same development branch and enter the project directory:
+On a trusted workstation, check out the `main` branch and enter the project directory:
 
 ```powershell
 cd Projects/ai-equity-research-v2
