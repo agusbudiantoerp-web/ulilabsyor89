@@ -15,7 +15,7 @@ Last updated: 2026-12-08
 
 The previous completed quality-gate run on the integrated application reported **880 passed, 11 skipped, and 3 subtests passed**. Python compilation and `pip-audit` also succeeded. The 11 skips included opt-in PostgreSQL integration tests because that workflow version did not provide the test database URL.
 
-The workflow has now been upgraded to provision an ephemeral PostgreSQL 16 service and set `AI_EQUITY_RESEARCH_TEST_DATABASE_URL` for the complete test suite. This activates the PostgreSQL integration tests for schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants. The new CI run triggered by this change must complete successfully before this PostgreSQL-backed gate is considered verified.
+The workflow has now been upgraded to provision an ephemeral PostgreSQL 18 service and set `AI_EQUITY_RESEARCH_TEST_DATABASE_URL` for the complete test suite. This activates the PostgreSQL integration tests for schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants. The new CI run triggered by this change must complete successfully before this PostgreSQL-backed gate is considered verified.
 
 CI database credentials are disposable job-only values. They are not production credentials and must never be copied into Streamlit Secrets.
 
@@ -32,7 +32,7 @@ CI database credentials are disposable job-only values. They are not production 
 
 The application is **not yet certified production-ready**. Before inviting additional users or treating it as a multi-user production workspace:
 
-1. Confirm the latest CI run passes, including the PostgreSQL 16 integration tests.
+1. Confirm the latest CI run passes, including the PostgreSQL 18 integration tests.
 2. Create a separate Streamlit Community Cloud Preview app using repository `agusbudiantoerp-web/ulilabsyor89`, branch `main`, and entry point `Projects/ai-equity-research-v2/app.py`.
 3. Configure Preview OIDC redirect URI and private Streamlit Secrets. Keep the OAuth consent screen in Testing with only approved test identities.
 4. Provision a disposable Preview PostgreSQL database. Run schema and RLS migrations from a trusted workstation with separate administrator and restricted runtime identities.
