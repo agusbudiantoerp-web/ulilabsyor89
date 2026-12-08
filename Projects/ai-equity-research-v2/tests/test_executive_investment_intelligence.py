@@ -104,3 +104,39 @@ def test_executive_intelligence_includes_corporate_action_reconciliation_gate():
     )
     assert gate["status"] == "CORPORATE ACTIONS REVIEW AVAILABLE"
     assert result["corporate_action_review"]["rights_estimate_count"] == 1
+
+
+
+def test_executive_intelligence_includes_broker_statement_reconciliation_gate():
+    broker_review = {
+        "status": "MATCHED — BROKER STATEMENT",
+        "matched_count": 8,
+        "mismatch_count": 0,
+        "missing_in_broker_count": 0,
+        "unexpected_in_broker_count": 0,
+        "fee_event_count": 2,
+        "tax_event_count": 1,
+    }
+    result = build_executive_investment_intelligence(
+        _portfolio(), _valuation(), _thesis(), _support(), {},
+        broker_review,
+    )
+    gate = next(
+        item for item in result["gates"]
+        if item["gate"] == "Broker statement / portfolio ledger"
+    )
+    assert gate["status"] == "MATCHED — BROKER STATEMENT"
+    assert result["broker_statement_review"]["fee_event_count"] == 2
+    assert result["broker_statement_review"]["tax_event_count"] == 1
+
+
+def test_executive_intelligence_does_not_infer_broker_statement_match():
+    result = build_executive_investment_intelligence(
+        _portfolio(), _valuation(), _thesis(), _support(), {},
+        {"status": "REVIEW REQUIRED — BROKER DIFFERENCES"},
+    )
+    gate = next(
+        item for item in result["gates"]
+        if item["gate"] == "Broker statement / portfolio ledger"
+    )
+    assert gate["status"] == "REVIEW REQUIRED — BROKER DIFFERENCES"
