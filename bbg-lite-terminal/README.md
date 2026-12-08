@@ -66,7 +66,7 @@ The terminal also includes the following research and governance workspaces:
 
 ### Configure permanent PostgreSQL storage
 
-Set a pooled PostgreSQL connection in Streamlit Community Cloud → App settings → Secrets. Example:
+Use the dedicated Neon branch `bbg-lite-workspace` in project `ai-equity-research-preview` (region `aws-ap-southeast-1`), not the production branch. The BBG-Lite tables are isolated under the `bbg_lite` schema; existing application tables in `public` and `neon_auth` are not modified. The Neon branch is a copy-on-write snapshot of its parent, while BBG-Lite writes go to its own branch. In Neon Console, select branch `bbg-lite-workspace` and copy its pooled connection string. Set that connection in Streamlit Community Cloud → App settings → Secrets. Example:
 
 ```toml
 [database]
