@@ -130,6 +130,7 @@ def render_portfolio_cashflow() -> None:
                         "portfolio_tax_lot_metrics", "portfolio_broker_reconciliation_details",
                         "portfolio_broker_reconciliation_metrics", "portfolio_performance_summary",
                         "portfolio_performance_holdings", "portfolio_performance_broker_evidence",
+                        "portfolio_settlement_cash_replay",
                     ):
                         st.session_state.pop(derived_key, None)
                     _audit_cashflow(owner, role, "PORTFOLIO_CASHFLOW_EVENT_DELETE", "portfolio_cashflow_event", delete_options[selected_event], {})
