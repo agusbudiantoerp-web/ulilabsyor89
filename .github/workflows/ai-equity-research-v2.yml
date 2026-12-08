@@ -1,4 +1,4 @@
-name: AI Equity Research V2 Target Price
+name: AI Equity Research V2 Quality Gate
 
 on:
   pull_request:
@@ -7,26 +7,41 @@ on:
       - "Projects/ai-equity-research-v2/**"
       - ".github/workflows/ai-equity-research-v2.yml"
   push:
-    branches: [main, feature/equity-research-v2-target-price-expansion]
+    branches: [main]
     paths:
       - "Projects/ai-equity-research-v2/**"
       - ".github/workflows/ai-equity-research-v2.yml"
+  workflow_dispatch:
 
 jobs:
-  target-price-engine:
+  application-quality:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: Projects/ai-equity-research-v2
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install test runner
-        run: python -m pip install --upgrade pip pytest 'pandas>=2,<3' 'numpy>=1.24,<3' 'scikit-learn>=1.4,<2'
-      - name: Compile changed Python modules
-        run: python -m compileall -q target_price_engine.py target_price_page.py ml_prediction_engine.py ml_prediction_page.py market_universe_registry.py broker_flow_adapter.py market_data_intelligence_page.py cross_source_validation.py zapi_broker_provider.py app.py unified_dashboard_pages.py corporate_action_calendar.py
-      - name: Run target price unit tests
-        run: python -m pytest -q tests/test_target_price_engine.py tests/test_ml_prediction_engine.py tests/test_market_universe_registry.py tests/test_broker_flow_adapter.py tests/test_cross_source_validation.py tests/test_zapi_broker_provider.py tests/test_corporate_action_calendar.py
+          cache-dependency-path: Projects/ai-equity-research-v2/requirements.txt
+
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pip-audit
+
+      - name: Compile all Python modules
+        run: python -m compileall -q .
+
+      - name: Audit Python dependencies
+        run: python -m pip_audit -r requirements.txt
+
+      - name: Run complete test suite
+        env:
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+        run: python -m pytest -q -p no:cacheprovider tests
