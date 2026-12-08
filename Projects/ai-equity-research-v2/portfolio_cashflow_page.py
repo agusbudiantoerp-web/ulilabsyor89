@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_cashflow import calculate_twr, calculate_xirr, cash_flow_ledger, reconcile_portfolio_ledger
+from settlement_cash_reconciliation import reconcile_settlement_cash
 from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
 from broker_performance_evidence import build_broker_performance_evidence
@@ -65,6 +66,18 @@ def render_portfolio_cashflow() -> None:
         ticker = c4.text_input("Ticker (wajib untuk saham/dividen/split)")
         quantity = c5.number_input("Quantity / rasio split", min_value=0.0, value=0.0)
         price = c6.number_input("Harga per unit", min_value=0.0, value=0.0)
+        settlement_date = None
+        if event_type in {"BUY", "SELL"}:
+            has_settlement_date = st.checkbox(
+                "Masukkan tanggal settlement broker yang berbeda dari trade date",
+                key="portfolio_event_has_settlement_date",
+                help="Centang hanya jika tanggal settlement tersedia pada contract note atau statement broker.",
+            )
+            if has_settlement_date:
+                settlement_date = st.date_input(
+                    "Tanggal settlement", value=event_date,
+                    key="portfolio_event_settlement_date",
+                )
         notes = st.text_input("Catatan")
         submitted = st.form_submit_button("Tambahkan event")
     if submitted:
@@ -72,6 +85,7 @@ def render_portfolio_cashflow() -> None:
             "date": str(event_date), "event_type": event_type, "amount": amount,
             "ticker": ticker, "quantity": quantity if quantity > 0 else None,
             "price": price if price > 0 else None, "notes": notes,
+            "settlement_date": str(settlement_date) if settlement_date is not None else None,
         }
         try:
             cash_flow_ledger([row])
@@ -81,6 +95,7 @@ def render_portfolio_cashflow() -> None:
                 "portfolio_tax_lot_metrics", "portfolio_broker_reconciliation_details",
                 "portfolio_broker_reconciliation_metrics", "portfolio_performance_summary",
                 "portfolio_performance_holdings", "portfolio_performance_broker_evidence",
+                "portfolio_settlement_cash_replay",
             ):
                 st.session_state.pop(derived_key, None)
             _audit_cashflow(owner, role, "PORTFOLIO_CASHFLOW_EVENT_CREATE", "portfolio_cashflow_event", event_id, {"event_type": event_type, "ticker": ticker.upper()})
@@ -273,6 +288,80 @@ def render_portfolio_cashflow() -> None:
                 for warning in reconciliation["warnings"]:
                     st.warning(warning)
                 st.caption(reconciliation["limitations"])
+
+                st.markdown("**Settlement accounting · trade date vs settlement date**")
+                settlement_as_of = st.date_input(
+                    "Tanggal posisi settlement",
+                    key="portfolio_settlement_cash_as_of",
+                    help="Rekonstruksi hanya memakai event sampai tanggal ini. Settlement setelah tanggal ini tetap menjadi payable/receivable.",
+                )
+                if st.button("Hitung settled & unsettled cash", key="portfolio_settlement_cash_run"):
+                    st.session_state.pop("portfolio_settlement_cash_replay", None)
+                    try:
+                        settlement_opening_positions = {}
+                        if opening_positions_raw.strip():
+                            for item in opening_positions_raw.split(","):
+                                parts = item.strip().split(":")
+                                if len(parts) != 2 or not parts[0].strip():
+                                    raise ValueError("Format saldo saham awal harus TICKER:jumlah.")
+                                symbol, shares = parts[0].strip().upper(), float(parts[1].strip())
+                                if symbol in settlement_opening_positions or not math.isfinite(shares) or shares < 0:
+                                    raise ValueError("Posisi awal harus unik dan jumlahnya finite non-negatif.")
+                                settlement_opening_positions[symbol] = shares
+                        settlement_result = reconcile_settlement_cash(
+                            events, as_of_date=settlement_as_of,
+                            initial_cash=opening_cash,
+                            initial_positions=settlement_opening_positions,
+                        )
+                        st.session_state["portfolio_settlement_cash_replay"] = settlement_result
+                        _audit_cashflow(
+                            owner, role, "PORTFOLIO_SETTLEMENT_CASH_REPLAY",
+                            "portfolio_settlement_reconciliation", "cashflow_ledger",
+                            {
+                                "as_of_date": settlement_result["as_of_date"],
+                                "status": settlement_result["status"],
+                                "event_count": settlement_result["event_count"],
+                                "pending_settlement_count": len(settlement_result["pending_settlements"]),
+                                "settled_cash": settlement_result["settled_cash"],
+                                "available_cash": settlement_result["available_cash"],
+                            },
+                        )
+                    except Exception as exc:
+                        st.error(f"Settlement cash replay gagal: {type(exc).__name__}: {exc}")
+                settlement_result = st.session_state.get("portfolio_settlement_cash_replay")
+                if settlement_result:
+                    st.caption(
+                        f"Status: {settlement_result['status']} · "
+                        f"As of: {settlement_result['as_of_date']} · "
+                        f"Event diproses: {settlement_result['event_count']}"
+                    )
+                    s1, s2, s3, s4 = st.columns(4)
+                    s1.metric("Settled cash", f"{settlement_result['settled_cash']:,.2f}")
+                    s2.metric("Available cash", f"{settlement_result['available_cash']:,.2f}")
+                    s3.metric("Unsettled receivables", f"{settlement_result['unsettled_receivables']:,.2f}")
+                    s4.metric("Unsettled payables", f"{settlement_result['unsettled_payables']:,.2f}")
+                    st.metric("Net cash including pending", f"{settlement_result['net_cash_including_pending']:,.2f}")
+                    pending_settlements = settlement_result["pending_settlements"]
+                    if not pending_settlements.empty:
+                        st.markdown("**Pending settlement details**")
+                        st.dataframe(pending_settlements, use_container_width=True, hide_index=True)
+                        st.download_button(
+                            "Unduh pending settlement CSV",
+                            safe_csv_bytes(pending_settlements),
+                            file_name="portfolio_pending_settlements.csv",
+                            mime="text/csv",
+                            key="portfolio_pending_settlement_export",
+                            on_click=lambda: _audit_cashflow(
+                                owner, role, "PORTFOLIO_PENDING_SETTLEMENT_EXPORT",
+                                "portfolio_settlement_reconciliation", "cashflow_ledger",
+                                {"format": "csv", "row_count": len(pending_settlements),
+                                 "as_of_date": settlement_result["as_of_date"]},
+                            ),
+                        )
+                    st.markdown("**Settlement cash timeline**")
+                    st.dataframe(settlement_result["timeline"], use_container_width=True)
+                    for limitation in settlement_result.get("limitations", []):
+                        st.caption(limitation)
 
                 st.markdown("**Tax lot & realized profit/loss**")
                 tax_method = st.selectbox(
