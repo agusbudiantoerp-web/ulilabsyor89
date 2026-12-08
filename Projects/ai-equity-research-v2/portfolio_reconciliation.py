@@ -68,16 +68,21 @@ def reconcile_broker_statement(
             & broker["ticker"].eq(item["ticker"])
         ]
         for broker_index, candidate in candidates.iterrows():
+            internal_order = str(item.get("broker_order_id") or "").strip()
+            broker_order = str(candidate.get("broker_order_id") or "").strip()
+            if internal_order and broker_order and internal_order != broker_order:
+                continue
             date_gap = abs((pd.Timestamp(item["date"]) - pd.Timestamp(candidate["date"])).days)
             amount_gap = relative_gap(item["amount"], candidate["amount"])
+            order_priority = 0 if internal_order and broker_order and internal_order == broker_order else 1
             candidate_pairs.append(
-                (date_gap, amount_gap, int(internal_index), int(broker_index))
+                (order_priority, date_gap, amount_gap, int(internal_index), int(broker_index))
             )
 
     candidates_by_internal = {}
-    for date_gap, amount_gap, internal_index, broker_index in sorted(candidate_pairs):
+    for order_priority, date_gap, amount_gap, internal_index, broker_index in sorted(candidate_pairs):
         candidates_by_internal.setdefault(internal_index, []).append(
-            (date_gap, amount_gap, broker_index)
+            (order_priority, date_gap, amount_gap, broker_index)
         )
 
     # Use iterative augmenting paths so large broker statements cannot hit
@@ -101,7 +106,7 @@ def reconcile_broker_statement(
                 stack.pop()
                 continue
 
-            _, _, broker_index = candidates[position]
+            _, _, _, broker_index = candidates[position]
             next_candidate[current_internal] = position + 1
             if broker_index in visited_broker:
                 continue
@@ -135,8 +140,8 @@ def reconcile_broker_statement(
         candidates_by_internal,
         key=lambda index: (
             len(candidates_by_internal[index]),
-            candidates_by_internal[index][0][0],
             candidates_by_internal[index][0][1],
+            candidates_by_internal[index][0][2],
             index,
         ),
     )
@@ -147,9 +152,9 @@ def reconcile_broker_statement(
     for broker_index, internal_index in broker_to_internal.items():
         candidate = next(
             item for item in candidates_by_internal[internal_index]
-            if item[2] == broker_index
+            if item[3] == broker_index
         )
-        matched_pairs[internal_index] = (broker_index, candidate[0], candidate[1])
+        matched_pairs[internal_index] = (broker_index, candidate[1], candidate[2])
         unmatched.discard(broker_index)
 
     for internal_index, item in internal.iterrows():
@@ -182,6 +187,17 @@ def reconcile_broker_statement(
             status = "PRICE_MISMATCH"
         else:
             status = "MATCH"
+        reference_fields = ("broker_order_id", "settlement_reference", "account_id", "currency", "settlement_date")
+        reference_mismatches = []
+        for field in reference_fields:
+            left = item.get(field)
+            right = matched.get(field)
+            left_missing = left is None or pd.isna(left) or str(left).strip() == ""
+            right_missing = right is None or pd.isna(right) or str(right).strip() == ""
+            if not left_missing and not right_missing and str(left).strip().upper() != str(right).strip().upper():
+                reference_mismatches.append(field)
+        if status == "MATCH" and reference_mismatches:
+            status = "REFERENCE_MISMATCH"
         rows.append({
             "status": status, "internal_date": item["date"],
             "broker_date": matched["date"], "event_type": item["event_type"],
@@ -192,6 +208,17 @@ def reconcile_broker_statement(
             "quantity_diff": quantity_gap,
             "internal_price": item["price"], "broker_price": matched["price"],
             "price_diff_pct": price_gap, "date_diff_days": date_gap,
+            "internal_broker_order_id": item.get("broker_order_id"),
+            "broker_broker_order_id": matched.get("broker_order_id"),
+            "internal_settlement_reference": item.get("settlement_reference"),
+            "broker_settlement_reference": matched.get("settlement_reference"),
+            "internal_account_id": item.get("account_id"),
+            "broker_account_id": matched.get("account_id"),
+            "internal_currency": item.get("currency"),
+            "broker_currency": matched.get("currency"),
+            "internal_settlement_date": item.get("settlement_date"),
+            "broker_settlement_date": matched.get("settlement_date"),
+            "reference_mismatches": ", ".join(reference_mismatches),
         })
 
     for broker_index in sorted(unmatched):
@@ -204,6 +231,17 @@ def reconcile_broker_statement(
             "internal_quantity": None, "broker_quantity": item["quantity"],
             "internal_price": None, "broker_price": item["price"],
             "date_diff_days": None,
+            "internal_broker_order_id": None,
+            "broker_broker_order_id": item.get("broker_order_id"),
+            "internal_settlement_reference": None,
+            "broker_settlement_reference": item.get("settlement_reference"),
+            "internal_account_id": None,
+            "broker_account_id": item.get("account_id"),
+            "internal_currency": None,
+            "broker_currency": item.get("currency"),
+            "internal_settlement_date": None,
+            "broker_settlement_date": item.get("settlement_date"),
+            "reference_mismatches": "",
         })
     details = pd.DataFrame(rows)
     counts = details["status"].value_counts().to_dict() if not details.empty else {}
@@ -212,12 +250,13 @@ def reconcile_broker_statement(
         "broker_event_count": int(len(broker)),
         "matched_count": int(counts.get("MATCH", 0)),
         "mismatch_count": int(sum(value for key, value in counts.items() if key not in {"MATCH", "MISSING_IN_BROKER", "UNEXPECTED_IN_BROKER"})),
+        "reference_mismatch_count": int(counts.get("REFERENCE_MISMATCH", 0)),
         "missing_in_broker_count": int(counts.get("MISSING_IN_BROKER", 0)),
         "unexpected_in_broker_count": int(counts.get("UNEXPECTED_IN_BROKER", 0)),
         "status_counts": counts,
         "details": details,
         "method": (
-            "One-to-one maximum-cardinality allocation of event type/ticker pairs using deterministic augmenting paths; candidate preference is nearest date then amount difference. "
+            "One-to-one maximum-cardinality allocation of event type/ticker pairs using deterministic augmenting paths; exact broker order IDs are preferred and conflicting supplied order IDs are never paired. "
             "This is an exception report, not a broker-confirmed reconciliation or tax statement."
         ),
     }
