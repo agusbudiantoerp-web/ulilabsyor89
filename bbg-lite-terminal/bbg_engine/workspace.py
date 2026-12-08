@@ -2,16 +2,36 @@
 from __future__ import annotations
 import hashlib, json, os
 from datetime import datetime, timezone
+from collections.abc import Mapping
+import ast
 
 def database_url():
+    """Resolve a PostgreSQL URL from env or Streamlit secrets without stringifying a section."""
     url = os.environ.get("DATABASE_URL")
-    if url: return url
+    if url:
+        return str(url).strip()
     try:
         import streamlit as st
         for key in ("database", "DATABASE_URL"):
             value = st.secrets.get(key)
-            if isinstance(value, dict): value = value.get("url")
-            if value: return str(value)
+            if isinstance(value, Mapping):
+                value = value.get("url")
+            elif isinstance(value, str):
+                candidate = value.strip()
+                # Recover safely if a section was accidentally pasted as a Python-dict string.
+                if candidate.startswith("{") and candidate.endswith("}"):
+                    try:
+                        parsed = ast.literal_eval(candidate)
+                        if isinstance(parsed, Mapping):
+                            value = parsed.get("url")
+                    except (ValueError, SyntaxError):
+                        pass
+            if value:
+                resolved = str(value).strip()
+                if resolved.startswith(("postgresql://", "postgres://")):
+                    return resolved
+                # Return malformed values unchanged so the caller can display a useful config error.
+                return resolved
     except Exception:
         pass
     return None
