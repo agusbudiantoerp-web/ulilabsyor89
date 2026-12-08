@@ -11,6 +11,7 @@ from financial_statement_bridge import build_equity_review_packet
 from financial_statement_comparison import compare_financial_statement_periods
 from financial_statement_quality import assess_earnings_quality, analyze_earnings_quality_history
 from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE, validate_sector_metric_entry, append_sector_metric_entry
+from banking_financial_quality import assess_banking_metrics
 
 
 def _export_excel(result, analysis):
@@ -525,6 +526,20 @@ def render_financial_statement_analyzer():
         st.dataframe(pd.DataFrame(sector_metric_entries), use_container_width=True, hide_index=True)
     else:
         st.info("Belum ada metrik sektoral tambahan yang dicatat untuk dokumen ini.")
+
+    if sector_default == "Banking":
+        st.markdown("**Banking financial quality diagnostics · evidence-based**")
+        st.caption("Pemeriksaan konsistensi dan kelengkapan metrik bank. Tidak menghasilkan rating kredit, benchmark regulator, atau rekomendasi investasi.")
+        bank_result = assess_banking_metrics(sector_metric_entries)
+        b1, b2 = st.columns(2)
+        b1.metric("Banking metric coverage", f"{bank_result['coverage_pct']:.1f}%")
+        b2.metric("Metrics with source evidence", f"{bank_result['evidence_count']} / {bank_result['expected_metric_count']}")
+        st.dataframe(pd.DataFrame(bank_result["metric_rows"]), use_container_width=True, hide_index=True)
+        if bank_result["consistency_checks"]:
+            st.markdown("**Logical consistency checks**")
+            st.dataframe(pd.DataFrame(bank_result["consistency_checks"]), use_container_width=True, hide_index=True)
+        for note in bank_result["limitations"]:
+            st.caption("• " + note)
 
     quality_with_prior = st.checkbox(
         "Gunakan PDF periode pembanding yang diunggah di atas untuk analisis tren margin",
