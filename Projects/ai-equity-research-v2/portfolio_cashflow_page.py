@@ -27,6 +27,12 @@ from bank_cash_statement_reconciliation import normalize_bank_statement, reconci
 from broker_bank_reference_linkage import link_bank_references_to_broker
 from settlement_batch_reconciliation import reconcile_settlement_batches
 from portfolio_reconciliation_intelligence import build_portfolio_reconciliation_intelligence
+from portfolio_casework_access import resolve_portfolio_casework_access
+from portfolio_casework_sharing import build_shared_case_snapshot
+from portfolio_casework_sharing_store import (
+    save_shared_case_snapshot, get_shared_case_snapshot,
+    revoke_shared_case_snapshot, list_shared_case_snapshots,
+)
 from portfolio_reconciliation_casework import (
     CASE_STATUSES, build_reconciliation_case_catalog,
     list_reconciliation_casework, record_reconciliation_case_update,
@@ -1864,6 +1870,178 @@ def render_portfolio_cashflow() -> None:
                     )
             for note in casework_state.get("limitations", []):
                 st.caption(note)
+
+            st.markdown("**Berbagi snapshot kasus secara terbatas**")
+            st.caption(
+                "Owner dapat membagikan snapshot evidence maksimal 32 KB kepada reviewer "
+                "yang memiliki grant aktif di server secrets. Reviewer hanya menerima snapshot "
+                "kasus; bukan akses ke ledger, rekening bank, broker statement, atau audit chain."
+            )
+            try:
+                casework_memberships = st.secrets.get("portfolio_casework_memberships", {})
+                current_identity = {"subject_id": owner, "role": str(role or "").lower()}
+                current_access = resolve_portfolio_casework_access(
+                    current_identity, casework_memberships,
+                )
+                if current_access["membership_type"] == "OWNER":
+                    with st.expander("Kelola pembagian snapshot (owner)", expanded=False):
+                        configured_reviewers = []
+                        for reviewer_principal, grant in casework_memberships.get(owner, {}).items():
+                            if not isinstance(grant, dict) and not hasattr(grant, "get"):
+                                continue
+                            if str(grant.get("status") or "").upper() != "ACTIVE":
+                                continue
+                            reviewer_roles = grant.get("roles", [])
+                            if isinstance(reviewer_roles, str):
+                                reviewer_roles = [reviewer_roles]
+                            for reviewer_role in reviewer_roles:
+                                if str(reviewer_role).lower() in {"portfolio_manager", "admin"}:
+                                    configured_reviewers.append(
+                                        (str(reviewer_principal), str(reviewer_role).lower())
+                                    )
+                        if evidence_pack_cases and configured_reviewers:
+                            case_ids_for_sharing = list(evidence_pack_cases)
+                            selected_share_case = st.selectbox(
+                                "Kasus yang akan dibagikan",
+                                case_ids_for_sharing,
+                                format_func=lambda case_id: (
+                                    f"{evidence_pack_cases[case_id].get('priority', 'REVIEW')} · "
+                                    f"{evidence_pack_cases[case_id].get('source', 'SOURCE')} · "
+                                    f"{case_id}"
+                                ),
+                                key="portfolio_casework_share_case",
+                            )
+                            reviewer_options = [
+                                f"{principal} · {reviewer_role}"
+                                for principal, reviewer_role in configured_reviewers
+                            ]
+                            selected_reviewer_label = st.selectbox(
+                                "Reviewer dengan grant aktif",
+                                reviewer_options,
+                                key="portfolio_casework_share_reviewer",
+                            )
+                            selected_reviewer, selected_reviewer_role = configured_reviewers[
+                                reviewer_options.index(selected_reviewer_label)
+                            ]
+                            if st.button(
+                                "Bagikan snapshot kasus",
+                                key="portfolio_casework_share_create",
+                            ):
+                                snapshot = build_shared_case_snapshot(
+                                    owner_id=owner,
+                                    reviewer_id=selected_reviewer,
+                                    reviewer_role=selected_reviewer_role,
+                                    case=evidence_pack_cases[selected_share_case],
+                                    memberships=casework_memberships,
+                                )
+                                share_id = save_shared_case_snapshot(
+                                    snapshot, identity=current_identity,
+                                    memberships=casework_memberships,
+                                )
+                                _audit_cashflow(
+                                    owner, role, "PORTFOLIO_CASE_SNAPSHOT_SHARED",
+                                    "portfolio_casework_share", share_id,
+                                    {
+                                        "case_id": selected_share_case,
+                                        "reviewer_fingerprint": __import__("hashlib").sha256(
+                                            selected_reviewer.encode("utf-8")
+                                        ).hexdigest()[:16],
+                                        "scope": "CASE_SNAPSHOT_ONLY",
+                                        "read_only": True,
+                                    },
+                                )
+                                st.success(f"Snapshot berhasil dibagikan. Share ID: {share_id}")
+                        elif not evidence_pack_cases:
+                            st.info("Belum ada kasus yang dapat dibagikan.")
+                        else:
+                            st.warning(
+                                "Belum ada reviewer dengan grant ACTIVE dan role yang diizinkan "
+                                "di portfolio_casework_memberships."
+                            )
+                        shares = list_shared_case_snapshots(
+                            identity=current_identity,
+                            memberships=casework_memberships,
+                            selected_owner_id=owner,
+                        )
+                        if shares:
+                            st.markdown("**Daftar snapshot yang pernah dibagikan**")
+                            st.dataframe(pd.DataFrame(shares), use_container_width=True, hide_index=True)
+                            active_shares = [
+                                row for row in shares if row.get("revoked_at") is None
+                            ]
+                            if active_shares:
+                                revoke_options = [
+                                    f"{row['share_id']} · {row['case_id']} · {row['reviewer_id']}"
+                                    for row in active_shares
+                                ]
+                                selected_revoke_label = st.selectbox(
+                                    "Pilih akses snapshot untuk dicabut",
+                                    revoke_options,
+                                    key="portfolio_casework_share_revoke_select",
+                                )
+                                selected_revoke_id = active_shares[
+                                    revoke_options.index(selected_revoke_label)
+                                ]["share_id"]
+                                if st.button(
+                                    "Cabut akses reviewer",
+                                    key="portfolio_casework_share_revoke",
+                                ):
+                                    revoked = revoke_shared_case_snapshot(
+                                        selected_revoke_id,
+                                        identity=current_identity,
+                                        memberships=casework_memberships,
+                                        selected_owner_id=owner,
+                                    )
+                                    if revoked:
+                                        _audit_cashflow(
+                                            owner, role, "PORTFOLIO_CASE_SNAPSHOT_REVOKED",
+                                            "portfolio_casework_share", selected_revoke_id,
+                                            {"scope": "CASE_SNAPSHOT_ONLY", "read_only": True},
+                                        )
+                                        st.success("Akses snapshot telah dicabut.")
+                                        st.rerun()
+                                    else:
+                                        st.info("Snapshot sudah dicabut atau tidak ditemukan.")
+                elif current_access["membership_type"] == "REVIEWER":
+                    with st.expander("Snapshot kasus yang dibagikan kepada saya", expanded=False):
+                        selected_tenant = st.text_input(
+                            "Principal owner tenant (issuer|sub)",
+                            value=current_access["owner_id"],
+                            key="portfolio_casework_shared_tenant",
+                        )
+                        entered_share_id = st.text_input(
+                            "Share ID dari owner",
+                            key="portfolio_casework_shared_id",
+                        )
+                        if st.button(
+                            "Buka snapshot yang dibagikan",
+                            key="portfolio_casework_shared_open",
+                        ):
+                            shared = get_shared_case_snapshot(
+                                entered_share_id,
+                                identity=current_identity,
+                                memberships=casework_memberships,
+                                selected_owner_id=selected_tenant,
+                            )
+                            st.session_state["portfolio_casework_open_shared_snapshot"] = shared
+                        shared = st.session_state.get("portfolio_casework_open_shared_snapshot")
+                        if shared and shared.get("owner_id") == selected_tenant:
+                            st.success("Snapshot terverifikasi untuk tenant dan reviewer ini.")
+                            st.json({
+                                "share_id": shared["share_id"],
+                                "owner_id": shared["owner_id"],
+                                "scope": shared["scope"],
+                                "case": shared["case"],
+                            })
+                            st.caption(
+                                "Snapshot bersifat statis. Akses ini tidak membuka portfolio ledger, "
+                                "dokumen sumber lengkap, atau audit chain tenant."
+                            )
+            except Exception as sharing_exc:
+                st.warning(
+                    "Fitur berbagi snapshot belum tersedia untuk identitas/konfigurasi ini: "
+                    f"{type(sharing_exc).__name__}: {sharing_exc}"
+                )
 
             if st.button(
                 "Catat Portfolio Reconciliation Intelligence",
