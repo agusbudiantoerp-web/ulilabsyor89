@@ -479,9 +479,17 @@ def page_home():
             code, name, sources, coverage = item
             with col:
                 st.markdown(f'<div class="bbg-card"><div class="bbg-card-kicker">{code} · ENGINE</div><div class="bbg-card-title">{name}</div><div class="bbg-card-copy">{coverage}<br><br><b>Sources:</b> {sources}</div></div>', unsafe_allow_html=True)
-                if st.button(f"Open {code}", key=f"home_open_{code}", use_container_width=True):
-                    ss.func = code
-                    st.rerun()
+                def _open_engine(target):
+                    # Callback runs before Streamlit rebuilds the sidebar radio widget.
+                    ss.func = target
+
+                st.button(
+                    f"Open {code}",
+                    key=f"home_open_{code}",
+                    use_container_width=True,
+                    on_click=_open_engine,
+                    args=(code,),
+                )
     st.divider()
     a, b = st.columns(2)
     with a:
