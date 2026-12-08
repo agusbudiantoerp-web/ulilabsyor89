@@ -17,6 +17,7 @@ from insurance_financial_quality import assess_insurance_metrics
 from property_financial_quality import assess_property_metrics
 from manufacturing_financial_quality import assess_manufacturing_metrics
 from energy_financial_quality import assess_energy_metrics
+from multi_sector_financial_dashboard import build_multi_sector_financial_dashboard
 
 
 def _export_excel(result, analysis):
@@ -531,6 +532,24 @@ def render_financial_statement_analyzer():
         st.dataframe(pd.DataFrame(sector_metric_entries), use_container_width=True, hide_index=True)
     else:
         st.info("Belum ada metrik sektoral tambahan yang dicatat untuk dokumen ini.")
+
+    st.markdown("### Multi-Sector Financial Intelligence Dashboard")
+    st.caption("Ringkasan coverage bukti metrik lintas sektor untuk dokumen aktif. Angka coverage bukan rating kesehatan perusahaan dan tidak digunakan untuk ranking antar-sektor.")
+    dashboard_entries = {
+        sector_name: st.session_state.get(
+            f"financial_sector_metrics_{result['document_sha256']}_{sector_name}", []
+        )
+        for sector_name in ("Banking", "Insurance", "Mining", "Energy", "Property", "Manufacturing")
+    }
+    multi_sector_dashboard = build_multi_sector_financial_dashboard(dashboard_entries)
+    d1, d2, d3 = st.columns(3)
+    d1.metric("Sector frameworks", len(multi_sector_dashboard["summary_rows"]))
+    d2.metric("Evidence-backed metric categories", multi_sector_dashboard["total_evidence_count"])
+    d3.metric("Evidence coverage", f"{multi_sector_dashboard['overall_coverage_pct']:.1f}%")
+    st.dataframe(pd.DataFrame(multi_sector_dashboard["summary_rows"]), use_container_width=True, hide_index=True)
+    with st.expander("Cross-sector dashboard limitations"):
+        for note in multi_sector_dashboard["limitations"]:
+            st.write("- " + note)
 
     if sector_default == "Banking":
         st.markdown("**Banking financial quality diagnostics · evidence-based**")
