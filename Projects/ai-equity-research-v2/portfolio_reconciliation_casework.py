@@ -81,6 +81,15 @@ def build_reconciliation_case_catalog(register: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(result, columns=columns)
 
 
+def _verified_oidc_principal(value: str) -> bool:
+    """Recognize the issuer|subject form emitted by the verified OIDC resolver."""
+    principal = str(value or "").strip()
+    if "|" not in principal:
+        return False
+    issuer, subject = principal.split("|", 1)
+    return issuer.startswith("https://") and bool(subject.strip()) and "|" not in subject
+
+
 def record_reconciliation_case_update(
     owner_id: str,
     actor_role: str,
@@ -90,6 +99,7 @@ def record_reconciliation_case_update(
     assignee: str = "",
     note: str,
     evidence_refs=(),
+    reviewer_principal_id: str | None = None,
 ) -> int:
     """Append a case state transition to the existing immutable audit chain."""
     owner = _text(owner_id, "Owner", required=True, max_length=512)
@@ -116,8 +126,19 @@ def record_reconciliation_case_update(
         "portfolio_manager", "admin",
     }:
         raise PermissionError("Hanya portfolio_manager atau admin yang dapat menerima risiko.")
+    reviewer = _text(reviewer_principal_id, "Reviewer principal", max_length=1024)
+    reviewer_verified = bool(
+        reviewer and reviewer == owner and _verified_oidc_principal(reviewer)
+    )
     details = {
         "case_id": case_id,
+        "reviewer_identity_verified": reviewer_verified,
+        "reviewer_principal_fingerprint": (
+            hashlib.sha256(reviewer.encode("utf-8")).hexdigest()[:16]
+            if reviewer_verified else ""
+        ),
+        "reviewer_identity_source": "VERIFIED_STREAMLIT_OIDC_ISS_SUB" if reviewer_verified else "NOT_CAPTURED",
+        "reviewer_role": str(actor_role or "").strip().lower(),
         "case_status": next_status,
         "assignee": assigned,
         "note": comment,
@@ -167,6 +188,14 @@ def list_reconciliation_casework(
             "audit_event_id": int(event.get("id") or 0),
             "occurred_at": str(event.get("occurred_at") or ""),
             "actor_id": owner,
+            "actor_role": str(event.get("actor_role") or ""),
+            "reviewer_identity_verified": bool(
+                details.get("reviewer_identity_verified") is True
+                and _verified_oidc_principal(owner)
+                and details.get("reviewer_principal_fingerprint") == hashlib.sha256(owner.encode("utf-8")).hexdigest()[:16]
+            ),
+            "reviewer_principal_fingerprint": details.get("reviewer_principal_fingerprint") or "",
+            "reviewer_identity_source": details.get("reviewer_identity_source", "NOT_CAPTURED"),
             **details,
         })
     history.sort(key=lambda row: (row["audit_event_id"], row["occurred_at"]))
