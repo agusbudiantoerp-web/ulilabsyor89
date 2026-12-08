@@ -54,9 +54,16 @@ def reconcile_settlement_batches(bank_rows, broker_events, *, amount_tolerance=0
         broker[col] = broker[col].fillna("").astype(str).str.strip()
     broker["currency"] = broker["currency"].str.upper()
     broker["amount_basis"] = broker["amount_basis"].str.upper()
-    parsed_settlement_dates = pd.to_datetime(broker["settlement_date"], errors="coerce")
-    broker["settlement_date"] = parsed_settlement_dates.dt.strftime("%Y-%m-%d").fillna("")
-    broker["settlement_date_parsed"] = pd.to_datetime(broker["settlement_date"], errors="coerce")
+    def _iso_calendar_date(value):
+        if value is None or pd.isna(value) or not str(value).strip():
+            return ""
+        parsed = pd.to_datetime(value, errors="coerce")
+        return "" if pd.isna(parsed) else parsed.strftime("%Y-%m-%d")
+
+    broker["settlement_date"] = broker["settlement_date"].map(_iso_calendar_date)
+    broker["settlement_date_parsed"] = pd.to_datetime(
+        broker["settlement_date"], format="%Y-%m-%d", errors="coerce"
+    )
     batches = []
     identity_fields = ["settlement_reference", "account_id", "currency", "settlement_date"]
     for key, group in broker.groupby(identity_fields, dropna=False, sort=True):
