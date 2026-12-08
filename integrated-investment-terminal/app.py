@@ -41,6 +41,7 @@ SOURCES = {
     "PE/VC Investment Engine": ROOT / "pevc-terminal" / "app.py",
     "TSFA Dual Market": ROOT / "time-series" / "TSFA_MASTER_APP.py",
     "AI Equity Research V2": ROOT / "Projects" / "ai-equity-research-v2" / "app.py",
+    "3i · Macro & Global Intelligence": APP_DIR / "macro_global_intelligence_app.py",
 }
 SOURCE_DIRS = [
     APP_DIR / "idx_terminal",
@@ -231,14 +232,15 @@ if engine == "Overview":
     st.subheader("Investment Intelligence Workspace")
     st.write("Pilih engine pada panel kiri. Menu internal engine akan muncul setelah workspace dipilih.")
     cards = st.columns(2)
-    cards[0].metric("Integrated engines", "4")
+    cards[0].metric("Integrated engines", "5")
     cards[1].metric("Source applications modified", "0")
     st.markdown("### Engine map")
     st.markdown("""
     - **IDX Terminal / Acquilla Capital** — 19 menu: market dashboard, heatmap, charting, screener, macro, disclosure, ownership, sector rotation, futures, flow, fundamental, dividend, themes, groups, reports, portfolio and watchlist.
     - **PE/VC Investment Engine** — 8 tabs: Overview, Data Quality & Audit, DCF & Sensitivity, LBO Debt Schedule, VC Cap Table & Waterfall, Monte Carlo, Due Diligence and Investment Memo.
     - **TSFA Dual Market** — 5 versions: V1.1, V1.2, V1.3, V1.4 and V1.5, with portfolio, risk, benchmark, lifecycle, stress, rebalancing and reporting modules.
-    - **AI Equity Research V2** — 17 role-controlled menus, including Equity Research, Daily Stock Signal, Portfolio & Risk, Advanced Technical Intelligence, Cash Flow Ledger, Valuation Intelligence, Bank Valuation, Cross-Market, Corporate Actions, Thesis, Backtesting, Performance and Security & Audit.
+    - **AI Equity Research V2** — 18 role-controlled menus, including Equity Research, Daily Stock Signal, Portfolio & Risk, Advanced Technical Intelligence, Cash Flow Ledger, Valuation Intelligence, Bank Valuation, Cross-Market, Corporate Actions, Thesis, Macro & Global Intelligence, Backtesting, Performance and Security & Audit.
+    - **3i · Macro & Global Intelligence** — akses langsung ke Macro Dashboard, Commodities, Global Indices, FX Monitor, News & Impact, Economic Calendar, AI Reports & Alerts and Quant Sensitivity.
     """)
     st.info("Untuk PE/VC, unggah workbook finansial yang sudah diverifikasi jika workbook contoh tidak tersedia. AI Equity Research V2 memerlukan konfigurasi Secrets/OIDC/Neon yang sesuai pada deployment baru; jangan menaruh nilai rahasia di GitHub.")
     st.caption("Data contoh, proxy, dan keluaran model tidak otomatis menjadi data terverifikasi. Periksa provenance, tanggal data, asumsi, serta status validasi masing-masing engine.")
