@@ -300,3 +300,66 @@ def test_case_review_effectiveness_handles_empty_and_rejects_missing_owner():
     assert empty["median_days_to_recorded_resolution"] is None
     with pytest.raises(ValueError, match="Owner review effectiveness"):
         build_case_review_effectiveness({}, owner_id="")
+
+
+
+def test_reviewer_accountability_uses_only_verified_oidc_identity_and_redacted_fingerprint():
+    import hashlib
+    from portfolio_audit_governance import build_reviewer_accountability
+
+    principal = "https://issuer.example|reviewer-01"
+    fingerprint = hashlib.sha256(principal.encode()).hexdigest()[:16]
+    result = build_reviewer_accountability(
+        {"history": [
+            {
+                "actor_id": principal, "actor_role": "analyst",
+                "case_id": "case-1", "case_status": "IN_REVIEW",
+                "reviewer_identity_verified": True,
+                "reviewer_principal_fingerprint": fingerprint,
+                "reviewer_identity_source": "VERIFIED_STREAMLIT_OIDC_ISS_SUB",
+            },
+            {
+                "actor_id": principal, "actor_role": "analyst",
+                "case_id": "case-1", "case_status": "RESOLVED",
+                "reviewer_identity_verified": True,
+                "reviewer_principal_fingerprint": fingerprint,
+                "reviewer_identity_source": "VERIFIED_STREAMLIT_OIDC_ISS_SUB",
+            },
+            {
+                "actor_id": principal, "case_id": "case-2",
+                "reviewer_identity_verified": False,
+                "reviewer_principal_fingerprint": fingerprint,
+                "reviewer_identity_source": "NOT_CAPTURED",
+            },
+            {
+                "actor_id": "other-owner|other-reviewer", "case_id": "case-3",
+                "reviewer_identity_verified": True,
+                "reviewer_principal_fingerprint": "ignored",
+                "reviewer_identity_source": "VERIFIED_STREAMLIT_OIDC_ISS_SUB",
+            },
+        ]},
+        owner_id=principal,
+    )
+    assert result["verified_reviewer_count"] == 1
+    assert result["verified_transition_count"] == 2
+    assert result["unverified_transition_count"] == 1
+    summary = result["reviewer_summary"].iloc[0]
+    assert summary["reviewer_fingerprint"] == fingerprint
+    assert summary["recorded_resolutions"] == 1
+    assert principal not in result["reviewer_summary"].to_json()
+    assert any("multi-reviewer" in note for note in result["limitations"])
+
+
+def test_reviewer_accountability_does_not_promote_free_text_assignee():
+    from portfolio_audit_governance import build_reviewer_accountability
+
+    result = build_reviewer_accountability(
+        {"history": [{
+            "actor_id": "owner-legacy", "case_id": "case-1",
+            "assignee": "Verified Reviewer Name",
+            "reviewer_identity_verified": False,
+        }]},
+        owner_id="owner-legacy",
+    )
+    assert result["verified_reviewer_count"] == 0
+    assert result["unverified_transition_count"] == 1
