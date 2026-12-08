@@ -30,7 +30,7 @@ def test_explicit_statement_units_are_normalized_without_overwriting_reported_va
 
 def test_extraction_preserves_reported_value_and_adds_explicit_normalized_value():
     result = extract_financial_statements_pdf(
-        make_pdf("Income Statement\\nRevenue 125\\nNet income 25"),
+        make_pdf("Income Statement\nRevenue 125\nNet income 25"),
         currency="IDR", unit="Rp juta", enable_ocr=False,
     )
     revenue = result["metrics"]["revenue"]
@@ -43,7 +43,7 @@ def test_extraction_preserves_reported_value_and_adds_explicit_normalized_value(
 
 def test_unknown_or_ambiguous_unit_never_creates_normalized_values():
     result = extract_financial_statements_pdf(
-        make_pdf("Income Statement\\nRevenue 125"),
+        make_pdf("Income Statement\nRevenue 125"),
         currency="Other / not stated", unit="As stated in report", enable_ocr=False,
     )
     revenue = result["metrics"]["revenue"]
