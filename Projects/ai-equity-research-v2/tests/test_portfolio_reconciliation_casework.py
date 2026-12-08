@@ -152,7 +152,7 @@ def test_case_update_deduplicates_references_and_rejects_secrets(monkeypatch):
         evidence_refs=["doc-A", "doc-A", "doc-B"],
     )
     assert captured["details"]["evidence_refs"] == ["doc-A", "doc-B"]
-    with pytest.raises(ValueError, match="maksimal 20"):
+    with pytest.raises(ValueError, match="Maksimal 20"):
         casework.record_reconciliation_case_update(
             "owner-1", "analyst", {"case_id": "case-1"},
             "IN_REVIEW", note="Periksa ulang",
