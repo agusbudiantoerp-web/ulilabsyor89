@@ -168,7 +168,6 @@ def render_investment_thesis() -> None:
         portfolio_context = build_portfolio_context_from_exposure(
             existing["ticker"], existing["market"],
             st.session_state.get("portfolio_exposure_report_frame"),
-            st.session_state.get("portfolio_sector_report_frame"),
         )
         with st.expander("Konteks exposure portofolio · snapshot sesi saat ini"):
             if portfolio_context.get("available"):
