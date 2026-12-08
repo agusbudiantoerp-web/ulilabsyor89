@@ -174,3 +174,89 @@ def test_governance_action_plan_handles_empty_and_rejects_invalid_input():
     assert plan["action_queue"].empty
     with pytest.raises(ValueError):
         build_governance_action_plan(None)
+
+
+def test_audit_review_dashboard_combines_owner_scoped_workflow_and_export_indicators():
+    from portfolio_audit_governance import build_audit_review_dashboard
+
+    governance = assess_reconciliation_governance(
+        [{"case_id": "c1"}, {"case_id": "c2"}, {"case_id": "c3"}],
+        {
+            "cases": [
+                {"case_id": "c1", "case_status": "IN_REVIEW", "assignee": "Reviewer A"},
+                {"case_id": "c2", "case_status": "RESOLVED", "evidence_refs": ["proof.pdf"]},
+            ],
+            "history": [
+                {"case_id": "c1", "occurred_at": "2026-12-01T00:00:00Z"},
+                {"case_id": "c2", "occurred_at": "2026-12-02T00:00:00Z"},
+            ],
+        },
+        as_of_date="2026-12-08",
+    )
+    plan = build_governance_action_plan(governance)
+    events = [
+        {
+            "id": 1, "actor_id": "owner-1",
+            "action": "PORTFOLIO_RECONCILIATION_EVIDENCE_PACK_EXPORT",
+            "resource_type": "portfolio_reconciliation_evidence_pack",
+            "resource_id": "c2", "occurred_at": "2026-12-08T10:00:00Z",
+            "details_json": '{"format":"json","checksum_algorithm":"SHA-256","checksum":"abc"}',
+        },
+        {
+            "id": 2, "actor_id": "other-owner",
+            "action": "PORTFOLIO_RECONCILIATION_EVIDENCE_PACK_EXPORT",
+            "resource_type": "portfolio_reconciliation_evidence_pack",
+            "resource_id": "c9", "details_json": '{"format":"json"}',
+        },
+        {
+            "id": 3, "actor_id": "owner-1",
+            "action": "OTHER_EXPORT", "resource_type": "portfolio_reconciliation_evidence_pack",
+            "resource_id": "c8", "details_json": '{"format":"json"}',
+        },
+    ]
+    result = build_audit_review_dashboard(
+        governance, plan,
+        {"cases": [
+            {"case_id": "c1", "case_status": "IN_REVIEW", "assignee": "Reviewer A"},
+            {"case_id": "c2", "case_status": "RESOLVED", "assignee": ""},
+        ]},
+        owner_id="owner-1", evidence_pack_export_events=events,
+        chain_verification={"valid": True, "checked_events": 10, "failed_event_id": None},
+    )
+    assert result["case_count"] == 3
+    assert result["assigned_case_count"] == 1
+    assert result["unassigned_case_count"] == 2
+    assert result["case_status_counts"]["NOT YET ASSIGNED"] == 1
+    assert result["evidence_pack_export_event_count"] == 1
+    assert result["evidence_pack_export_case_count"] == 1
+    assert result["audit_chain"]["valid"] is True
+    assert result["owner_scoped"] and result["read_only"]
+
+
+def test_audit_review_dashboard_distinguishes_unchecked_and_failed_chain():
+    from portfolio_audit_governance import build_audit_review_dashboard
+
+    governance = assess_reconciliation_governance([], {}, as_of_date="2026-12-08")
+    plan = build_governance_action_plan(governance)
+    unchecked = build_audit_review_dashboard(governance, plan, owner_id="owner-1")
+    assert unchecked["status"] == "AUDIT CHAIN NOT VERIFIED"
+    assert unchecked["audit_chain"]["status"] == "NOT CHECKED"
+    failed = build_audit_review_dashboard(
+        governance, plan, owner_id="owner-1",
+        chain_verification={"valid": False, "checked_events": 4, "failed_event_id": 5},
+    )
+    assert failed["status"] == "AUDIT CHAIN INTEGRITY FAILURE"
+    assert failed["audit_chain"]["failed_event_id"] == 5
+
+
+def test_audit_review_dashboard_rejects_missing_owner_and_malformed_inputs():
+    from portfolio_audit_governance import build_audit_review_dashboard
+
+    governance = assess_reconciliation_governance([], {}, as_of_date="2026-12-08")
+    plan = build_governance_action_plan(governance)
+    with pytest.raises(ValueError, match="Owner audit review"):
+        build_audit_review_dashboard(governance, plan, owner_id="")
+    with pytest.raises(ValueError, match="DataFrame"):
+        build_audit_review_dashboard(
+            {**governance, "case_detail": []}, plan, owner_id="owner-1",
+        )
