@@ -75,10 +75,6 @@ def assess_mining_energy_metrics(entries: list[dict] | None, sector: str) -> dic
         checks.append({"check": label, "status": status, "detail": detail})
 
     if sector == "Mining":
-        same_unit_check(
-            "Sales volume", "Production and sales volume",
-            "Sales volume / production disclosure review", "le",
-        )
         price = by_metric.get("Realized commodity price")
         cost = by_metric.get("Cash cost per tonne / unit")
         if price and cost:
