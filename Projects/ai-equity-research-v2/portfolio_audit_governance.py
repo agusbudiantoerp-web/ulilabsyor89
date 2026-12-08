@@ -361,3 +361,113 @@ def build_governance_action_plan(governance_result: dict) -> dict:
             "Accepted risk tetap merupakan keputusan governance, bukan penyelesaian exception.",
         ],
     }
+
+
+def build_audit_review_dashboard(
+    governance_result: dict,
+    action_plan: dict,
+    casework_state: dict | None = None,
+    *,
+    owner_id: str,
+    evidence_pack_export_events=None,
+    chain_verification=None,
+) -> dict:
+    """Assemble read-only audit-review indicators from owner-scoped evidence.
+
+    Export audit events are counted as recorded actions, not proof of delivery
+    or continuing availability of the exported file. Chain status is shown
+    only when an explicit verification result is supplied.
+    """
+    owner = str(owner_id or "").strip()
+    if not owner:
+        raise ValueError("Owner audit review wajib diisi.")
+    if not isinstance(governance_result, dict) or not isinstance(action_plan, dict):
+        raise ValueError("Governance result dan action plan harus berupa dictionary.")
+    case_detail = governance_result.get("case_detail")
+    action_queue = action_plan.get("action_queue")
+    if not isinstance(case_detail, pd.DataFrame) or not isinstance(action_queue, pd.DataFrame):
+        raise ValueError("Case detail dan action queue harus berupa DataFrame.")
+    state = casework_state if isinstance(casework_state, dict) else {}
+    latest_cases = _records(state.get("cases"), "Casework cases")
+    statuses = {key: 0 for key in (
+        "OPEN", "IN_REVIEW", "WAITING_FOR_EVIDENCE", "RESOLVED",
+        "ACCEPTED_RISK", "NOT YET ASSIGNED",
+    )}
+    assigned = 0
+    for row in latest_cases:
+        status = str(row.get("case_status") or "NOT YET ASSIGNED").strip().upper()
+        if status not in statuses:
+            status = "NOT YET ASSIGNED"
+        statuses[status] += 1
+        if str(row.get("assignee") or "").strip():
+            assigned += 1
+    # Catalog entries without a casework record remain visible as unassigned.
+    catalog_count = int(governance_result.get("exception_count") or 0)
+    recorded_count = len(latest_cases)
+    statuses["NOT YET ASSIGNED"] += max(0, catalog_count - recorded_count)
+
+    export_rows = _records(evidence_pack_export_events, "Evidence Pack export events")
+    valid_exports = []
+    for event in export_rows:
+        if str(event.get("actor_id") or "") != owner:
+            continue
+        if event.get("action") != "PORTFOLIO_RECONCILIATION_EVIDENCE_PACK_EXPORT":
+            continue
+        if event.get("resource_type") != "portfolio_reconciliation_evidence_pack":
+            continue
+        details = {}
+        try:
+            details = json.loads(event.get("details_json") or "{}")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(details, dict) or details.get("format") != "json":
+            continue
+        valid_exports.append(event)
+    latest_export = max(
+        valid_exports,
+        key=lambda item: (str(item.get("occurred_at") or ""), int(item.get("id") or 0)),
+        default=None,
+    )
+    chain = summarize_audit_chain_verification(chain_verification)
+    overdue_count = int(governance_result.get("overdue_count") or 0)
+    unresolved_count = int(governance_result.get("unresolved_count") or 0)
+    missing_evidence = int(governance_result.get("resolved_without_evidence_count") or 0)
+    if chain["valid"] is False:
+        status = "AUDIT CHAIN INTEGRITY FAILURE"
+    elif overdue_count or missing_evidence:
+        status = "REVIEW ACTION REQUIRED"
+    elif chain["valid"] is None:
+        status = "AUDIT CHAIN NOT VERIFIED"
+    elif unresolved_count:
+        status = "OPEN CASES REQUIRE MONITORING"
+    else:
+        status = "AUDIT REVIEW AVAILABLE"
+    return {
+        "status": status,
+        "owner_scoped": True,
+        "case_status_counts": statuses,
+        "case_count": catalog_count,
+        "assigned_case_count": min(assigned, catalog_count),
+        "unassigned_case_count": max(0, catalog_count - min(assigned, catalog_count)),
+        "overdue_case_count": overdue_count,
+        "unresolved_case_count": unresolved_count,
+        "resolved_without_evidence_count": missing_evidence,
+        "action_count": int(len(action_queue)),
+        "urgent_action_count": int(action_plan.get("urgent_count") or 0),
+        "evidence_pack_export_event_count": len(valid_exports),
+        "evidence_pack_export_case_count": len({
+            str(item.get("resource_id") or "").strip()
+            for item in valid_exports if str(item.get("resource_id") or "").strip()
+        }),
+        "latest_evidence_pack_export_at": (
+            latest_export.get("occurred_at") if latest_export else None
+        ),
+        "audit_chain": chain,
+        "read_only": True,
+        "limitations": [
+            "Dashboard hanya merangkum event audit dan workflow yang tersedia dalam scope owner saat ini.",
+            "Export event membuktikan pencatatan tindakan export, bukan penerimaan file atau keaslian dokumen sumber.",
+            "Hash chain berstatus NOT CHECKED sampai administrator menjalankan verifikasi eksplisit.",
+            "Status dan action queue tidak mengubah case, transaksi, saldo, atau audit store.",
+        ],
+    }
