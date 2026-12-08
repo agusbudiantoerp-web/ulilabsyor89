@@ -678,6 +678,7 @@ def render_portfolio_cashflow() -> None:
                     "status_counts": broker_metrics.get("status_counts", {}),
                     "details": broker_details if isinstance(broker_details, pd.DataFrame) else pd.DataFrame(),
                 }
+            broker_snapshot_review = st.session_state.get("snapshot_broker_summary") or {}
             investment_intelligence = build_executive_investment_intelligence(
                 executive_review,
                 st.session_state.get("financial_valuation_linkage"),
@@ -685,6 +686,7 @@ def render_portfolio_cashflow() -> None:
                 thesis_support,
                 corporate_action_review,
                 broker_statement_review,
+                broker_snapshot_review,
             )
             st.session_state["executive_investment_intelligence"] = investment_intelligence
             st.metric("Cross-module status", investment_intelligence["status"])
@@ -737,6 +739,30 @@ def render_portfolio_cashflow() -> None:
                     "Fee/pajak hanya dihitung bila baris FEE/TAX memang ada pada kedua sumber. "
                     "Kesamaan nominal tidak membuktikan settlement, gross/net, atau pajak final."
                 )
+            snapshot_review = investment_intelligence.get("broker_snapshot_review") or {}
+            if snapshot_review:
+                st.markdown("**Broker cash & holdings snapshot**")
+                st.caption(
+                    f"Status: {snapshot_review.get('status', 'NOT AVAILABLE')} · "
+                    f"Ledger: {snapshot_review.get('ledger_as_of_date', 'n/a')} "
+                    f"({snapshot_review.get('ledger_currency', 'n/a')}) · "
+                    f"Broker: {snapshot_review.get('broker_as_of_date', 'n/a')} "
+                    f"({snapshot_review.get('broker_currency', 'n/a')})"
+                )
+                if snapshot_review.get("cash_difference") is not None:
+                    st.metric(
+                        "Selisih kas broker − ledger",
+                        f"{float(snapshot_review['cash_difference']):,.2f}",
+                    )
+                st.caption(
+                    f"Baris cocok: {snapshot_review.get('matched_count', 0)} · "
+                    f"Pengecualian: {snapshot_review.get('exception_count', 0)} · "
+                    f"Comparable: {bool(snapshot_review.get('comparable', False))}"
+                )
+                st.caption(
+                    "Saldo tidak dibandingkan lintas mata uang atau cut-off yang tidak kompatibel. "
+                    "Hasil snapshot bersifat read-only dan tidak membukukan penyesuaian."
+                )
             if investment_intelligence["matched_positions"]:
                 st.markdown("**Matched portfolio positions · exact ticker and market**")
                 st.dataframe(
@@ -765,6 +791,9 @@ def render_portfolio_cashflow() -> None:
                         "broker_statement_mismatch_count": broker_statement_review.get("mismatch_count", 0),
                         "broker_fee_event_count": broker_statement_review.get("fee_event_count", 0),
                         "broker_tax_event_count": broker_statement_review.get("tax_event_count", 0),
+                        "broker_snapshot_status": broker_snapshot_review.get("status", "NOT AVAILABLE"),
+                        "broker_snapshot_exception_count": broker_snapshot_review.get("exception_count", 0),
+                        "broker_snapshot_comparable": bool(broker_snapshot_review.get("comparable", False)),
                     },
                 )
                 st.success("Aktivitas review integrasi dicatat ke audit log jika audit store tersedia.")
