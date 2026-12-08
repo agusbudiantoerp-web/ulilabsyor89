@@ -9,6 +9,13 @@ import pandas as pd
 from portfolio_cashflow import normalize_events
 
 
+def _reference_value(value) -> str:
+    if value is None or pd.isna(value):
+        return ""
+    text = str(value).strip()
+    return "" if text.lower() in {"", "nan", "none", "null"} else text
+
+
 def _normalized_or_empty(events) -> pd.DataFrame:
     raw = events.copy() if isinstance(events, pd.DataFrame) else list(events or [])
     if isinstance(raw, pd.DataFrame) and raw.empty:
@@ -68,8 +75,8 @@ def reconcile_broker_statement(
             & broker["ticker"].eq(item["ticker"])
         ]
         for broker_index, candidate in candidates.iterrows():
-            internal_order = str(item.get("broker_order_id") or "").strip()
-            broker_order = str(candidate.get("broker_order_id") or "").strip()
+            internal_order = _reference_value(_reference_value(item.get("broker_order_id")))
+            broker_order = _reference_value(candidate.get("broker_order_id"))
             if internal_order and broker_order and internal_order != broker_order:
                 continue
             date_gap = abs((pd.Timestamp(item["date"]) - pd.Timestamp(candidate["date"])).days)
@@ -190,11 +197,9 @@ def reconcile_broker_statement(
         reference_fields = ("broker_order_id", "settlement_reference", "account_id", "currency", "settlement_date")
         reference_mismatches = []
         for field in reference_fields:
-            left = item.get(field)
-            right = matched.get(field)
-            left_missing = left is None or pd.isna(left) or str(left).strip() == ""
-            right_missing = right is None or pd.isna(right) or str(right).strip() == ""
-            if not left_missing and not right_missing and str(left).strip().upper() != str(right).strip().upper():
+            left = _reference_value(item.get(field))
+            right = _reference_value(matched.get(field))
+            if left and right and left.upper() != right.upper():
                 reference_mismatches.append(field)
         if status == "MATCH" and reference_mismatches:
             status = "REFERENCE_MISMATCH"
@@ -208,16 +213,16 @@ def reconcile_broker_statement(
             "quantity_diff": quantity_gap,
             "internal_price": item["price"], "broker_price": matched["price"],
             "price_diff_pct": price_gap, "date_diff_days": date_gap,
-            "internal_broker_order_id": item.get("broker_order_id"),
-            "broker_broker_order_id": matched.get("broker_order_id"),
-            "internal_settlement_reference": item.get("settlement_reference"),
-            "broker_settlement_reference": matched.get("settlement_reference"),
-            "internal_account_id": item.get("account_id"),
-            "broker_account_id": matched.get("account_id"),
-            "internal_currency": item.get("currency"),
-            "broker_currency": matched.get("currency"),
-            "internal_settlement_date": item.get("settlement_date"),
-            "broker_settlement_date": matched.get("settlement_date"),
+            "internal_broker_order_id": _reference_value(item.get("broker_order_id")),
+            "broker_broker_order_id": _reference_value(matched.get("broker_order_id")),
+            "internal_settlement_reference": _reference_value(item.get("settlement_reference")),
+            "broker_settlement_reference": _reference_value(matched.get("settlement_reference")),
+            "internal_account_id": _reference_value(item.get("account_id")),
+            "broker_account_id": _reference_value(matched.get("account_id")),
+            "internal_currency": _reference_value(item.get("currency")),
+            "broker_currency": _reference_value(matched.get("currency")),
+            "internal_settlement_date": _reference_value(item.get("settlement_date")),
+            "broker_settlement_date": _reference_value(matched.get("settlement_date")),
             "reference_mismatches": ", ".join(reference_mismatches),
         })
 
@@ -232,15 +237,15 @@ def reconcile_broker_statement(
             "internal_price": None, "broker_price": item["price"],
             "date_diff_days": None,
             "internal_broker_order_id": None,
-            "broker_broker_order_id": item.get("broker_order_id"),
+            "broker_broker_order_id": _reference_value(item.get("broker_order_id")),
             "internal_settlement_reference": None,
-            "broker_settlement_reference": item.get("settlement_reference"),
+            "broker_settlement_reference": _reference_value(item.get("settlement_reference")),
             "internal_account_id": None,
-            "broker_account_id": item.get("account_id"),
+            "broker_account_id": _reference_value(item.get("account_id")),
             "internal_currency": None,
-            "broker_currency": item.get("currency"),
+            "broker_currency": _reference_value(item.get("currency")),
             "internal_settlement_date": None,
-            "broker_settlement_date": item.get("settlement_date"),
+            "broker_settlement_date": _reference_value(item.get("settlement_date")),
             "reference_mismatches": "",
         })
     details = pd.DataFrame(rows)
