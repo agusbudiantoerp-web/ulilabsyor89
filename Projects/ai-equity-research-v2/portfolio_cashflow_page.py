@@ -7,6 +7,7 @@ import streamlit as st
 
 from portfolio_cashflow import calculate_twr, calculate_xirr, cash_flow_ledger, reconcile_portfolio_ledger
 from settlement_cash_reconciliation import reconcile_settlement_cash
+from portfolio_transaction_audit import build_transaction_lifecycle_audit
 from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
 from broker_performance_evidence import build_broker_performance_evidence
@@ -363,6 +364,44 @@ def render_portfolio_cashflow() -> None:
                     st.dataframe(settlement_result["timeline"], use_container_width=True)
                     for limitation in settlement_result.get("limitations", []):
                         st.caption(limitation)
+
+                st.markdown("**Transaction lifecycle audit register · row-level evidence**")
+                try:
+                    lifecycle_audit = build_transaction_lifecycle_audit(
+                        events, as_of_date=settlement_as_of,
+                    )
+                    audit_records = lifecycle_audit["records"]
+                    status_summary = " · ".join(
+                        f"{status}: {count}"
+                        for status, count in lifecycle_audit["status_counts"].items()
+                    ) or "Belum ada event"
+                    st.caption(
+                        f"As of {lifecycle_audit['as_of_date']} · "
+                        f"{lifecycle_audit['event_count']} event · "
+                        f"{lifecycle_audit['potential_duplicate_count']} potensi duplikat"
+                    )
+                    if status_summary:
+                        st.caption(status_summary)
+                    if not audit_records.empty:
+                        st.dataframe(audit_records, use_container_width=True, hide_index=True)
+                        st.download_button(
+                            "Unduh transaction lifecycle audit CSV",
+                            safe_csv_bytes(audit_records),
+                            file_name="portfolio_transaction_lifecycle_audit.csv",
+                            mime="text/csv",
+                            key="portfolio_transaction_lifecycle_audit_export",
+                            on_click=lambda: _audit_cashflow(
+                                owner, role, "PORTFOLIO_TRANSACTION_LIFECYCLE_AUDIT_EXPORT",
+                                "portfolio_transaction_lifecycle_audit", "cashflow_ledger",
+                                {"format": "csv", "row_count": len(audit_records),
+                                 "potential_duplicate_count": lifecycle_audit["potential_duplicate_count"],
+                                 "as_of_date": lifecycle_audit["as_of_date"]},
+                            ),
+                        )
+                    for limitation in lifecycle_audit.get("limitations", []):
+                        st.caption(limitation)
+                except Exception as exc:
+                    st.warning(f"Transaction lifecycle audit belum dapat dibentuk: {type(exc).__name__}.")
 
                 st.markdown("**Tax lot & realized profit/loss**")
                 tax_method = st.selectbox(
