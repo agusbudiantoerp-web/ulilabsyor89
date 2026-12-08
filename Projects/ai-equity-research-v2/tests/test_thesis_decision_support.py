@@ -5,14 +5,14 @@ from thesis_decision_support import build_thesis_decision_support
 
 def _thesis(**overrides):
     return {
-        "ticker": "BBRI", "market": "IDX", "status": "ACTIVE",
+        "ticker": "BBRI", "market": "IDX", "status": "ACTIVE", "current_version": 1,
         "content": {
             "bull_case": "Growth improves", "base_case": "Margins stable",
             "bear_case": "Credit cost rises", "catalysts": ["New capacity"],
             "risks": ["NPL increase"], "invalidation": "FCF deteriorates",
             "target_price": 5000, "currency": "IDR",
         },
-        "reviews": [{"status": "APPROVED"}],
+        "reviews": [{"status": "APPROVED", "version": 1}],
     } | overrides
 
 
@@ -83,3 +83,12 @@ def test_invalid_portfolio_context_is_not_used():
     )
     assert result["portfolio_context_available"] is False
     assert result["portfolio_context"] == []
+
+
+def test_approval_of_older_version_does_not_approve_current_version():
+    result = build_thesis_decision_support(
+        _thesis(current_version=2, reviews=[{"status": "APPROVED", "version": 1}]),
+        _linkage(),
+    )
+    assert result["decision_status"] == "INFORMATION INCOMPLETE — NO PORTFOLIO DECISION"
+    assert next(x for x in result["gates"] if x["gate"] == "Independent thesis review")["status"] == "NOT APPROVED"
