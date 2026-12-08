@@ -9,6 +9,7 @@ Last updated: 2026-12-08
 - Streamlit entry point: `Projects/ai-equity-research-v2/app.py`
 - Runtime: Python 3.11
 - Hosting target: Streamlit Community Cloud (free tier); no Render deployment is planned.
+- Streamlit Cloud packaging: Python dependencies remain beside the app entrypoint; repository-root `packages.txt` installs Tesseract, Poppler and Indonesian OCR data required by scanned-PDF analysis. See `STREAMLIT_CLOUD_DEPLOYMENT.md`.
 - The integrated workspace retains the existing IDX/US research, valuation, DCF/Multi-Stage DCF, target-price bridge, ML return prediction, market-universe ingestion, broker/foreign-flow adapters, portfolio/risk, backtesting, cash-flow ledger, corporate actions, investment thesis, reviewer inbox, and Security & Audit modules.
 
 ## Automated verification
