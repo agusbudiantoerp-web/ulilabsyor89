@@ -22,6 +22,81 @@ def _symbol(value):
     return str(value or "").strip().upper().replace(".JK", "").replace("-", ".")
 
 
+
+def build_portfolio_context_from_exposure(
+    thesis_ticker: str,
+    thesis_market: str,
+    exposure,
+    sector_exposure=None,
+) -> dict:
+    """Derive same-currency ticker/sector weights from the current portfolio snapshot.
+
+    Multi-currency portfolio weights are never added across currencies. The
+    currency share is reported only for a single-currency portfolio.
+    """
+    def _records(value):
+        if value is None or not hasattr(value, "to_dict"):
+            return []
+        try:
+            return value.to_dict("records")
+        except (TypeError, ValueError):
+            return []
+
+    ticker = _symbol(thesis_ticker)
+    market = str(thesis_market or "").strip().upper()
+    rows = _records(exposure)
+    valid = []
+    for row in rows:
+        symbol = _symbol(row.get("Ticker"))
+        row_market = str(row.get("Market") or "").strip().upper()
+        currency = str(row.get("Currency") or "").strip().upper()
+        value = _finite(row.get("Market Value"))
+        if symbol and row_market and currency and value is not None and value > 0:
+            valid.append({**row, "_ticker": symbol, "_market": row_market,
+                          "_currency": currency, "_value": value})
+    matches = [row for row in valid if row["_ticker"] == ticker and row["_market"] == market]
+    if not matches:
+        return {"available": False, "source": "current portfolio exposure snapshot",
+                "reason": "No matching ticker/market exposure in the current session."}
+    currencies = sorted({row["_currency"] for row in valid})
+    matched_currencies = sorted({row["_currency"] for row in matches})
+    if len(matched_currencies) != 1:
+        return {"available": False, "source": "current portfolio exposure snapshot",
+                "reason": "Ticker has ambiguous currency rows; no weight is inferred."}
+    currency = matched_currencies[0]
+    currency_rows = [row for row in valid if row["_currency"] == currency]
+    currency_total = sum(row["_value"] for row in currency_rows)
+    ticker_value = sum(row["_value"] for row in matches)
+    ticker_weight = ticker_value / currency_total * 100.0 if currency_total > 0 else None
+    sectors = {str(row.get("Sector") or "").strip() for row in matches}
+    sectors.discard("")
+    sector_weight = None
+    sector_name = next(iter(sectors)) if len(sectors) == 1 else None
+    if sector_name:
+        sector_rows = _records(sector_exposure)
+        sector_value = None
+        for row in sector_rows:
+            if (str(row.get("Currency") or "").strip().upper() == currency
+                    and str(row.get("Sector") or "").strip() == sector_name):
+                candidate = _finite(row.get("Market Value"))
+                if candidate is not None and candidate >= 0:
+                    sector_value = candidate if sector_value is None else sector_value + candidate
+        if sector_value is None:
+            sector_value = sum(row["_value"] for row in currency_rows
+                               if str(row.get("Sector") or "").strip() == sector_name)
+        sector_weight = sector_value / currency_total * 100.0 if currency_total > 0 else None
+    return {
+        "available": True, "ticker": ticker, "market": market, "currency": currency,
+        "ticker_weight_pct": ticker_weight, "sector": sector_name,
+        "sector_weight_pct": sector_weight,
+        "currency_weight_pct": 100.0 if len(currencies) == 1 else None,
+        "currency_weight_status": "single-currency portfolio" if len(currencies) == 1 else "not calculated across currencies",
+        "market_value": ticker_value, "currency_portfolio_value": currency_total,
+        "portfolio_currencies": currencies,
+        "source": "portfolio_exposure_report_frame (current authenticated session)",
+        "status": "CONTEXT ONLY — NOT AN ALLOCATION OR RECOMMENDATION",
+    }
+
 def build_thesis_decision_support(
     thesis: dict | None,
     financial_linkage: dict | None = None,
