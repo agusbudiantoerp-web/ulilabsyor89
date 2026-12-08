@@ -38,7 +38,7 @@ SECTOR_GUIDANCE = {
     },
     "Manufacturing": {
         "focus": ["Gross-margin and product-mix stability", "Inventory and receivables discipline", "Capacity utilization and maintenance investment"],
-        "metrics": ["Inventory days and obsolescence", "Receivable days / DSO", "Payable days / DPO", "Gross margin by product", "Capacity utilization", "Maintenance vs expansion capex"],
+        "metrics": ["Inventory days and obsolescence", "Inventory turnover", "Receivable days / DSO", "Payable days / DPO", "Cash conversion cycle (CCC)", "Gross margin by product", "Capacity utilization", "Maintenance vs expansion capex", "Maintenance capex", "Expansion capex", "Working capital requirement"],
         "caution": "Working-capital seasonality, inventory write-downs, utilization and capitalized production costs should be reviewed before interpreting accrual or cash-conversion signals.",
     },
 }
