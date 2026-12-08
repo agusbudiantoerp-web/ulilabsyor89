@@ -27,7 +27,6 @@ def build_portfolio_context_from_exposure(
     thesis_ticker: str,
     thesis_market: str,
     exposure,
-    sector_exposure=None,
 ) -> dict:
     """Derive same-currency ticker/sector weights from the current portfolio snapshot.
 
@@ -73,17 +72,12 @@ def build_portfolio_context_from_exposure(
     sector_weight = None
     sector_name = next(iter(sectors)) if len(sectors) == 1 else None
     if sector_name:
-        sector_rows = _records(sector_exposure)
-        sector_value = None
-        for row in sector_rows:
-            if (str(row.get("Currency") or "").strip().upper() == currency
-                    and str(row.get("Sector") or "").strip() == sector_name):
-                candidate = _finite(row.get("Market Value"))
-                if candidate is not None and candidate >= 0:
-                    sector_value = candidate if sector_value is None else sector_value + candidate
-        if sector_value is None:
-            sector_value = sum(row["_value"] for row in currency_rows
-                               if str(row.get("Sector") or "").strip() == sector_name)
+        # Derive sector weight from the same position snapshot to avoid stale
+        # independently cached sector aggregates from a previous page visit.
+        sector_value = sum(
+            row["_value"] for row in currency_rows
+            if str(row.get("Sector") or "").strip() == sector_name
+        )
         sector_weight = sector_value / currency_total * 100.0 if currency_total > 0 else None
     return {
         "available": True, "ticker": ticker, "market": market, "currency": currency,
