@@ -69,7 +69,7 @@ def build_broker_performance_evidence(
     if details.empty:
         status = "BROKER EVIDENCE NOT AVAILABLE"
         event_coverage = pd.DataFrame(columns=[
-            "event_type", "ledger_rows", "matched_rows", "exception_rows", "match_pct",
+            "event_type", "reconciliation_rows", "matched_rows", "exception_rows", "match_pct",
         ])
     else:
         grouped = []
@@ -78,13 +78,13 @@ def build_broker_performance_evidence(
             matched = int(group["status"].eq("MATCH").sum())
             grouped.append({
                 "event_type": str(event_type),
-                "ledger_rows": total,
+                "reconciliation_rows": total,
                 "matched_rows": matched,
                 "exception_rows": total - matched,
                 "match_pct": matched / total * 100.0 if total else None,
             })
         event_coverage = pd.DataFrame(grouped, columns=[
-            "event_type", "ledger_rows", "matched_rows", "exception_rows", "match_pct",
+            "event_type", "reconciliation_rows", "matched_rows", "exception_rows", "match_pct",
         ])
         status = (
             "BROKER MATCHED — EVIDENCE ONLY"
