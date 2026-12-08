@@ -502,6 +502,7 @@ def render_financial_statement_analyzer():
             entry = validate_sector_metric_entry(
                 sector_default, metric_name, metric_value, metric_unit,
                 int(source_page), source_line, result["document_sha256"],
+                page_count=int(result.get("page_count") or 0),
             )
             record_audit_event(
                 st.session_state.get("_auth_subject_id", ""),
