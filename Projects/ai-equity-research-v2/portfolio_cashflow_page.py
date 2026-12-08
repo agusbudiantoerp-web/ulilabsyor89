@@ -21,6 +21,7 @@ from portfolio_snapshot_reconciliation import (
     filter_portfolio_events_as_of,
 )
 from broker_statement_import import normalize_broker_statement
+from bank_cash_statement_reconciliation import normalize_bank_statement, reconcile_bank_cash_statement
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
 from security_controls import record_audit_event, require_permission
@@ -252,6 +253,75 @@ def render_portfolio_cashflow() -> None:
                         {"format": "csv", "row_count": len(broker_details)},
                     ),
                 )
+
+
+    with st.expander("Rekonsiliasi mutasi bank / kustodian", expanded=False):
+        st.caption("Validasi opening balance, debit/kredit, running balance, closing balance, dan pencocokan nominal/tanggal ke event ledger. Hasil read-only; tidak ada auto-posting.")
+        bank_file = st.file_uploader("Statement bank/kustodian CSV", type=["csv"], key="portfolio_bank_statement_upload")
+        bank_locale = st.selectbox("Format angka mutasi", ["auto", "id", "en"], key="portfolio_bank_statement_locale")
+        bank_opening = st.number_input("Opening balance dari statement", min_value=0.0, value=0.0, key="portfolio_bank_opening")
+        has_closing = st.checkbox("Saya memiliki closing balance resmi pada statement", key="portfolio_bank_has_closing")
+        bank_closing = st.number_input("Closing balance resmi", min_value=0.0, value=0.0, key="portfolio_bank_closing") if has_closing else None
+        bank_account = st.text_input("ID rekening pada statement", key="portfolio_bank_account").strip()
+        ledger_account = st.text_input("ID rekening untuk ledger", key="portfolio_bank_ledger_account").strip()
+        bank_currency = st.text_input("Mata uang statement (contoh IDR/USD)", key="portfolio_bank_currency").strip().upper()
+        ledger_currency = st.text_input("Mata uang ledger", key="portfolio_bank_ledger_currency").strip().upper()
+        bank_tolerance = st.number_input("Toleransi nominal mutasi", min_value=0.0, value=0.01, key="portfolio_bank_tolerance")
+        bank_date_tolerance = st.number_input("Toleransi tanggal mutasi (hari)", min_value=0, max_value=30, value=1, key="portfolio_bank_date_tolerance")
+        if st.button("Rekonsiliasi mutasi bank", key="portfolio_bank_reconcile"):
+            for stale_key in ("portfolio_bank_recon_result", "portfolio_bank_statement_preview"):
+                st.session_state.pop(stale_key, None)
+            try:
+                if bank_file is None:
+                    raise ValueError("Unggah statement bank/kustodian CSV terlebih dahulu.")
+                imported_bank = normalize_bank_statement(bank_file, locale=bank_locale)
+                bank_result = reconcile_bank_cash_statement(
+                    events if not events.empty else [],
+                    imported_bank["rows"],
+                    opening_balance=bank_opening,
+                    reported_closing_balance=bank_closing,
+                    cash_tolerance=bank_tolerance,
+                    date_tolerance_days=int(bank_date_tolerance),
+                    ledger_account_id=ledger_account,
+                    bank_account_id=bank_account or imported_bank.get("account_id"),
+                    ledger_currency=ledger_currency,
+                    bank_currency=bank_currency or imported_bank.get("currency"),
+                )
+                st.session_state["portfolio_bank_statement_preview"] = imported_bank["rows"].copy()
+                st.session_state["portfolio_bank_recon_result"] = bank_result
+                _audit_cashflow(
+                    owner, role, "BANK_CASH_STATEMENT_RECONCILIATION",
+                    "portfolio_bank_statement", "cashflow_ledger",
+                    {"status": bank_result["status"], "row_count": int(imported_bank["row_count"]),
+                     "matched_count": int(bank_result["matched_count"]),
+                     "unmatched_ledger_count": int(bank_result["unmatched_ledger_count"]),
+                     "unmatched_bank_count": int(bank_result["unmatched_bank_count"]),
+                     "running_balance_exception_count": int(bank_result["running_balance_exception_count"]),
+                     "closing_status": bank_result["closing_status"], "read_only": True},
+                )
+            except Exception as exc:
+                st.error(f"Rekonsiliasi mutasi bank gagal: {type(exc).__name__}: {exc}")
+        bank_preview = st.session_state.get("portfolio_bank_statement_preview")
+        bank_report = st.session_state.get("portfolio_bank_recon_result")
+        if isinstance(bank_preview, pd.DataFrame):
+            st.markdown("**Preview mutasi bank (belum disimpan)**")
+            st.dataframe(bank_preview, use_container_width=True, hide_index=True)
+        if bank_report:
+            st.caption(f"Status: {bank_report['status']} · Account verified: {bank_report['account_verified']} · Currency comparable: {bank_report['currency_comparable']}")
+            b1, b2, b3 = st.columns(3)
+            b1.metric("Saldo akhir terhitung", f"{bank_report['calculated_closing_balance']:,.2f}")
+            b2.metric("Mutasi cocok", bank_report["matched_count"])
+            b3.metric("Mutasi bank belum cocok", bank_report["unmatched_bank_count"])
+            st.metric("Saldo akhir resmi", bank_report["reported_closing_balance"] if bank_report["reported_closing_balance"] is not None else "Tidak diberikan")
+            st.caption(f"Status closing balance: {bank_report['closing_status']} · Selisih: {bank_report['closing_difference'] if bank_report['closing_difference'] is not None else '—'}")
+            st.markdown("**Pencocokan ledger ↔ bank**")
+            st.dataframe(bank_report["matches"], use_container_width=True, hide_index=True)
+            st.markdown("**Mutasi bank yang belum cocok**")
+            st.dataframe(bank_report["unmatched_bank_rows"], use_container_width=True, hide_index=True)
+            st.markdown("**Validasi running balance**")
+            st.dataframe(bank_report["running_balance_checks"], use_container_width=True, hide_index=True)
+            for warning in bank_report["warnings"]:
+                st.warning(warning)
 
     if not events.empty:
         st.markdown("**Rekonsiliasi saldo kas & saham**")
