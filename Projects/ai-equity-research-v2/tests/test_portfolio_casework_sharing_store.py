@@ -245,3 +245,57 @@ def test_persistence_rejects_unexpected_top_level_fields(monkeypatch):
         store.save_shared_case_snapshot(
             snapshot, identity=IDENTITY_OWNER, memberships=MEMBERSHIPS
         )
+
+
+def test_shared_snapshot_view_audit_attributes_event_to_authenticated_reviewer(monkeypatch):
+    recorded = {}
+
+    def fake_record(actor_id, actor_role, action, resource_type, resource_id, details=None):
+        recorded.update({
+            "actor_id": actor_id,
+            "actor_role": actor_role,
+            "action": action,
+            "resource_type": resource_type,
+            "resource_id": resource_id,
+            "details": details,
+        })
+        return 73
+
+    import security_controls
+    monkeypatch.setattr(security_controls, "record_audit_event", fake_record)
+
+    event_id = store.record_shared_case_snapshot_view(
+        "share-001",
+        owner_id=OWNER,
+        reviewer_id=REVIEWER,
+        reviewer_role="portfolio_manager",
+    )
+
+    assert event_id == 73
+    assert recorded["actor_id"] == REVIEWER
+    assert recorded["actor_id"] != OWNER
+    assert recorded["action"] == "PORTFOLIO_CASE_SNAPSHOT_VIEWED"
+    assert recorded["resource_id"] == "share-001"
+    assert recorded["details"]["actor_attribution"] == "AUTHENTICATED_REVIEWER"
+    assert "owner_id" not in recorded["details"]
+
+
+def test_shared_snapshot_view_audit_rejects_invalid_role():
+    with pytest.raises(PermissionError, match="Role reviewer"):
+        store.record_shared_case_snapshot_view(
+            "share-001",
+            owner_id=OWNER,
+            reviewer_id=REVIEWER,
+            reviewer_role="analyst",
+        )
+
+
+def test_shared_snapshot_view_audit_rejects_owner_as_reviewer():
+    with pytest.raises(ValueError, match="Identitas share"):
+        store.record_shared_case_snapshot_view(
+            "share-001",
+            owner_id=OWNER,
+            reviewer_id=OWNER,
+            reviewer_role="portfolio_manager",
+        )
+
