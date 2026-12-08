@@ -117,6 +117,10 @@ def _export_quality_assessment_excel(quality):
         pd.DataFrame(evidence_rows).to_excel(writer, sheet_name="Source Evidence", index=False)
         pd.DataFrame({"Risk flags": quality.get("risk_flags") or ["No risk flags from available indicators"]}).to_excel(writer, sheet_name="Risk Flags", index=False)
         pd.DataFrame({"Methodology limitations": quality.get("limitations") or []}).to_excel(writer, sheet_name="Limitations", index=False)
+        pd.DataFrame(quality.get("sector_metrics") or [], columns=[
+            "sector", "metric", "value", "unit", "source_page", "source_line",
+            "document_sha256", "status",
+        ]).to_excel(writer, sheet_name="Sector Metrics Review", index=False)
     return output.getvalue()
 
 
@@ -169,6 +173,31 @@ def _export_quality_assessment_pdf(quality):
                 f"Method: {evidence.get('extraction_method')} · Source: {evidence.get('source_line')}"
             )
             story.append(Paragraph(escape(line), styles["BodyText"]))
+    sector_metrics = quality.get("sector_metrics") or []
+    story.append(Paragraph("Sector-specific metrics — analyst input, not verified", styles["Heading2"]))
+    if sector_metrics:
+        sector_rows = [["Metric", "Value", "Unit", "Page", "Source reference", "Review status"]]
+        for item in sector_metrics:
+            sector_rows.append([
+                escape(str(item.get("metric", ""))),
+                escape(str(item.get("value", ""))),
+                escape(str(item.get("unit", ""))),
+                escape(str(item.get("source_page", ""))),
+                escape(str(item.get("source_line", ""))),
+                escape(str(item.get("status", "REVIEW REQUIRED — NOT VERIFIED"))),
+            ])
+        sector_table = Table(sector_rows, colWidths=[105, 45, 65, 30, 300, 125], repeatRows=1)
+        sector_table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#163447")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("GRID", (0, 0), (-1, -1), .3, colors.grey),
+            ("FONTSIZE", (0, 0), (-1, -1), 7),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("PADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(sector_table)
+    else:
+        story.append(Paragraph("No additional sector metrics were recorded.", styles["BodyText"]))
     story.append(Paragraph("Methodology and limitations", styles["Heading2"]))
     for note in quality.get("limitations") or []:
         story.append(Paragraph("• " + escape(str(note)), styles["BodyText"]))
