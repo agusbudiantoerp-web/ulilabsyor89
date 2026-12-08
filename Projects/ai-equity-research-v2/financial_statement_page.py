@@ -13,6 +13,7 @@ from financial_statement_quality import assess_earnings_quality, analyze_earning
 from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE, validate_sector_metric_entry, append_sector_metric_entry
 from banking_financial_quality import assess_banking_metrics
 from mining_energy_financial_quality import assess_mining_energy_metrics
+from insurance_financial_quality import assess_insurance_metrics
 
 
 def _export_excel(result, analysis):
@@ -540,6 +541,23 @@ def render_financial_statement_analyzer():
             st.markdown("**Logical consistency checks**")
             st.dataframe(pd.DataFrame(bank_result["consistency_checks"]), use_container_width=True, hide_index=True)
         for note in bank_result["limitations"]:
+            st.caption("• " + note)
+
+    if sector_default == "Insurance":
+        st.markdown("**Insurance financial quality diagnostics · evidence-based**")
+        st.caption("Underwriting, claims, reserve and solvency disclosure checks. Tidak melakukan valuasi aktuaria atau kesimpulan kepatuhan RBC.")
+        insurance_result = assess_insurance_metrics(sector_metric_entries)
+        i1, i2 = st.columns(2)
+        i1.metric("Insurance metric coverage", f"{insurance_result['coverage_pct']:.1f}%")
+        i2.metric("Metrics with source evidence", f"{insurance_result['evidence_count']} / {insurance_result['expected_metric_count']}")
+        st.dataframe(pd.DataFrame(insurance_result["metric_rows"]), use_container_width=True, hide_index=True)
+        if insurance_result["consistency_checks"]:
+            st.markdown("**Underwriting / consistency checks**")
+            st.dataframe(pd.DataFrame(insurance_result["consistency_checks"]), use_container_width=True, hide_index=True)
+        if insurance_result["all_observations"]:
+            with st.expander("All insurance source observations"):
+                st.dataframe(pd.DataFrame(insurance_result["all_observations"]), use_container_width=True, hide_index=True)
+        for note in insurance_result["limitations"]:
             st.caption("• " + note)
 
     if sector_default in {"Mining", "Energy"}:
