@@ -132,3 +132,29 @@ def test_snapshot_rejects_oversized_case_evidence():
             case=huge_case,
             memberships=MEMBERSHIPS,
         )
+
+
+
+def test_persistent_store_accepts_only_checksum_valid_case_snapshot():
+    from portfolio_casework_sharing_store import _validate_snapshot
+
+    snapshot = _snapshot()
+    assert _validate_snapshot(snapshot) == (OWNER, REVIEWER, "case-001")
+
+
+def test_persistent_store_rejects_tampered_snapshot_before_database_write():
+    from portfolio_casework_sharing_store import _validate_snapshot
+
+    snapshot = _snapshot()
+    snapshot["case"]["status"] = "RESOLVED"
+    with pytest.raises(ValueError, match="Checksum"):
+        _validate_snapshot(snapshot)
+
+
+def test_persistent_store_rejects_non_case_snapshot_scope():
+    from portfolio_casework_sharing_store import _validate_snapshot
+
+    snapshot = _snapshot()
+    snapshot["scope"] = "FULL_PORTFOLIO"
+    with pytest.raises(ValueError, match="Checksum"):
+        _validate_snapshot(snapshot)
