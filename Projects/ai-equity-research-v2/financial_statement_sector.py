@@ -72,6 +72,7 @@ def validate_sector_metric_entry(
     source_page: int,
     source_line: str,
     document_sha256: str,
+    page_count: int | None = None,
 ) -> dict:
     """Validate an analyst-entered sector metric and preserve source provenance.
 
@@ -87,6 +88,11 @@ def validate_sector_metric_entry(
         raise ValueError("Metric value must be a finite number.")
     if not isinstance(source_page, int) or isinstance(source_page, bool) or source_page < 1:
         raise ValueError("Source page must be a positive integer.")
+    if page_count is not None:
+        if not isinstance(page_count, int) or isinstance(page_count, bool) or page_count < 1:
+            raise ValueError("Document page count must be a positive integer.")
+        if source_page > page_count:
+            raise ValueError("Source page cannot exceed the uploaded document page count.")
     unit_name = str(unit or "").strip()
     if not unit_name:
         raise ValueError("Metric unit is required.")
