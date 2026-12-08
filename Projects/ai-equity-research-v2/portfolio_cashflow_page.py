@@ -9,6 +9,7 @@ from portfolio_cashflow import calculate_twr, calculate_xirr, cash_flow_ledger, 
 from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
 from executive_portfolio_review import build_executive_portfolio_review
+from executive_investment_intelligence import build_executive_investment_intelligence
 from portfolio_reconciliation import reconcile_broker_statement
 from portfolio_snapshot_reconciliation import (
     reconcile_broker_snapshot, classify_snapshot_exceptions,
@@ -621,6 +622,55 @@ def render_portfolio_cashflow() -> None:
             if executive_review["position_exposure"]:
                 st.markdown("**Position exposure**")
                 st.dataframe(pd.DataFrame(executive_review["position_exposure"]), use_container_width=True, hide_index=True)
+
+            st.divider()
+            st.markdown("**Executive Investment Intelligence · valuation × thesis × portfolio**")
+            thesis_record = st.session_state.get("executive_thesis_record") or {}
+            thesis_support = st.session_state.get("executive_thesis_support") or {}
+            if thesis_record.get("owner_subject_id") != owner:
+                thesis_record, thesis_support = {}, {}
+            investment_intelligence = build_executive_investment_intelligence(
+                executive_review,
+                st.session_state.get("financial_valuation_linkage"),
+                thesis_record,
+                thesis_support,
+            )
+            st.session_state["executive_investment_intelligence"] = investment_intelligence
+            st.metric("Cross-module status", investment_intelligence["status"])
+            if investment_intelligence["ticker"] and investment_intelligence["market"]:
+                st.caption(
+                    f"Active thesis: {investment_intelligence['ticker']} · "
+                    f"{investment_intelligence['market']} · "
+                    f"Portfolio snapshot: {investment_intelligence['portfolio_as_of_date'] or 'not available'}"
+                )
+            st.dataframe(
+                pd.DataFrame(investment_intelligence["gates"]),
+                use_container_width=True, hide_index=True,
+            )
+            if investment_intelligence["matched_positions"]:
+                st.markdown("**Matched portfolio positions · exact ticker and market**")
+                st.dataframe(
+                    pd.DataFrame(investment_intelligence["matched_positions"]),
+                    use_container_width=True, hide_index=True,
+                )
+            st.caption(investment_intelligence["interpretation"])
+            with st.expander("Cross-module methodology and limitations"):
+                for note in investment_intelligence["limitations"]:
+                    st.write("- " + note)
+            if st.button("Catat Executive Investment Intelligence", key="executive_investment_intelligence_audit"):
+                _audit_cashflow(
+                    owner, role, "EXECUTIVE_INVESTMENT_INTELLIGENCE_VIEWED",
+                    "executive_investment_intelligence", "current_session",
+                    {
+                        "ticker": investment_intelligence["ticker"],
+                        "market": investment_intelligence["market"],
+                        "status": investment_intelligence["status"],
+                        "valuation_identity_match": investment_intelligence["valuation_identity_match"],
+                        "portfolio_position_match": investment_intelligence["portfolio_position_match"],
+                    },
+                )
+                st.success("Aktivitas review integrasi dicatat ke audit log jika audit store tersedia.")
+
             for alert in executive_review["alerts"]:
                 st.warning(alert)
             with st.expander("Methodology and limitations"):
