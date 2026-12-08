@@ -10,7 +10,7 @@ from security_controls import require_permission, record_audit_event
 from financial_statement_bridge import build_equity_review_packet
 from financial_statement_comparison import compare_financial_statement_periods
 from financial_statement_quality import assess_earnings_quality, analyze_earnings_quality_history
-from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE, validate_sector_metric_entry
+from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE, validate_sector_metric_entry, append_sector_metric_entry
 
 
 def _export_excel(result, analysis):
@@ -119,7 +119,7 @@ def _export_quality_assessment_excel(quality):
         pd.DataFrame({"Methodology limitations": quality.get("limitations") or []}).to_excel(writer, sheet_name="Limitations", index=False)
         pd.DataFrame(quality.get("sector_metrics") or [], columns=[
             "sector", "metric", "value", "unit", "source_page", "source_line",
-            "document_sha256", "status",
+            "document_sha256", "page_count", "status",
         ]).to_excel(writer, sheet_name="Sector Metrics Review", index=False)
     return output.getvalue()
 
@@ -516,7 +516,7 @@ def render_financial_statement_analyzer():
                     "document_sha256": result["document_sha256"],
                 },
             )
-            sector_metric_entries.append(entry)
+            sector_metric_entries = append_sector_metric_entry(sector_metric_entries, entry)
             st.session_state[sector_metric_key] = sector_metric_entries
             st.success("Metrik ditambahkan sebagai REVIEW REQUIRED — NOT VERIFIED.")
         except Exception as exc:
