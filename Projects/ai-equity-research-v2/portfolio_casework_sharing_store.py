@@ -153,3 +153,23 @@ def revoke_shared_case_snapshot(
                 (now, share_id, access["owner_id"]),
             )
             return cur.fetchone() is not None
+
+
+
+def list_shared_case_snapshots(
+    *, identity: Mapping, memberships: Mapping
+) -> list[dict]:
+    """Owner-only inventory; returns metadata, never the snapshot payload."""
+    access = resolve_portfolio_casework_access(identity, memberships)
+    if access["membership_type"] != "OWNER" or access["actor_id"] != access["owner_id"]:
+        raise PermissionError("Inventaris berbagi hanya tersedia bagi owner tenant.")
+    with _connect(access["owner_id"], access["actor_id"], access["actor_role"]) as db:
+        with db.cursor() as cur:
+            cur.execute(
+                """SELECT share_id, case_id, reviewer_id, checksum, created_at, revoked_at
+                   FROM portfolio_casework_shares
+                   WHERE owner_id=%s ORDER BY created_at DESC""",
+                (access["owner_id"],),
+            )
+            rows = cur.fetchall()
+    return [dict(row) for row in rows]
