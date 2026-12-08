@@ -15,6 +15,8 @@ def engines_for_role(role: str | None) -> tuple[str, ...]:
     normalized = str(role or "").strip().lower()
     if normalized == "admin":
         return ALL_ENGINES
-    if normalized in {"viewer", "analyst", "portfolio_manager"}:
+    if normalized == "viewer":
+        return ("Overview", "AI Equity Research V2")
+    if normalized in {"analyst", "portfolio_manager"}:
         return ("Overview", "AI Equity Research V2", "3k · Macro & Global Intelligence")
     return ("Overview",)
