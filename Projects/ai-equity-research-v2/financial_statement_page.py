@@ -15,6 +15,7 @@ from banking_financial_quality import assess_banking_metrics
 from mining_energy_financial_quality import assess_mining_energy_metrics
 from insurance_financial_quality import assess_insurance_metrics
 from property_financial_quality import assess_property_metrics
+from manufacturing_financial_quality import assess_manufacturing_metrics
 
 
 def _export_excel(result, analysis):
@@ -542,6 +543,23 @@ def render_financial_statement_analyzer():
             st.markdown("**Logical consistency checks**")
             st.dataframe(pd.DataFrame(bank_result["consistency_checks"]), use_container_width=True, hide_index=True)
         for note in bank_result["limitations"]:
+            st.caption("• " + note)
+
+    if sector_default == "Manufacturing":
+        st.markdown("**Manufacturing & industrial financial diagnostics · evidence-based**")
+        st.caption("Analisis inventory, working capital, margin, utilization dan capex. Tidak mengarang benchmark efisiensi atau skor kesehatan perusahaan.")
+        manufacturing_result = assess_manufacturing_metrics(sector_metric_entries)
+        f1, f2 = st.columns(2)
+        f1.metric("Manufacturing metric coverage", f"{manufacturing_result['coverage_pct']:.1f}%")
+        f2.metric("Metrics with source evidence", f"{manufacturing_result['evidence_count']} / {manufacturing_result['expected_metric_count']}")
+        st.dataframe(pd.DataFrame(manufacturing_result["metric_rows"]), use_container_width=True, hide_index=True)
+        if manufacturing_result["consistency_checks"]:
+            st.markdown("**Working-capital / operating checks**")
+            st.dataframe(pd.DataFrame(manufacturing_result["consistency_checks"]), use_container_width=True, hide_index=True)
+        if manufacturing_result["all_observations"]:
+            with st.expander("All manufacturing source observations"):
+                st.dataframe(pd.DataFrame(manufacturing_result["all_observations"]), use_container_width=True, hide_index=True)
+        for note in manufacturing_result["limitations"]:
             st.caption("• " + note)
 
     if sector_default == "Property":
