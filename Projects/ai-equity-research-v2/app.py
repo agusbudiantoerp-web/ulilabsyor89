@@ -103,6 +103,7 @@ PAGES = {
     "3h. PDF Financial Statement Analyzer": (render_financial_statement_analyzer, "run_analysis"),
     "3i. Macro & Global Intelligence": (render_macro_global_intelligence_page, "run_analysis"),
     "3j. Institutional Fund Governance": (render_institutional_fund_governance, "manage_portfolio"),
+    "3k. Macro & Global Intelligence": (render_macro_global_intelligence_page, "view_dashboard"),
     "4. Backtesting": (render_backtesting, "run_analysis"),
     "5. Performance Dashboard": (render_performance_dashboard, "view_dashboard"),
     "6. Security & Audit (Admin)": (lambda: render_security_audit(identity, st.secrets), "view_audit"),
