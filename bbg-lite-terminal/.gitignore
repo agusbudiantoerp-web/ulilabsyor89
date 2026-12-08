@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.env
+.venv/
+.bbg_lite_cache/
+.streamlit/secrets.toml
+data/documents/*
+!data/documents/.gitkeep
+data/*.pdf
