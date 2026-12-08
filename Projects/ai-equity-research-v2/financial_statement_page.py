@@ -14,6 +14,7 @@ from financial_statement_sector import build_sector_quality_context, SECTOR_GUID
 from banking_financial_quality import assess_banking_metrics
 from mining_energy_financial_quality import assess_mining_energy_metrics
 from insurance_financial_quality import assess_insurance_metrics
+from property_financial_quality import assess_property_metrics
 
 
 def _export_excel(result, analysis):
@@ -541,6 +542,23 @@ def render_financial_statement_analyzer():
             st.markdown("**Logical consistency checks**")
             st.dataframe(pd.DataFrame(bank_result["consistency_checks"]), use_container_width=True, hide_index=True)
         for note in bank_result["limitations"]:
+            st.caption("• " + note)
+
+    if sector_default == "Property":
+        st.markdown("**Property & real-estate financial diagnostics · evidence-based**")
+        st.caption("Analisis pre-sales, cash collection, landbank, leverage dan recurring rental. Tidak melakukan valuasi tanah/proyek atau opini impairment.")
+        property_result = assess_property_metrics(sector_metric_entries)
+        p1, p2 = st.columns(2)
+        p1.metric("Property metric coverage", f"{property_result['coverage_pct']:.1f}%")
+        p2.metric("Metrics with source evidence", f"{property_result['evidence_count']} / {property_result['expected_metric_count']}")
+        st.dataframe(pd.DataFrame(property_result["metric_rows"]), use_container_width=True, hide_index=True)
+        if property_result["consistency_checks"]:
+            st.markdown("**Disclosure / consistency checks**")
+            st.dataframe(pd.DataFrame(property_result["consistency_checks"]), use_container_width=True, hide_index=True)
+        if property_result["all_observations"]:
+            with st.expander("All property source observations"):
+                st.dataframe(pd.DataFrame(property_result["all_observations"]), use_container_width=True, hide_index=True)
+        for note in property_result["limitations"]:
             st.caption("• " + note)
 
     if sector_default == "Insurance":
