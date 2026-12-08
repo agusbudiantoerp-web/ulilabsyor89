@@ -55,7 +55,7 @@ def resolve_portfolio_casework_access(
     if actual_role not in {"viewer", "analyst", "portfolio_manager", "admin"}:
         raise PermissionError("Role OIDC tidak dikenal; akses casework ditolak.")
 
-    config = memberships or {}
+    config = {} if memberships is None else memberships
     if not isinstance(config, Mapping):
         raise PermissionError("Konfigurasi keanggotaan portofolio tidak valid.")
 
