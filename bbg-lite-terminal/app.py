@@ -536,13 +536,16 @@ def page_governance():
         observed = c[0].date_input("Observed / published date", value=dt.date.today())
         frequency = c[1].selectbox("Frequency", ["intraday", "daily", "weekly", "monthly", "quarterly", "annual"])
         classification = c[2].selectbox("Data classification", ["actual", "estimate", "forecast", "model", "proxy", "manual"])
-        value = st.number_input("Value", value=0.0, format="%.6f")
+        c = st.columns(3)
+        value = c[0].number_input("Value", value=0.0, format="%.6f")
+        unit = c[1].text_input("Unit / currency", placeholder="%, USD, IDR, index points")
+        source_url = c[2].text_input("Source URL (optional)", placeholder="https://...")
         add = st.form_submit_button("Add provenance record")
     if "governance_records" not in ss: ss.governance_records = []
     if add:
         if indicator.strip() and provider.strip() and period.strip():
             ss.governance_records.append({"indicator":indicator.strip(),"period":period.strip(),"provider":provider.strip(),
-                "observed_at":observed.isoformat(),"frequency":frequency,"classification":governance.classify_observation(classification),"value":float(value)})
+                "source_url":source_url.strip(),"unit":unit.strip(),"observed_at":observed.isoformat(),"frequency":frequency,"classification":governance.classify_observation(classification),"value":float(value)})
             st.success("Record added to this session.")
         else: st.error("Indicator, period and provider are required.")
     records = pd.DataFrame(ss.governance_records)
