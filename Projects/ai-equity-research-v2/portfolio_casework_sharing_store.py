@@ -102,7 +102,7 @@ def save_shared_case_snapshot(
         selected_owner_id=owner_id,
     )
     if reviewer_access["membership_type"] != "REVIEWER":
-        raise PermissionError("Reviewer snapshot tidak lagi memiliki grant aktif.")
+        raise PermissionError("Reviewer snapshot tidak lagi memiliki grant aktif; pembagian ditolak.")
     serialized = json.dumps(dict(snapshot), sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
     share_id = str(uuid4())
     now = datetime.now(timezone.utc).isoformat()
