@@ -69,7 +69,12 @@ def export(df: pd.DataFrame, name: str, key: str):
 def show(df, key, height=None, **kw):
     if df is None or df.empty: st.info("Tidak ada data (cek log di sidebar, koneksi internet, atau ticker)."); return
     cfg = kw.pop("column_config", {})
-    st.dataframe(df, use_container_width=True, height=height, column_config=cfg, **kw); export(df, key, key)
+    # Streamlit expects a concrete supported height value; omit the argument
+    # when callers do not request a fixed table height.
+    table_args = {"use_container_width": True, "column_config": cfg, **kw}
+    if height is not None:
+        table_args["height"] = height
+    st.dataframe(df, **table_args); export(df, key, key)
 
 def fmt_fa(df: pd.DataFrame, dec=1) -> pd.DataFrame:
     kinds = df.attrs.get("kinds") or []; out = df.copy().astype(object)
