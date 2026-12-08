@@ -288,7 +288,8 @@ def apply_rls_policies() -> tuple[str, ...]:
                     expression = reviewer_review_expr
                 elif table == "portfolio_casework_shares":
                     expression = (
-                        owner_expr + " OR (reviewer_id = NULLIF(current_setting('app.current_actor_id', true), '') "
+                        owner_expr + " OR (owner_id = NULLIF(current_setting('app.current_owner_id', true), '') "
+                        "AND reviewer_id = NULLIF(current_setting('app.current_actor_id', true), '') "
                         "AND revoked_at IS NULL)"
                     )
                 else:
