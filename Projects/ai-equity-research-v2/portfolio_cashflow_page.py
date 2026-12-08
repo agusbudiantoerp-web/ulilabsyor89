@@ -8,6 +8,7 @@ import streamlit as st
 from portfolio_cashflow import calculate_twr, calculate_xirr, cash_flow_ledger, reconcile_portfolio_ledger
 from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
+from executive_portfolio_review import build_executive_portfolio_review
 from portfolio_reconciliation import reconcile_broker_statement
 from portfolio_snapshot_reconciliation import (
     reconcile_broker_snapshot, classify_snapshot_exceptions,
@@ -585,6 +586,54 @@ def render_portfolio_cashflow() -> None:
                     ),
                 )
             st.caption(performance_summary["limitations"])
+
+    st.divider()
+    with st.expander("Executive Portfolio Review · consolidated monitoring", expanded=False):
+        st.caption(
+            "Menggabungkan output yang sudah dihitung pada Portfolio & Risk Management dan "
+            "Portfolio Performance Attribution. Nilai IDR/USD tetap dipisah dan coverage ditampilkan."
+        )
+        try:
+            executive_review = build_executive_portfolio_review(
+                st.session_state.get("portfolio_performance_summary"),
+                st.session_state.get("portfolio_performance_holdings"),
+                st.session_state.get("portfolio_risk_report_frame"),
+                st.session_state.get("portfolio_exposure_report_frame"),
+            )
+            st.metric("Executive review status", executive_review["review_status"])
+            if executive_review["performance_available"]:
+                st.caption(f"Performance snapshot: {executive_review['as_of_date']}")
+                e1, e2, e3 = st.columns(3)
+                e1.metric("Market value", f"{executive_review['performance']['market_value']:,.2f}" if executive_review["performance"]["market_value"] is not None else "N/A")
+                e2.metric("Total P&L + dividen", f"{executive_review['performance']['total_profit_including_dividends']:,.2f}" if executive_review["performance"]["total_profit_including_dividends"] is not None else "N/A")
+                e3.metric("Return recorded cost basis", f"{executive_review['performance']['total_return_on_recorded_cost_basis_pct']:.2f}%" if executive_review["performance"]["total_return_on_recorded_cost_basis_pct"] is not None else "N/A")
+            st.caption("Mata uang tersedia: " + (", ".join(executive_review["currencies"]) if executive_review["currencies"] else "belum tersedia"))
+            if executive_review["risk_by_currency"]:
+                st.markdown("**Risk metrics per mata uang**")
+                st.dataframe(pd.DataFrame(executive_review["risk_by_currency"]), use_container_width=True, hide_index=True)
+            if executive_review["position_exposure"]:
+                st.markdown("**Position exposure**")
+                st.dataframe(pd.DataFrame(executive_review["position_exposure"]), use_container_width=True, hide_index=True)
+            for alert in executive_review["alerts"]:
+                st.warning(alert)
+            with st.expander("Methodology and limitations"):
+                for note in executive_review["limitations"]:
+                    st.write("- " + note)
+            if st.button("Catat Executive Portfolio Review", key="executive_portfolio_review_audit"):
+                _audit_cashflow(
+                    owner, role, "EXECUTIVE_PORTFOLIO_REVIEW_VIEWED",
+                    "executive_portfolio_review", "current_session",
+                    {
+                        "as_of_date": executive_review["as_of_date"],
+                        "performance_available": executive_review["performance_available"],
+                        "risk_currency_count": len(executive_review["risk_by_currency"]),
+                        "exposure_position_count": len(executive_review["position_exposure"]),
+                        "review_status": executive_review["review_status"],
+                    },
+                )
+                st.success("Aktivitas review dicatat ke audit log jika audit store tersedia.")
+        except Exception as exc:
+            st.error(f"Executive Portfolio Review belum dapat disusun ({type(exc).__name__}).")
 
     st.markdown("**Time-Weighted Return (TWR)**")
     st.caption(
