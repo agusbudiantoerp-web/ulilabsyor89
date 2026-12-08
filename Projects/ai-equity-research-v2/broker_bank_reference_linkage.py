@@ -47,9 +47,11 @@ def link_bank_references_to_broker(bank_rows, broker_details):
             broker_account = _value(selected.get("broker_account_id"))
             bank_currency = _value(row.get("currency")).upper()
             broker_currency = _value(selected.get("broker_currency")).upper()
-            if bank_account and broker_account and bank_account.casefold() != broker_account.casefold():
+            if bool(bank_account) != bool(broker_account) or bool(bank_currency) != bool(broker_currency):
+                status = "IDENTITY_UNVERIFIED"
+            elif bank_account and bank_account.casefold() != broker_account.casefold():
                 status = "IDENTITY_MISMATCH"
-            elif bank_currency and broker_currency and bank_currency != broker_currency:
+            elif bank_currency and bank_currency != broker_currency:
                 status = "IDENTITY_MISMATCH"
             else:
                 status = "REFERENCE_LINKED — NOT BROKER CONFIRMED"
@@ -82,7 +84,7 @@ def link_bank_references_to_broker(bank_rows, broker_details):
         "limitations": [
             "Pencocokan menggunakan reference yang sama persis, bukan kemiripan nominal/tanggal.",
             "Reference yang sama hanya menghubungkan dokumen; tidak membuktikan settlement atau konfirmasi broker.",
-            "Jika account ID atau currency hanya tersedia di satu sisi, identitas belum dapat diverifikasi.",
+            "Account ID dan currency harus tersedia di kedua sisi agar identitas dapat diverifikasi.",
             "Tidak ada auto-posting, koreksi saldo, FX, atau perubahan ledger.",
         ],
     }
