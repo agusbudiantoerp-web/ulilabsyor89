@@ -8,6 +8,7 @@ import streamlit as st
 from portfolio_cashflow import calculate_twr, calculate_xirr, cash_flow_ledger, reconcile_portfolio_ledger
 from settlement_cash_reconciliation import reconcile_settlement_cash
 from portfolio_transaction_audit import build_transaction_lifecycle_audit
+from portfolio_transaction_audit import build_transaction_lifecycle_audit
 from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
 from broker_performance_evidence import build_broker_performance_evidence
@@ -96,7 +97,7 @@ def render_portfolio_cashflow() -> None:
                 "portfolio_tax_lot_metrics", "portfolio_broker_reconciliation_details",
                 "portfolio_broker_reconciliation_metrics", "portfolio_performance_summary",
                 "portfolio_performance_holdings", "portfolio_performance_broker_evidence",
-                "portfolio_settlement_cash_replay",
+                "portfolio_settlement_cash_replay", "portfolio_transaction_lifecycle_audit",
             ):
                 st.session_state.pop(derived_key, None)
             _audit_cashflow(owner, role, "PORTFOLIO_CASHFLOW_EVENT_CREATE", "portfolio_cashflow_event", event_id, {"event_type": event_type, "ticker": ticker.upper()})
@@ -131,7 +132,7 @@ def render_portfolio_cashflow() -> None:
                         "portfolio_tax_lot_metrics", "portfolio_broker_reconciliation_details",
                         "portfolio_broker_reconciliation_metrics", "portfolio_performance_summary",
                         "portfolio_performance_holdings", "portfolio_performance_broker_evidence",
-                        "portfolio_settlement_cash_replay",
+                        "portfolio_settlement_cash_replay", "portfolio_transaction_lifecycle_audit",
                     ):
                         st.session_state.pop(derived_key, None)
                     _audit_cashflow(owner, role, "PORTFOLIO_CASHFLOW_EVENT_DELETE", "portfolio_cashflow_event", delete_options[selected_event], {})
@@ -315,7 +316,18 @@ def render_portfolio_cashflow() -> None:
                             initial_cash=opening_cash,
                             initial_positions=settlement_opening_positions,
                         )
+                        lifecycle_audit = build_transaction_lifecycle_audit(
+                            stored_events, as_of_date=settlement_as_of,
+                        )
                         st.session_state["portfolio_settlement_cash_replay"] = settlement_result
+                        st.session_state["portfolio_transaction_lifecycle_audit"] = {
+                            "as_of_date": lifecycle_audit["as_of_date"],
+                            "records": lifecycle_audit["records"].copy(),
+                            "status_counts": dict(lifecycle_audit["status_counts"]),
+                            "event_count": lifecycle_audit["event_count"],
+                            "potential_duplicate_count": lifecycle_audit["potential_duplicate_count"],
+                            "limitations": list(lifecycle_audit["limitations"]),
+                        }
                         _audit_cashflow(
                             owner, role, "PORTFOLIO_SETTLEMENT_CASH_REPLAY",
                             "portfolio_settlement_reconciliation", "cashflow_ledger",
@@ -326,6 +338,10 @@ def render_portfolio_cashflow() -> None:
                                 "pending_settlement_count": len(settlement_result["pending_settlements"]),
                                 "settled_cash": settlement_result["settled_cash"],
                                 "available_cash": settlement_result["available_cash"],
+                                "lifecycle_audit_event_count": lifecycle_audit["event_count"],
+                                "lifecycle_audit_potential_duplicates": lifecycle_audit["potential_duplicate_count"],
+                                "lifecycle_audit_status_counts": lifecycle_audit["status_counts"],
+                                "fingerprint_algorithm": "SHA-256",
                             },
                         )
                     except Exception as exc:
@@ -364,6 +380,45 @@ def render_portfolio_cashflow() -> None:
                     st.dataframe(settlement_result["timeline"], use_container_width=True)
                     for limitation in settlement_result.get("limitations", []):
                         st.caption(limitation)
+
+                    lifecycle = st.session_state.get("portfolio_transaction_lifecycle_audit") or {}
+                    lifecycle_records = lifecycle.get("records")
+                    if isinstance(lifecycle_records, pd.DataFrame):
+                        st.markdown("**Transaction-level audit trail · source fingerprint**")
+                        st.caption(
+                            f"As of {lifecycle.get('as_of_date', 'n/a')} · "
+                            f"Event: {lifecycle.get('event_count', 0)} · "
+                            f"Potensi duplikat: {lifecycle.get('potential_duplicate_count', 0)}"
+                        )
+                        if lifecycle.get("status_counts"):
+                            st.dataframe(
+                                pd.DataFrame([
+                                    {"Lifecycle status": key, "Rows": value}
+                                    for key, value in lifecycle["status_counts"].items()
+                                ]),
+                                use_container_width=True, hide_index=True,
+                            )
+                        if not lifecycle_records.empty:
+                            st.dataframe(lifecycle_records, use_container_width=True, hide_index=True)
+                            st.download_button(
+                                "Unduh transaction-level audit trail CSV",
+                                safe_csv_bytes(lifecycle_records),
+                                file_name="portfolio_transaction_lifecycle_audit.csv",
+                                mime="text/csv",
+                                key="portfolio_transaction_lifecycle_audit_export",
+                                on_click=lambda: _audit_cashflow(
+                                    owner, role, "PORTFOLIO_TRANSACTION_LIFECYCLE_EXPORT",
+                                    "portfolio_transaction_audit", "cashflow_ledger",
+                                    {
+                                        "format": "csv",
+                                        "row_count": len(lifecycle_records),
+                                        "as_of_date": lifecycle.get("as_of_date"),
+                                        "potential_duplicate_count": lifecycle.get("potential_duplicate_count", 0),
+                                    },
+                                ),
+                            )
+                        for note in lifecycle.get("limitations", []):
+                            st.caption(note)
 
                 st.markdown("**Transaction lifecycle audit register · row-level evidence**")
                 try:
