@@ -533,19 +533,19 @@ def _render_market_table(st, pd, rows: list[dict], label: str):
     preferred = [c for c in ("name","indicator","symbol","value","unit","quote","change_pct","date","source","status") if c in frame.columns]
     st.dataframe(frame[preferred], use_container_width=True, hide_index=True)
 
-def render_macro_global_intelligence():
+def render_macro_global_intelligence(menu_title: str = "3i · Macro & Global Intelligence"):
     import pandas as pd
     import streamlit as st
     from security_controls import require_permission
     require_permission(st.session_state.get("_auth_role", "viewer"), "view_dashboard")
-    st.subheader("3k · Macro & Global Intelligence")
+    st.subheader(menu_title)
     st.caption("Institutional macro dashboard · Commodities · Global indices · FX · Economic calendar · Sector impact · AI research · Smart alerts")
     tabs = st.tabs(["Macro Dashboard", "Commodities", "Global Indices", "FX Monitor", "News & Impact", "Economic Calendar", "AI Reports & Alerts", "Quant Sensitivity"])
     st.session_state.setdefault("macro_news_cache", [])
     st.session_state.setdefault("macro_snapshot_cache", {})
     snap = st.session_state["macro_snapshot_cache"]
     with st.sidebar:
-        st.caption("3k data controls")
+        st.caption(f"{menu_title.split(' · ')[0]} data controls")
         if st.button("Refresh ALL macro & market data", key="macro_refresh_all"):
             with st.spinner("Mengambil data makro, komoditas, indeks, FX dan berita..."):
                 st.session_state["macro_snapshot_cache"] = build_macro_snapshot()
