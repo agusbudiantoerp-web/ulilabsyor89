@@ -584,9 +584,10 @@ def page_investment():
                 st.dataframe(sens.style.format("{:,.2f}"),use_container_width=True)
                 export(sens,"dcf_sensitivity","dcf_sensitivity")
                 ss.last_dcf=sens.reset_index().to_dict(orient="records")
+                ss.last_dcf_config={"fcf0":fcf,"shares":shares,"net_debt":debt,"years":int(years),"terminal_growth":tg}
             except Exception as e: st.error(str(e))
         if ss.get("last_dcf") and st.button("Save latest DCF sensitivity to workspace",disabled=not bool(workspace.database_url())):
-            config={"fcf0":fcf,"shares":shares,"net_debt":debt,"years":int(years),"terminal_growth":tg}
+            config=ss.last_dcf_config
             version=workspace.register_model("generic-dcf-sensitivity",config) or "dcf-sensitivity-v1"
             workspace.save_analysis(ticker,"INVESTMENT_INTELLIGENCE","MODEL_OUTPUT",{"assumptions":config,"sensitivity":ss.last_dcf},version)
             st.success("DCF sensitivity and model fingerprint saved to PostgreSQL.")
