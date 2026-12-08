@@ -28,6 +28,7 @@ from tenant_context import (  # noqa: E402
     build_integrated_identity,
     configure_neon_storage_environment,
 )
+from macro_global_intelligence import render_macro_global_intelligence  # noqa: E402
 
 st.set_page_config(
     page_title="Integrated Investment Intelligence Terminal",
@@ -246,6 +247,13 @@ if engine == "Overview":
     """)
     st.info("Untuk PE/VC, unggah workbook finansial yang sudah diverifikasi jika workbook contoh tidak tersedia. AI Equity Research V2 memerlukan konfigurasi Secrets/OIDC/Neon yang sesuai pada deployment baru; jangan menaruh nilai rahasia di GitHub.")
     st.caption("Data contoh, proxy, dan keluaran model tidak otomatis menjadi data terverifikasi. Periksa provenance, tanggal data, asumsi, serta status validasi masing-masing engine.")
+elif engine == "3i · Macro & Global Intelligence":
+    st.divider()
+    try:
+        render_macro_global_intelligence()
+    except Exception as exc:
+        st.error("3i · Macro & Global Intelligence gagal dijalankan.")
+        st.exception(exc)
 else:
     st.divider()
     st.subheader(engine)
