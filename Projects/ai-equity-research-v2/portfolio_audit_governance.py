@@ -481,3 +481,82 @@ def build_audit_review_dashboard(
             "Status dan action queue tidak mengubah case, transaksi, saldo, atau audit store.",
         ],
     }
+
+
+def build_case_review_effectiveness(casework_state: dict | None, *, owner_id: str) -> dict:
+    """Summarize case workflow throughput without attributing performance to people.
+
+    Current casework events store the owner principal as actor_id; assignee is a
+    free-text responsibility field. Neither is reliable reviewer identity.
+    """
+    owner = str(owner_id or "").strip()
+    if not owner:
+        raise ValueError("Owner review effectiveness wajib diisi.")
+    state = casework_state if isinstance(casework_state, dict) else {}
+    history = state.get("history")
+    if isinstance(history, pd.DataFrame):
+        rows = history.to_dict("records")
+    elif history is None:
+        rows = []
+    elif isinstance(history, (list, tuple)):
+        rows = [row for row in history if isinstance(row, dict)]
+    else:
+        raise ValueError("Casework history harus berupa DataFrame atau daftar event.")
+    accepted = []
+    for row in rows:
+        if str(row.get("actor_id") or "") != owner:
+            continue
+        case_id = str(row.get("case_id") or "").strip()
+        if not case_id:
+            continue
+        timestamp = pd.to_datetime(row.get("occurred_at"), errors="coerce", utc=True)
+        if pd.isna(timestamp):
+            continue
+        refs = row.get("evidence_refs")
+        if not isinstance(refs, (list, tuple, set)):
+            refs = []
+        accepted.append({
+            "case_id": case_id,
+            "occurred_at": timestamp,
+            "case_status": str(row.get("case_status") or "").strip().upper(),
+            "evidence_reference_count": len([item for item in refs if str(item).strip()]),
+        })
+    accepted.sort(key=lambda row: row["occurred_at"])
+    by_case = {}
+    for row in accepted:
+        by_case.setdefault(row["case_id"], []).append(row)
+    durations = []
+    resolved_cases = 0
+    evidence_transitions = 0
+    for events in by_case.values():
+        evidence_transitions += sum(
+            item["evidence_reference_count"] > 0 for item in events
+        )
+        first = events[0]["occurred_at"]
+        resolved = next(
+            (item["occurred_at"] for item in events if item["case_status"] == "RESOLVED"),
+            None,
+        )
+        if resolved is not None:
+            resolved_cases += 1
+            elapsed = (resolved - first).total_seconds() / 86400
+            if elapsed >= 0:
+                durations.append(elapsed)
+    median_days = float(pd.Series(durations).median()) if durations else None
+    return {
+        "status": "WORKFLOW METRICS AVAILABLE" if accepted else "NO CASE HISTORY",
+        "recorded_transition_count": len(accepted),
+        "cases_touched": len(by_case),
+        "resolved_case_count": resolved_cases,
+        "evidence_bearing_transition_count": int(evidence_transitions),
+        "median_days_to_recorded_resolution": median_days,
+        "resolution_cycle_sample_count": len(durations),
+        "reviewer_performance_available": False,
+        "reviewer_identity_status": "NOT CAPTURED IN CASEWORK AUDIT EVENTS",
+        "limitations": [
+            "Metrik mengukur jejak workflow yang tercatat, bukan produktivitas atau kualitas reviewer.",
+            "Actor ID saat ini adalah owner principal; assignee berupa teks bebas dan bukan identitas terautentikasi.",
+            "Durasi dihitung dari event case pertama sampai event RESOLVED pertama; bukan waktu penyelesaian operasional eksternal.",
+            "Case tanpa timestamp valid dikecualikan; tidak dilakukan imputasi tanggal.",
+        ],
+    }
