@@ -691,10 +691,10 @@ def page_portfolio():
 
 def page_workspace():
     st.title("Permanent Research Workspace")
-    st.caption("PostgreSQL-backed watchlist, investment thesis, document archive, analysis history and audit log.")
+    st.caption("Neon branch bbg-lite-workspace · isolated bbg_lite schema · watchlist, thesis, document archive, analysis history and audit log.")
     if not workspace.database_url():
         st.warning("Permanent storage is not configured. Streamlit Cloud local files are ephemeral; do not rely on them as an archive.")
-        st.markdown("Configure a PostgreSQL connection in Streamlit Cloud → App settings → Secrets:")
+        st.markdown("Use the pooled connection string from Neon project `ai-equity-research-preview`, branch `bbg-lite-workspace` (not `production`). Configure it in Streamlit Cloud → App settings → Secrets:")
         st.code('[database]\nurl = "postgresql://USER:PASSWORD@HOST/DB?sslmode=require"',language="toml")
         st.markdown("Alternatively set the environment variable `DATABASE_URL`. Never commit credentials to GitHub.")
         return
