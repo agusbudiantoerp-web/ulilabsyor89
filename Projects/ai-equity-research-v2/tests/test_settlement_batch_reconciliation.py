@@ -30,6 +30,7 @@ def test_gross_trade_adds_explicit_fee_and_tax_once_to_settlement_batch():
     assert batch["expected_net_cash"] == -1012
     assert batch["status"] == "MATCHED_REFERENCE_AMOUNT_DATE"
     assert batch["fee_tax_count"] == 2
+    assert batch["event_count"] == 3
     assert result["matched_count"] == 1
     assert result["read_only"] is True
 
