@@ -76,6 +76,8 @@ def calculate_multistage_dcf(
         ebitda_source = "EBITDA (Yahoo Finance)"
     # Normalized EBITDA yang berbeda material memerlukan review manual.
     normalized_ebitda_review_threshold = 0.10
+    normalized_ebitda_block_threshold = 0.25
+    severe_normalized_ebitda_warnings = []
 
     if (
         normalized_ebitda is not None
@@ -89,13 +91,19 @@ def calculate_multistage_dcf(
         )
 
         if normalized_ebitda_gap > normalized_ebitda_review_threshold:
-            warnings.append(
+            warning = (
                 f"Normalized EBITDA berbeda {normalized_ebitda_gap:.2%} "
                 f"dari EBITDA biasa (ambang review "
                 f"{normalized_ebitda_review_threshold:.0%}). "
                 "Model tetap menggunakan Normalized EBITDA; "
                 "lakukan review manual."
             )
+            warnings.append(warning)
+            if normalized_ebitda_gap >= normalized_ebitda_block_threshold:
+                severe_normalized_ebitda_warnings.append(
+                    warning + " Perbedaan mencapai ambang blokir "
+                    f"{normalized_ebitda_block_threshold:.0%}."
+                )
 
     if (
         normalized_ebitda is not None
@@ -185,7 +193,10 @@ def calculate_multistage_dcf(
 
     # Perbedaan Normalized EBITDA memerlukan review, tetapi tidak otomatis
     # membatalkan preview. Hanya warning integritas data kritis yang memblokir.
-    blocking_warnings = list(critical_data_warnings)
+    blocking_warnings = (
+        list(critical_data_warnings)
+        + list(severe_normalized_ebitda_warnings)
+    )
     review_required = bool(warnings or critical_data_warnings)
     if blocking_warnings and not allow_data_quality_override:
         return {
