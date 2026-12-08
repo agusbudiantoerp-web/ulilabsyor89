@@ -191,7 +191,8 @@ def render_investment_thesis() -> None:
             decision_support = build_thesis_decision_support(
                 {
                     "ticker": existing["ticker"], "market": existing["market"],
-                    "status": existing["status"], "content": existing["content"],
+                    "status": existing["status"], "current_version": existing["current_version"],
+                    "content": existing["content"],
                     "reviews": governance_reviews,
                 },
                 st.session_state.get("financial_valuation_linkage"),
@@ -199,10 +200,10 @@ def render_investment_thesis() -> None:
             )
             st.metric("Thesis completeness", f"{decision_support['thesis_completeness_pct']:.1f}%")
             st.metric("Governance status", decision_support["decision_status"])
-            st.dataframe(pd.DataFrame(decision_support["gates"]), use_container_width=True, hide_index=True)
+            st.dataframe(decision_support["gates"], use_container_width=True, hide_index=True)
             if decision_support["portfolio_context_available"]:
                 st.markdown("**Portfolio exposure context · analyst supplied**")
-                st.dataframe(pd.DataFrame(decision_support["portfolio_context"]), use_container_width=True, hide_index=True)
+                st.dataframe(decision_support["portfolio_context"], use_container_width=True, hide_index=True)
             else:
                 st.caption(decision_support["portfolio_review_status"])
             st.info(decision_support["interpretation"])
