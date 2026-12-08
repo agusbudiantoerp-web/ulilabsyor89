@@ -96,11 +96,19 @@ def save_shared_case_snapshot(
     access = resolve_portfolio_casework_access(identity, memberships, selected_owner_id=owner_id)
     if access["membership_type"] != "OWNER" or access["actor_id"] != owner_id:
         raise PermissionError("Hanya owner tenant yang dapat membagikan snapshot.")
-    reviewer_access = resolve_portfolio_casework_access(
-        {"subject_id": reviewer_id, "role": snapshot.get("reviewer_role")},
-        memberships,
-        selected_owner_id=owner_id,
-    )
+    try:
+        reviewer_access = resolve_portfolio_casework_access(
+            {"subject_id": reviewer_id, "role": snapshot.get("reviewer_role")},
+            memberships,
+            selected_owner_id=owner_id,
+        )
+    except PermissionError as exc:
+        # A revoked/missing grant is an expected authorization denial at the
+        # sharing boundary. Preserve the actionable domain-level reason rather
+        # than leaking a lower-level tenant-resolution message to the UI.
+        raise PermissionError(
+            "Reviewer snapshot tidak lagi memiliki grant aktif; pembagian ditolak."
+        ) from exc
     if reviewer_access["membership_type"] != "REVIEWER":
         raise PermissionError("Reviewer snapshot tidak lagi memiliki grant aktif; pembagian ditolak.")
     serialized = json.dumps(dict(snapshot), sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
