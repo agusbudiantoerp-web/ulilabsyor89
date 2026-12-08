@@ -65,6 +65,8 @@ def reconcile_broker_snapshot(
     cash_tolerance: float = 0.0,
     shares_tolerance: float = 1e-8,
     date_tolerance_days: int = 0,
+    ledger_account_id: str | None = None,
+    broker_account_id: str | None = None,
 ) -> dict:
     """Compare balances without mutating the ledger; never compare unlike currencies/dates."""
     cash_left = _finite_nonnegative(ledger_cash, "Ledger cash")
@@ -82,8 +84,18 @@ def reconcile_broker_snapshot(
     date_gap = abs((ledger_date - broker_date).days)
     internal = _positions_frame(ledger_positions)
     broker = _positions_frame(broker_positions)
-    comparable = ledger_ccy == broker_ccy and date_gap <= int(date_tolerance_days)
+    ledger_account = str(ledger_account_id or "").strip()
+    broker_account = str(broker_account_id or "").strip()
+    account_verified = bool(ledger_account and broker_account and ledger_account.casefold() == broker_account.casefold())
+    account_comparable = (not ledger_account and not broker_account) or account_verified
+    comparable = ledger_ccy == broker_ccy and date_gap <= int(date_tolerance_days) and account_comparable
     warnings = []
+    if ledger_account and broker_account and not account_verified:
+        warnings.append("Identitas rekening ledger dan broker berbeda; seluruh saldo diblokir dari perbandingan.")
+    elif bool(ledger_account) != bool(broker_account):
+        warnings.append("Identitas rekening hanya tersedia pada satu sisi; perbandingan diblokir sampai kedua rekening teridentifikasi.")
+    elif not ledger_account and not broker_account:
+        warnings.append("Identitas rekening belum diverifikasi; perbandingan hanya berdasarkan tanggal dan mata uang.")
     if ledger_ccy != broker_ccy:
         warnings.append(f"Mata uang berbeda ({ledger_ccy} vs {broker_ccy}); saldo kas dan nilai nominal tidak dibandingkan.")
     if date_gap > date_tolerance_days:
@@ -141,6 +153,9 @@ def reconcile_broker_snapshot(
         "status": "COMPARABLE" if comparable else "NOT_COMPARABLE",
         "ledger_currency": ledger_ccy,
         "broker_currency": broker_ccy,
+        "ledger_account_id": ledger_account or None,
+        "broker_account_id": broker_account or None,
+        "account_verified": account_verified,
         "ledger_as_of_date": ledger_date.isoformat(),
         "broker_as_of_date": broker_date.isoformat(),
         "date_difference_days": date_gap,
