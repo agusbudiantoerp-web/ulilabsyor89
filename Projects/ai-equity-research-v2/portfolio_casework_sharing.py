@@ -17,7 +17,7 @@ from portfolio_casework_access import resolve_portfolio_casework_access
 _SHARED_FIELDS = (
     "case_id", "source", "evidence_layer", "status", "priority", "ticker",
     "reference", "settlement_reference", "date", "settlement_date",
-    "currency", "source_evidence", "event_id", "fingerprint",
+    "currency", "event_id", "fingerprint",
 )
 _MAX_SNAPSHOT_BYTES = 32_000
 
