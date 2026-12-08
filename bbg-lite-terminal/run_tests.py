@@ -93,6 +93,8 @@ returns=pd.DataFrame({"AAA":[0.01,-0.02,0.015,0.01],"BBB":[0.005,-0.01,0.01,-0.0
 t("portfolio drawdown", lambda: analytics.drawdown_stats(returns)[1]["max_drawdown_pct"])
 t("portfolio risk attribution", lambda: analytics.risk_attribution(returns,{"AAA":0.6,"BBB":0.4}).shape)
 t("portfolio stress", lambda: analytics.stress_test(positions,{"Banks":-10,"Energy":-20})["pnl_stress"].sum())
+from bbg_engine import reporting
+t("institutional PDF report", lambda: reporting.executive_pdf("Test Report","BBCA.JK","Synthetic test summary",["Source reviewed"],{"Price":100})[:4])
 
 print(f"\n{ok} passed, {failures} failed"); print("LOG tail:", core.LOG[-5:])
 if failures:
