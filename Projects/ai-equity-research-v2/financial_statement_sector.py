@@ -28,7 +28,7 @@ SECTOR_GUIDANCE = {
     },
     "Energy": {
         "focus": ["Contracted vs merchant revenue exposure", "Fuel/feedstock and operating-cost pass-through", "Capital intensity, leverage and decommissioning obligations"],
-        "metrics": ["Production / generation volume", "Realized tariff or commodity price", "Availability / utilization", "Unit operating cost", "Net debt / EBITDA", "Maintenance capex", "Decommissioning provisions"],
+        "metrics": ["Production / generation volume", "Realized tariff or commodity price", "Availability / utilization", "Capacity factor", "Contracted revenue share", "Unit operating cost", "Fuel / feedstock cost pass-through", "Net debt / EBITDA", "Maintenance capex", "Decommissioning provisions"],
         "caution": "Long-term contracts, hedging, fuel pass-through, asset impairment and decommissioning obligations require business-model-specific review.",
     },
     "Property": {
