@@ -191,8 +191,8 @@ def calculate_multistage_dcf(
         if 0 <= calculated_tax_rate <= 1:
             tax_rate = calculated_tax_rate
 
-    # Perbedaan Normalized EBITDA memerlukan review, tetapi tidak otomatis
-    # membatalkan preview. Hanya warning integritas data kritis yang memblokir.
+    # Perbedaan Normalized EBITDA 10%-25% memerlukan review tanpa memblokir
+    # preview; warning data kritis atau gap >=25% memerlukan override eksplisit.
     blocking_warnings = (
         list(critical_data_warnings)
         + list(severe_normalized_ebitda_warnings)
