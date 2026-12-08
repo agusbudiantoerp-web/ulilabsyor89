@@ -150,3 +150,81 @@ def test_broker_reconciliation_augmenting_path_preserves_maximum_match_count():
     assert result["missing_in_broker_count"] == 0
     assert result["unexpected_in_broker_count"] == 0
     assert set(result["details"]["status"]) == {"MATCH"}
+
+
+
+def test_broker_reconciliation_prefers_exact_order_id_and_exposes_settlement_evidence():
+    internal = [{
+        "date": "2026-01-01", "event_type": "BUY", "amount": 1000,
+        "ticker": "BBCA", "quantity": 10, "price": 100,
+        "broker_order_id": "ORD-100", "settlement_reference": "SET-100",
+        "account_id": "ACC-1", "currency": "IDR",
+        "settlement_date": "2026-01-03",
+    }]
+    broker = [
+        {
+            "date": "2026-01-01", "event_type": "BUY", "amount": 1000,
+            "ticker": "BBCA", "quantity": 10, "price": 100,
+            "broker_order_id": "ORD-OTHER", "settlement_reference": "SET-X",
+            "account_id": "ACC-1", "currency": "IDR",
+            "settlement_date": "2026-01-03",
+        },
+        {
+            "date": "2026-01-02", "event_type": "BUY", "amount": 1000,
+            "ticker": "BBCA", "quantity": 10, "price": 100,
+            "broker_order_id": "ORD-100", "settlement_reference": "SET-100",
+            "account_id": "ACC-1", "currency": "IDR",
+            "settlement_date": "2026-01-03",
+        },
+    ]
+    result = reconcile_broker_statement(internal, broker, date_tolerance_days=2)
+    assert result["matched_count"] == 1
+    row = result["details"].loc[result["details"]["status"] == "MATCH"].iloc[0]
+    assert row["broker_broker_order_id"] == "ORD-100"
+    assert row["broker_settlement_reference"] == "SET-100"
+    assert row["broker_account_id"] == "ACC-1"
+    assert row["broker_currency"] == "IDR"
+    assert result["unexpected_in_broker_count"] == 1
+
+
+def test_broker_reconciliation_flags_settlement_and_account_reference_mismatch():
+    internal = [{
+        "date": "2026-01-01", "event_type": "BUY", "amount": 1000,
+        "ticker": "BBCA", "quantity": 10, "price": 100,
+        "broker_order_id": "ORD-1", "settlement_reference": "SET-1",
+        "account_id": "ACC-1", "currency": "IDR",
+        "settlement_date": "2026-01-03",
+    }]
+    broker = [{
+        "date": "2026-01-01", "event_type": "BUY", "amount": 1000,
+        "ticker": "BBCA", "quantity": 10, "price": 100,
+        "broker_order_id": "ORD-1", "settlement_reference": "SET-2",
+        "account_id": "ACC-2", "currency": "USD",
+        "settlement_date": "2026-01-04",
+    }]
+    result = reconcile_broker_statement(internal, broker)
+    assert result["matched_count"] == 0
+    assert result["mismatch_count"] == 1
+    row = result["details"].iloc[0]
+    assert row["status"] == "REFERENCE_MISMATCH"
+    assert set(row["reference_mismatches"].split(", ")) == {
+        "settlement_reference", "account_id", "currency", "settlement_date"
+    }
+    assert result["reference_mismatch_count"] == 1
+
+
+def test_conflicting_explicit_order_ids_are_not_falsely_matched():
+    internal = [{
+        "date": "2026-01-01", "event_type": "BUY", "amount": 1000,
+        "ticker": "BBCA", "quantity": 10, "price": 100,
+        "broker_order_id": "ORD-1",
+    }]
+    broker = [{
+        "date": "2026-01-01", "event_type": "BUY", "amount": 1000,
+        "ticker": "BBCA", "quantity": 10, "price": 100,
+        "broker_order_id": "ORD-2",
+    }]
+    result = reconcile_broker_statement(internal, broker)
+    assert result["matched_count"] == 0
+    assert result["missing_in_broker_count"] == 1
+    assert result["unexpected_in_broker_count"] == 1
