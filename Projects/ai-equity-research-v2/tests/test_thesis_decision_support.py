@@ -105,12 +105,7 @@ def test_portfolio_snapshot_derives_ticker_and_sector_weights_in_currency():
         {"Ticker": "TLKM", "Market": "IDX", "Sector": "Telecom", "Currency": "IDR", "Market Value": 500, "Weight within currency %": 50},
         {"Ticker": "AAPL", "Market": "US", "Sector": "Technology", "Currency": "USD", "Market Value": 1000, "Weight within currency %": 100},
     ])
-    sectors = pd.DataFrame([
-        {"Currency": "IDR", "Sector": "Banking", "Market Value": 500},
-        {"Currency": "IDR", "Sector": "Telecom", "Market Value": 500},
-        {"Currency": "USD", "Sector": "Technology", "Market Value": 1000},
-    ])
-    result = build_portfolio_context_from_exposure("BBRI.JK", "IDX", exposure, sectors)
+    result = build_portfolio_context_from_exposure("BBRI.JK", "IDX", exposure)
     assert result["available"] is True
     assert result["ticker_weight_pct"] == 25
     assert result["sector_weight_pct"] == 50
