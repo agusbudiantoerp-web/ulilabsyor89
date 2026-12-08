@@ -385,6 +385,7 @@ def render_valuation_intelligence() -> None:
             st.session_state.get("peer_valuation_comparison"),
             st.session_state.get("peer_valuation_selected_ticker"),
         )
+        st.session_state["financial_valuation_linkage"] = linkage
         l1, l2, l3 = st.columns(3)
         l1.metric("PDF identity", "AVAILABLE" if linkage["identity_available"] else "NOT AVAILABLE")
         l2.metric("Earnings quality link", "MATCHED" if linkage["quality_linked"] else "NOT LINKED")
