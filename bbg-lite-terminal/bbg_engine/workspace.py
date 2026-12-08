@@ -108,3 +108,27 @@ def recent_audit(limit=100):
     if conn is None:return []
     with conn.cursor() as cur:cur.execute("SELECT actor,action,entity,details,created_at FROM bbg_audit ORDER BY id DESC LIMIT %s",(int(limit),));rows=cur.fetchall()
     conn.close();return rows
+
+def list_documents(limit=100):
+    conn=connect()
+    if conn is None:return []
+    with conn.cursor() as cur:
+        cur.execute("SELECT id,ticker,filename,content_type,sha256,octet_length(content),created_at FROM bbg_documents ORDER BY id DESC LIMIT %s",(int(limit),))
+        rows=cur.fetchall()
+    conn.close();return rows
+
+def list_analyses(limit=100):
+    conn=connect()
+    if conn is None:return []
+    with conn.cursor() as cur:
+        cur.execute("SELECT id,ticker,module,classification,model_version,created_at FROM bbg_analysis ORDER BY id DESC LIMIT %s",(int(limit),))
+        rows=cur.fetchall()
+    conn.close();return rows
+
+def list_model_versions(limit=100):
+    conn=connect()
+    if conn is None:return []
+    with conn.cursor() as cur:
+        cur.execute("SELECT model_name,version_hash,config,created_at FROM bbg_model_versions ORDER BY id DESC LIMIT %s",(int(limit),))
+        rows=cur.fetchall()
+    conn.close();return rows
