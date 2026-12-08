@@ -18,7 +18,7 @@ _MATCHED_STATUSES = {
     "REFERENCE_LINKED — NOT BROKER CONFIRMED",
     "SPLIT_QUANTITY_EXPLAINS_DIFFERENCE",
     "CASH RECEIPT RECORDED — AMOUNT NOT RECONCILED",
-    "PAYMENT NOT YET DUE",
+    "PAYMENT NOT YET DUE", "COMPARABLE",
 }
 _BLOCKER_TOKENS = (
     "NOT_COMPARABLE", "IDENTITY_UNVERIFIED", "IDENTITY_MISMATCH",
@@ -65,6 +65,18 @@ def _frames(payload):
             }.intersection(frame.columns):
                 frame["status"] = "UNMATCHED_BANK_MOVEMENT"
             found.append((key, frame))
+    gate_status = str(payload.get("status", "")).strip().upper()
+    if gate_status in {
+        "ACCOUNT_ID_UNVERIFIED", "ACCOUNT_MISMATCH",
+        "CURRENCY_UNVERIFIED", "CURRENCY_MISMATCH", "NOT_COMPARABLE",
+    } and not any(
+        gate_status in set(frame.get("status", pd.Series(dtype=str)).astype(str).str.upper())
+        for _, frame in found
+    ):
+        found.append(("source_identity_gate", pd.DataFrame([{"status": gate_status}])))
+    closing_status = str(payload.get("closing_status", "")).strip().upper()
+    if closing_status == "CLOSING_BALANCE_MISMATCH":
+        found.append(("closing_balance_check", pd.DataFrame([{"status": closing_status}])))
     return found
 
 
