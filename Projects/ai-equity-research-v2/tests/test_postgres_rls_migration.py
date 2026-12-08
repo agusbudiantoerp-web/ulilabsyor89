@@ -33,3 +33,11 @@ def test_rls_migration_rejects_blank_runtime_role_name(monkeypatch):
     monkeypatch.setenv(migration.RUNTIME_ROLE_VARIABLE, "   ")
     with pytest.raises(RuntimeError, match="restricted runtime role name"):
         migration.apply_rls_policies()
+
+
+
+def test_casework_share_table_is_owner_scoped_and_has_least_privilege_grants():
+    assert "portfolio_casework_shares" in migration.OWNER_SCOPED_TABLES
+    assert migration.REQUIRED_GRANTS["portfolio_casework_shares"] == (
+        "SELECT", "INSERT", "UPDATE"
+    )
