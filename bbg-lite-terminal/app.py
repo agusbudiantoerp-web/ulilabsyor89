@@ -490,7 +490,7 @@ def page_home():
     with b:
         st.markdown("#### System readiness")
         st.metric("Engine packages imported", "9 / 9", "Application startup completed")
-        st.metric("Persistent storage", "Not configured", "Phase 2 implementation")
+        st.metric("Persistent storage", "Connected" if workspace.database_url() else "Not configured", "PostgreSQL workspace" if workspace.database_url() else "Configure DATABASE_URL / Streamlit secrets")
         st.metric("Live source validation", "Pending", "Phase 1–3 validation")
     st.info("This workspace is a research and decision-support system, not a Bloomberg data terminal and not investment advice.")
 
@@ -518,7 +518,9 @@ def page_quality():
         st.download_button("Download runtime warnings · CSV", logs.to_csv(index=False).encode("utf-8"), "bbg_lite_runtime_warnings.csv", "text/csv")
     with st.expander("Data classification policy"):
         st.markdown("- **Actual:** nilai historis yang diterbitkan provider.\n- **Estimate / Forecast:** konsensus analis atau proyeksi institusi.\n- **Model output:** hasil perhitungan engine dengan asumsi yang dapat berubah.\n- **Proxy:** instrumen/seri pengganti ketika seri target tidak tersedia.\n- **Manual input:** data yang diunggah atau dimasukkan pengguna; provenance harus dicatat.")
-    st.info("Pemeriksaan freshness per seri, cross-provider reconciliation, dan immutable audit trail akan ditambahkan pada pengembangan berikutnya; saat ini belum diklaim tersedia.")
+    st.subheader("Institutional workflow coverage")
+    st.dataframe(pd.DataFrame(quality.WORKFLOWS, columns=["Workflow","Current capability"]), use_container_width=True, hide_index=True)
+    st.info("Freshness dan reconciliation dihitung dari provenance yang dimasukkan pengguna. Otomatisasi pengambilan data lintas-provider dan immutable audit storage memerlukan integrasi provider serta database yang telah dikonfigurasi.")
 
 
 # =============================================================================== PHASE 1–5: INSTITUTIONAL WORKFLOWS
@@ -646,7 +648,13 @@ def page_portfolio():
             st.dataframe(stress,use_container_width=True,hide_index=True)
             total_pnl=stress["pnl_stress"].sum()
             st.metric("Scenario P&L",f"{total_pnl:,.2f}",f"{total_pnl/max(positions.market_value.sum(),1e-12)*100:.2f}%")
+            st.subheader("Stress loss attribution by sector")
+            sector_pnl=stress.groupby("sector",as_index=False)["pnl_stress"].sum().sort_values("pnl_stress")
+            st.dataframe(sector_pnl,use_container_width=True,hide_index=True)
             export(stress,"portfolio_stress","portfolio_stress")
+            if st.button("Save portfolio stress analysis",disabled=not bool(workspace.database_url())):
+                workspace.save_analysis(ticker,"PORTFOLIO","USER_DEFINED_STRESS_SCENARIO",{"positions":stress.to_dict(orient="records"),"sector_attribution":sector_pnl.to_dict(orient="records")},"portfolio-stress-v1")
+                st.success("Portfolio stress analysis saved to PostgreSQL.")
             hist=st.file_uploader("Optional historical daily returns CSV (date column + one column per ticker)",type=["csv"],key="portfolio_returns")
             if hist:
                 try:
@@ -656,6 +664,12 @@ def page_portfolio():
                     st.subheader("Historical drawdown (equal-weight proxy)")
                     st.line_chart(dd)
                     st.json(stats)
+                    try:
+                        wmap=detail.set_index("ticker")["weight_pct"].to_dict()
+                        risk=analytics.risk_attribution(h,weights=wmap)
+                        st.subheader("Covariance-based risk attribution")
+                        st.dataframe(risk,use_container_width=True,hide_index=True)
+                    except Exception as risk_error: st.warning(f"Risk attribution unavailable: {risk_error}")
                 except Exception as e: st.error(f"Drawdown calculation failed: {e}")
             st.caption("Risk contribution is not represented as full covariance-based marginal contribution. Drawdown uses an equal-weight proxy unless portfolio weights are explicitly modelled in a future enhancement.")
         else: st.info("Enter or upload positions to calculate portfolio analytics.")
@@ -699,6 +713,15 @@ def page_workspace():
         st.dataframe(pd.DataFrame(watch,columns=["Ticker","Note","Created at"]),use_container_width=True,hide_index=True)
         st.subheader("Investment thesis register")
         st.dataframe(pd.DataFrame(thesis,columns=["ID","Ticker","Title","Status","Created at"]),use_container_width=True,hide_index=True)
+        st.subheader("Document archive index")
+        docs=workspace.list_documents()
+        st.dataframe(pd.DataFrame(docs,columns=["ID","Ticker","Filename","Content type","SHA-256","Bytes","Created at"]),use_container_width=True,hide_index=True)
+        st.subheader("Analysis history")
+        analyses=workspace.list_analyses()
+        st.dataframe(pd.DataFrame(analyses,columns=["ID","Ticker","Module","Classification","Model version","Created at"]),use_container_width=True,hide_index=True)
+        st.subheader("Model version registry")
+        versions=workspace.list_model_versions()
+        st.dataframe(pd.DataFrame(versions,columns=["Model","Version hash","Configuration","Created at"]),use_container_width=True,hide_index=True)
         audit=workspace.recent_audit()
         st.subheader("Audit trail")
         st.dataframe(pd.DataFrame(audit,columns=["Actor","Action","Entity","Details","Created at"]),use_container_width=True,hide_index=True)
