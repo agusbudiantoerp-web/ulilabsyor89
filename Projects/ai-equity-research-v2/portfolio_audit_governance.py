@@ -6,6 +6,7 @@ It deliberately avoids an overall score, monetary arithmetic or ledger mutation.
 from __future__ import annotations
 
 from datetime import date
+import hashlib
 import json
 
 import pandas as pd
@@ -558,5 +559,99 @@ def build_case_review_effectiveness(casework_state: dict | None, *, owner_id: st
             "Actor ID saat ini adalah owner principal; assignee berupa teks bebas dan bukan identitas terautentikasi.",
             "Durasi dihitung dari event case pertama sampai event RESOLVED pertama; bukan waktu penyelesaian operasional eksternal.",
             "Case tanpa timestamp valid dikecualikan; tidak dilakukan imputasi tanggal.",
+        ],
+    }
+
+
+
+def build_reviewer_accountability(casework_state: dict | None, *, owner_id: str) -> dict:
+    """Summarize only reviewer identities explicitly bound to verified OIDC principals."""
+    owner = str(owner_id or "").strip()
+    if not owner:
+        raise ValueError("Owner reviewer accountability wajib diisi.")
+    state = casework_state if isinstance(casework_state, dict) else {}
+    history = state.get("history")
+    if isinstance(history, pd.DataFrame):
+        rows = history.to_dict("records")
+    elif history is None:
+        rows = []
+    elif isinstance(history, (list, tuple)):
+        rows = [row for row in history if isinstance(row, dict)]
+    else:
+        raise ValueError("Casework history harus berupa DataFrame atau daftar event.")
+
+    verified = []
+    unverified = 0
+    for row in rows:
+        principal = str(row.get("actor_id") or "").strip()
+        if principal != owner:
+            continue
+        if "|" not in principal:
+            unverified += 1
+            continue
+        issuer, subject = principal.split("|", 1)
+        expected_fingerprint = hashlib.sha256(principal.encode("utf-8")).hexdigest()[:16]
+        is_verified = (
+            issuer.startswith("https://")
+            and bool(subject.strip())
+            and row.get("reviewer_identity_verified") is True
+            and row.get("reviewer_principal_fingerprint") == expected_fingerprint
+            and row.get("reviewer_identity_source") == "VERIFIED_STREAMLIT_OIDC_ISS_SUB"
+        )
+        if not is_verified:
+            unverified += 1
+            continue
+        case_id = str(row.get("case_id") or "").strip()
+        if not case_id:
+            unverified += 1
+            continue
+        verified.append({
+            "case_id": case_id,
+            "principal_fingerprint": expected_fingerprint,
+            "role": str(row.get("actor_role") or row.get("reviewer_role") or "UNKNOWN"),
+            "case_status": str(row.get("case_status") or "").upper(),
+            "occurred_at": str(row.get("occurred_at") or ""),
+        })
+
+    by_reviewer = {}
+    for event in verified:
+        item = by_reviewer.setdefault(event["principal_fingerprint"], {
+            "reviewer_fingerprint": event["principal_fingerprint"],
+            "role": event["role"],
+            "recorded_transitions": 0,
+            "cases_touched": set(),
+            "recorded_resolutions": 0,
+        })
+        item["recorded_transitions"] += 1
+        item["cases_touched"].add(event["case_id"])
+        if event["case_status"] == "RESOLVED":
+            item["recorded_resolutions"] += 1
+    reviewer_rows = []
+    for item in by_reviewer.values():
+        reviewer_rows.append({
+            "reviewer_fingerprint": item["reviewer_fingerprint"],
+            "role": item["role"],
+            "recorded_transitions": item["recorded_transitions"],
+            "cases_touched": len(item["cases_touched"]),
+            "recorded_resolutions": item["recorded_resolutions"],
+        })
+    reviewer_frame = pd.DataFrame(reviewer_rows, columns=[
+        "reviewer_fingerprint", "role", "recorded_transitions",
+        "cases_touched", "recorded_resolutions",
+    ])
+    return {
+        "status": "VERIFIED REVIEWER EVENTS AVAILABLE" if verified else "NO VERIFIED REVIEWER EVENTS",
+        "verified_transition_count": len(verified),
+        "unverified_transition_count": unverified,
+        "verified_reviewer_count": len(reviewer_frame),
+        "reviewer_summary": reviewer_frame,
+        "identity_source": "SERVER-VERIFIED STREAMLIT OIDC ISSUER|SUB",
+        "read_only": True,
+        "limitations": [
+            "Fingerprint adalah pseudonim stabil dari issuer|sub; bukan nama atau alamat email.",
+            "Assignee tetap merupakan teks tanggung jawab dan tidak diperlakukan sebagai reviewer terautentikasi.",
+            "Audit store saat ini menggunakan principal aktif sebagai owner scope sekaligus actor_id; kolaborasi multi-reviewer lintas principal dalam satu owner belum didukung oleh model tenant saat ini.",
+            "Event lama tanpa penanda reviewer OIDC eksplisit tetap dihitung sebagai unverified dan tidak dimasukkan ke metrik reviewer.",
+            "Jumlah transisi dan resolusi bukan ukuran kualitas, produktivitas, atau penilaian kinerja personal.",
         ],
     }
