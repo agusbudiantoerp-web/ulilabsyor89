@@ -19,6 +19,11 @@ ALIASES = {
     "quantity": {"quantity", "qty", "shares", "volume", "lot saham", "jumlah saham", "lembar", "lot"},
     "price": {"price", "unit price", "trade price", "harga", "harga transaksi", "harga per saham"},
     "notes": {"notes", "description", "remark", "remarks", "keterangan", "catatan"},
+    "broker_order_id": {"broker order id", "order id", "order number", "no order", "nomor order", "id pesanan"},
+    "settlement_reference": {"settlement reference", "settlement id", "settlement number", "no settlement", "nomor settlement", "id settlement"},
+    "account_id": {"account id", "account number", "client code", "no rekening", "nomor rekening", "kode nasabah"},
+    "currency": {"currency", "ccy", "mata uang", "valuta"},
+    "settlement_date": {"settlement date", "settle date", "tanggal settlement", "tgl settlement"},
 }
 EVENT_ALIASES = {
     "BUY": "BUY", "B": "BUY", "BELI": "BUY", "PURCHASE": "BUY",
@@ -146,6 +151,18 @@ def normalize_broker_statement(source, *, locale: str = "auto") -> dict:
                 item[field] = abs(_number(row[mapping[field]], locale))
         if "notes" in mapping and pd.notna(row[mapping["notes"]]):
             item["notes"] = str(row[mapping["notes"]])
+        for field in ("broker_order_id", "settlement_reference", "account_id", "currency"):
+            if field in mapping and pd.notna(row[mapping[field]]):
+                value = str(row[mapping[field]]).strip()
+                if value and value.lower() not in {"nan", "none"}:
+                    item[field] = value.upper() if field == "currency" else value
+        if "settlement_date" in mapping and pd.notna(row[mapping["settlement_date"]]):
+            settlement_value = str(row[mapping["settlement_date"]]).strip()
+            if settlement_value:
+                settlement = pd.to_datetime(settlement_value, errors="coerce", dayfirst=True)
+                if pd.isna(settlement):
+                    raise ValueError(f"Tanggal settlement baris {row_number + 2} tidak valid: {settlement_value!r}.")
+                item["settlement_date"] = settlement.date().isoformat()
         rows.append(item)
     canonical = normalize_events(rows)
     return {
@@ -156,7 +173,9 @@ def normalize_broker_statement(source, *, locale: str = "auto") -> dict:
         "locale": locale,
         "warnings": [
             "Nominal dibaca sebagai nilai absolut; parser tidak menentukan apakah kolom amount merupakan gross atau net.",
-            "Biaya, pajak, settlement date, corporate action, dan konversi mata uang tidak ditebak.",
+            "Biaya dan pajak hanya dipertahankan sebagai event eksplisit; parser tidak menghitungnya dari nilai transaksi.",
+            "Order ID, settlement reference, account ID, currency, dan settlement date dipertahankan bila tersedia; tidak dibuat bila kosong.",
+            "Konversi mata uang dan konfirmasi settlement oleh broker/kustodian tidak dilakukan.",
             "Periksa preview sebelum membandingkan; hasil import tidak menulis ke ledger.",
         ],
     }
