@@ -64,7 +64,9 @@ def portfolio_exposure(positions: pd.DataFrame):
     if total == 0: raise ValueError("Portfolio market value cannot be zero.")
     x["weight_pct"] = x["market_value"] / total * 100
     hhi = float(((x["weight_pct"] / 100) ** 2).sum())
-    sector = x.groupby(x["sector"].fillna("Unclassified") if "sector" in x else pd.Series(["Unclassified"] * len(x)), as_index=False)["market_value"].sum()
+    if "sector" not in x: x["sector"] = "Unclassified"
+    x["sector"] = x["sector"].fillna("Unclassified")
+    sector = x.groupby("sector", as_index=False)["market_value"].sum()
     sector["weight_pct"] = sector["market_value"] / total * 100
     return x.sort_values("weight_pct", ascending=False), sector.sort_values("weight_pct", ascending=False), hhi
 
@@ -85,3 +87,21 @@ def stress_test(positions: pd.DataFrame, shocks: dict) -> pd.DataFrame:
     x["pnl_stress"] = x["market_value"] * x["shock_pct"] / 100
     x["stressed_value"] = x["market_value"] + x["pnl_stress"]
     return x
+
+def risk_attribution(returns: pd.DataFrame, weights=None) -> pd.DataFrame:
+    """Covariance-based component contribution to annualized portfolio volatility."""
+    r = returns.apply(pd.to_numeric, errors="coerce").dropna(how="all").fillna(0)
+    if r.empty or len(r.columns) == 0: raise ValueError("Returns matrix is empty.")
+    w = pd.Series(weights, index=r.columns, dtype=float) if weights is not None else pd.Series(1 / len(r.columns), index=r.columns)
+    w = w.reindex(r.columns).fillna(0)
+    if w.abs().sum() == 0: raise ValueError("Portfolio weights sum to zero.")
+    w = w / w.sum()
+    cov = r.cov() * 252
+    cov_w = cov.dot(w)
+    variance = float(w.dot(cov_w))
+    if variance <= 0: raise ValueError("Portfolio variance is not positive.")
+    vol = variance ** 0.5
+    component = w * cov_w / vol
+    out = pd.DataFrame({"ticker": r.columns, "weight_pct": w.values * 100,
+                        "risk_contribution_pct": component.values / vol * 100})
+    return out.sort_values("risk_contribution_pct", ascending=False)
