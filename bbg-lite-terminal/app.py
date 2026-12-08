@@ -12,12 +12,12 @@ if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 
 import numpy as np, pandas as pd, plotly.graph_objects as go, streamlit as st
-from bbg_engine import core, ecst, ecfc, glco, cpfc, fa, ds, modl, rv, quality, ui_theme
+from bbg_engine import core, ecst, ecfc, glco, cpfc, fa, ds, modl, rv, quality, ui_theme, governance, analytics, workspace, reporting
 
 st.set_page_config(page_title="BBG-Lite Terminal", layout="wide", page_icon="📟")
 ui_theme.apply_theme()
 
-FUNCS = {"HOME": "Institutional Command Center", "DQ": "Data Quality & Source Registry", "ECST": "World Economic Statistics", "ECFC": "Economic Forecasts", "GLCO": "Global Commodity Prices", "CPFC": "Commodity Price Forecasts",
+FUNCS = {"HOME": "Institutional Command Center", "DQ": "Data Quality & Source Registry", "IA": "Investment Intelligence", "PI": "Portfolio Intelligence", "WS": "Permanent Research Workspace", "IR": "Institutional Reporting", "ECST": "World Economic Statistics", "ECFC": "Economic Forecasts", "GLCO": "Global Commodity Prices", "CPFC": "Commodity Price Forecasts",
          "FA": "Financial Analysis", "DS": "Document Search & Analytics", "MODL": "Company Financials", "RV": "Relative Valuation", "EQRV": "Equity Relative Valuation"}
 ss = st.session_state
 ss.setdefault("func", "HOME")
@@ -520,4 +520,215 @@ def page_quality():
         st.markdown("- **Actual:** nilai historis yang diterbitkan provider.\n- **Estimate / Forecast:** konsensus analis atau proyeksi institusi.\n- **Model output:** hasil perhitungan engine dengan asumsi yang dapat berubah.\n- **Proxy:** instrumen/seri pengganti ketika seri target tidak tersedia.\n- **Manual input:** data yang diunggah atau dimasukkan pengguna; provenance harus dicatat.")
     st.info("Pemeriksaan freshness per seri, cross-provider reconciliation, dan immutable audit trail akan ditambahkan pada pengembangan berikutnya; saat ini belum diklaim tersedia.")
 
-{"HOME": page_home, "DQ": page_quality, "ECST": page_ecst, "ECFC": page_ecfc, "GLCO": page_glco, "CPFC": page_cpfc, "FA": page_fa, "DS": page_ds, "MODL": page_modl, "RV": page_rv, "EQRV": page_eqrv}[ss.func]()
+
+# =============================================================================== PHASE 1–5: INSTITUTIONAL WORKFLOWS
+def page_governance():
+    st.title("Data Governance & Reconciliation")
+    st.caption("Per-series freshness, provenance and explicit ACTUAL / ESTIMATE / FORECAST / MODEL classification.")
+    with st.form("governance_record_form"):
+        c = st.columns(3)
+        indicator = c[0].text_input("Indicator / Metric", placeholder="CPI YoY")
+        period = c[1].text_input("Observation period", placeholder="2026-11")
+        provider = c[2].text_input("Provider", placeholder="BPS / FRED / Yahoo Finance")
+        c = st.columns(3)
+        observed = c[0].date_input("Observed / published date", value=dt.date.today())
+        frequency = c[1].selectbox("Frequency", ["intraday", "daily", "weekly", "monthly", "quarterly", "annual"])
+        classification = c[2].selectbox("Data classification", ["actual", "estimate", "forecast", "model", "proxy", "manual"])
+        value = st.number_input("Value", value=0.0, format="%.6f")
+        add = st.form_submit_button("Add provenance record")
+    if "governance_records" not in ss: ss.governance_records = []
+    if add:
+        if indicator.strip() and provider.strip() and period.strip():
+            ss.governance_records.append({"indicator":indicator.strip(),"period":period.strip(),"provider":provider.strip(),
+                "observed_at":observed.isoformat(),"frequency":frequency,"classification":governance.classify_observation(classification),"value":float(value)})
+            st.success("Record added to this session.")
+        else: st.error("Indicator, period and provider are required.")
+    records = pd.DataFrame(ss.governance_records)
+    if not records.empty:
+        freshness = governance.assess_freshness(records)
+        st.subheader("Indicator freshness monitor")
+        st.dataframe(freshness, use_container_width=True, hide_index=True)
+        st.download_button("Download freshness & provenance CSV", freshness.to_csv(index=False).encode(), "bbg_lite_data_freshness.csv", "text/csv")
+        st.subheader("Cross-provider reconciliation")
+        tolerance = st.slider("Maximum provider difference (%)", 0.0, 20.0, 2.0, 0.25)
+        reconciled = governance.reconcile(records, tolerance)
+        if reconciled.empty: st.info("Add at least two providers for the same indicator and period to reconcile.")
+        else:
+            st.dataframe(reconciled, use_container_width=True, hide_index=True)
+            st.download_button("Download reconciliation CSV", reconciled.to_csv(index=False).encode(), "bbg_lite_reconciliation.csv", "text/csv")
+        st.caption("This workspace currently reconciles records entered here. It does not automatically fetch parallel provider series for every metric.")
+        if st.button("Save governance records to permanent workspace", disabled=not bool(workspace.database_url())):
+            ok = workspace.save_analysis(ticker, "DATA_GOVERNANCE", "USER_ENTERED_PROVENANCE", {"records":ss.governance_records}, "governance-v1")
+            st.success("Saved to PostgreSQL." if ok else "Database is not configured.")
+    else:
+        st.info("No provenance records have been entered in this session. Add source, date, frequency and value above.")
+
+def page_investment():
+    st.title("Investment Intelligence")
+    st.caption("Valuation sensitivity, operating scenarios, forecast accuracy and model comparison.")
+    tab1, tab2, tab3 = st.tabs(["DCF Sensitivity", "Scenario Analysis", "Forecast & Model Accuracy"])
+    with tab1:
+        c=st.columns(4)
+        fcf=c[0].number_input("Base-year free cash flow", value=1000.0, step=100.0)
+        shares=c[1].number_input("Shares outstanding (same units)", min_value=0.0001, value=100.0)
+        debt=c[2].number_input("Net debt", value=0.0, step=100.0)
+        years=c[3].number_input("Forecast years", min_value=1, max_value=15, value=5)
+        c=st.columns(2)
+        tg=c[0].number_input("Terminal growth", min_value=-0.05, max_value=0.15, value=0.025, step=0.005, format="%.3f")
+        st.caption("Sensitivity uses the same currency/unit for FCF, net debt and shares. It is a generic DCF utility, not a replacement for sector-specific bank valuation.")
+        if st.button("Calculate DCF sensitivity", key="run_dcf"):
+            try:
+                sens=analytics.dcf_sensitivity(fcf,shares,debt,int(years),terminal_growth=tg)
+                st.dataframe(sens.style.format("{:,.2f}"),use_container_width=True)
+                export(sens,"dcf_sensitivity","dcf_sensitivity")
+                ss.last_dcf=sens.reset_index().to_dict(orient="records")
+            except Exception as e: st.error(str(e))
+    with tab2:
+        c=st.columns(3)
+        revenue=c[0].number_input("Base revenue", min_value=0.0, value=10000.0, step=500.0)
+        sh=c[1].number_input("Shares outstanding", min_value=0.0001, value=1000.0)
+        nd=c[2].number_input("Net debt", value=0.0, step=100.0)
+        scenarios=[]
+        for label,growth,margin,multiple in [("Bear",-0.05,0.15,5.0),("Base",0.08,0.20,7.0),("Bull",0.15,0.24,9.0)]:
+            with st.expander(label+" case",expanded=(label=="Base")):
+                c=st.columns(3)
+                growth=c[0].number_input(label+" revenue growth",value=growth,step=0.01,format="%.3f",key="g_"+label)
+                margin=c[1].number_input(label+" EBITDA margin",value=margin,step=0.01,format="%.3f",key="m_"+label)
+                multiple=c[2].number_input(label+" EV/EBITDA",value=multiple,step=0.5,key="x_"+label)
+                result=analytics.scenario_valuation(revenue,growth,margin,multiple,sh,nd)
+                scenarios.append({"Scenario":label,"Growth":growth,"EBITDA margin":margin,"EV/EBITDA":multiple,**result})
+        scen=pd.DataFrame(scenarios).set_index("Scenario")
+        st.dataframe(scen.style.format("{:,.2f}"),use_container_width=True)
+        export(scen,"scenario_valuation","scenario_valuation")
+    with tab3:
+        st.markdown("Upload CSV with columns `actual`, `forecast`, and optionally `model`. Include one matched observation per period.")
+        uploaded=st.file_uploader("Forecast validation CSV",type=["csv"],key="forecast_accuracy_upload")
+        if uploaded:
+            try:
+                data=pd.read_csv(uploaded)
+                if "model" in data:
+                    result=analytics.compare_models(data)
+                    st.subheader("Out-of-sample model comparison")
+                    st.dataframe(result,use_container_width=True,hide_index=True)
+                    export(result,"model_comparison","model_comparison")
+                else:
+                    result=analytics.forecast_accuracy(data)
+                    st.json(result)
+                st.caption("Accuracy metrics are only meaningful when forecasts are time-stamped and evaluated against genuinely unseen actual observations.")
+            except Exception as e: st.error(f"Could not evaluate file: {e}")
+
+def page_portfolio():
+    st.title("Portfolio Intelligence")
+    st.caption("Exposure, concentration, drawdown and transparent shock analysis. This page does not connect to brokerage accounts.")
+    template=pd.DataFrame([{"ticker":"","market_value":0.0,"sector":"Unclassified"}])
+    up=st.file_uploader("Upload portfolio positions CSV (ticker, market_value, optional sector)",type=["csv"],key="portfolio_positions")
+    try:
+        positions=pd.read_csv(up) if up else st.data_editor(template,num_rows="dynamic",use_container_width=True,key="positions_editor")
+        if not positions.empty and positions["ticker"].astype(str).str.strip().ne("").any():
+            positions=positions[positions["ticker"].astype(str).str.strip().ne("")]
+            detail,sector,hhi=analytics.portfolio_exposure(positions)
+            a,b,c=st.columns(3)
+            a.metric("Portfolio market value",f"{pd.to_numeric(positions.market_value).sum():,.2f}")
+            b.metric("Position count",len(positions))
+            c.metric("Concentration HHI",f"{hhi:.4f}")
+            st.subheader("Security exposure")
+            st.dataframe(detail,use_container_width=True,hide_index=True)
+            st.subheader("Sector allocation")
+            st.dataframe(sector,use_container_width=True,hide_index=True)
+            fig=go.Figure(go.Bar(x=sector["sector"],y=sector["weight_pct"],name="Weight %"))
+            fig.update_layout(template="plotly_dark",title="Sector exposure (%)",height=320)
+            st.plotly_chart(fig,use_container_width=True)
+            st.subheader("Stress testing")
+            shocks={}
+            for sec in sector["sector"].astype(str).tolist():
+                shocks[sec]=st.slider(f"{sec} shock (%)",-100,100,-15,key="shock_"+sec)
+            stress=analytics.stress_test(positions,shocks)
+            st.dataframe(stress,use_container_width=True,hide_index=True)
+            total_pnl=stress["pnl_stress"].sum()
+            st.metric("Scenario P&L",f"{total_pnl:,.2f}",f"{total_pnl/max(positions.market_value.sum(),1e-12)*100:.2f}%")
+            export(stress,"portfolio_stress","portfolio_stress")
+            hist=st.file_uploader("Optional historical daily returns CSV (date column + one column per ticker)",type=["csv"],key="portfolio_returns")
+            if hist:
+                try:
+                    h=pd.read_csv(hist)
+                    date_col=h.columns[0]; h=h.set_index(date_col)
+                    dd,stats=analytics.drawdown_stats(h)
+                    st.subheader("Historical drawdown (equal-weight proxy)")
+                    st.line_chart(dd)
+                    st.json(stats)
+                except Exception as e: st.error(f"Drawdown calculation failed: {e}")
+            st.caption("Risk contribution is not represented as full covariance-based marginal contribution. Drawdown uses an equal-weight proxy unless portfolio weights are explicitly modelled in a future enhancement.")
+        else: st.info("Enter or upload positions to calculate portfolio analytics.")
+    except Exception as e: st.error(f"Portfolio input error: {e}")
+
+def page_workspace():
+    st.title("Permanent Research Workspace")
+    st.caption("PostgreSQL-backed watchlist, investment thesis, document archive, analysis history and audit log.")
+    if not workspace.database_url():
+        st.warning("Permanent storage is not configured. Streamlit Cloud local files are ephemeral; do not rely on them as an archive.")
+        st.markdown("Configure a PostgreSQL connection in Streamlit Cloud → App settings → Secrets:")
+        st.code('[database]\nurl = "postgresql://USER:PASSWORD@HOST/DB?sslmode=require"',language="toml")
+        st.markdown("Alternatively set the environment variable `DATABASE_URL`. Never commit credentials to GitHub.")
+        return
+    if st.button("Initialize / update workspace schema"):
+        try: workspace.init_schema(); st.success("PostgreSQL workspace tables are ready.")
+        except Exception as e: st.error(f"Database initialization failed: {e}")
+    st.divider()
+    with st.form("watchlist_form"):
+        c=st.columns(2); wl_ticker=c[0].text_input("Ticker",value=ticker); note=c[1].text_input("Research note")
+        if st.form_submit_button("Add / update watchlist"):
+            try: workspace.add_watchlist(wl_ticker,note); st.success("Watchlist saved.")
+            except Exception as e: st.error(str(e))
+    with st.form("thesis_form"):
+        th_ticker=st.text_input("Thesis ticker",value=ticker,key="th_ticker")
+        th_title=st.text_input("Thesis title")
+        th_text=st.text_area("Investment thesis",height=120)
+        th_status=st.selectbox("Status",["DRAFT","UNDER REVIEW","APPROVED","REJECTED"])
+        if st.form_submit_button("Save investment thesis"):
+            try: workspace.add_thesis(th_ticker,th_title,th_text,th_status); st.success("Thesis saved.")
+            except Exception as e: st.error(str(e))
+    with st.expander("Permanent document archive"):
+        doc=st.file_uploader("Upload research document",type=["pdf","docx","xlsx","csv","txt"],key="permanent_doc")
+        doc_ticker=st.text_input("Document ticker (optional)",value=ticker,key="doc_ticker")
+        if doc and st.button("Save document to PostgreSQL"):
+            try: workspace.save_document(doc_ticker,doc.name,doc.type or "application/octet-stream",doc.getvalue()); st.success("Document stored in PostgreSQL BYTEA archive.")
+            except Exception as e: st.error(str(e))
+    try:
+        watch=workspace.list_watchlist(); thesis=workspace.list_thesis()
+        st.subheader("Saved watchlist")
+        st.dataframe(pd.DataFrame(watch,columns=["Ticker","Note","Created at"]),use_container_width=True,hide_index=True)
+        st.subheader("Investment thesis register")
+        st.dataframe(pd.DataFrame(thesis,columns=["ID","Ticker","Title","Status","Created at"]),use_container_width=True,hide_index=True)
+        audit=workspace.recent_audit()
+        st.subheader("Audit trail")
+        st.dataframe(pd.DataFrame(audit,columns=["Actor","Action","Entity","Details","Created at"]),use_container_width=True,hide_index=True)
+    except Exception as e: st.info("Initialize schema first, then refresh this page. "+str(e))
+
+def page_reporting():
+    st.title("Institutional Reporting & Model Governance")
+    st.caption("Executive report generation, spreadsheet export, model version fingerprints and audit-ready disclosure.")
+    title=st.text_input("Report title",value="Institutional Equity Research")
+    report_ticker=st.text_input("Security / portfolio",value=ticker,key="report_ticker")
+    summary=st.text_area("Executive summary",height=160,placeholder="Summarize thesis, valuation, key risks and catalysts...")
+    findings=st.text_area("Key findings (one per line)",height=100)
+    metrics_text=st.text_area("Selected metrics (one key=value per line)",height=100,placeholder="Last price=...\nFair value=...\nUpside=...")
+    metrics={}
+    for row in metrics_text.splitlines():
+        if "=" in row:
+            k,v=row.split("=",1); metrics[k.strip()]=v.strip()
+    points=[x.strip() for x in findings.splitlines() if x.strip()]
+    if st.button("Generate institutional PDF"):
+        try:
+            pdf=reporting.executive_pdf(title,report_ticker,summary,points,metrics)
+            st.download_button("Download PDF report",pdf,"bbg_lite_institutional_report.pdf","application/pdf",key="download_institutional_pdf")
+            st.success("PDF generated. Review source provenance and assumptions before distribution.")
+            if workspace.database_url():
+                digest=workspace.register_model("bbg-lite-report-template",{"template":"executive-pdf-v1","title":title})
+                workspace.save_analysis(report_ticker,"INSTITUTIONAL_REPORT","HUMAN_REVIEW_REQUIRED",{"title":title,"summary":summary,"key_points":points,"metrics":metrics},digest or "report-v1")
+        except Exception as e: st.error(f"Report generation failed: {e}")
+    if metrics:
+        mdf=pd.DataFrame([{"Metric":k,"Value":v} for k,v in metrics.items()])
+        export(mdf,"institutional_report_metrics","report_metrics")
+    st.info("This PDF template is an executive-summary shell. It does not automatically certify source data or reproduce every engine calculation; report provenance must be attached and reviewed.")
+
+{"HOME": page_home, "DQ": page_quality, "IA": page_investment, "PI": page_portfolio, "WS": page_workspace, "IR": page_reporting, "ECST": page_ecst, "ECFC": page_ecfc, "GLCO": page_glco, "CPFC": page_cpfc, "FA": page_fa, "DS": page_ds, "MODL": page_modl, "RV": page_rv, "EQRV": page_eqrv}[ss.func]()
