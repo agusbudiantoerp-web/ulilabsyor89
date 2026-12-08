@@ -8,6 +8,7 @@ import streamlit as st
 from portfolio_cashflow import calculate_twr, calculate_xirr, cash_flow_ledger, reconcile_portfolio_ledger
 from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
+from broker_performance_evidence import build_broker_performance_evidence
 from executive_portfolio_review import build_executive_portfolio_review
 from executive_investment_intelligence import build_executive_investment_intelligence
 from corporate_event_store import list_events as list_corporate_action_events
@@ -78,7 +79,8 @@ def render_portfolio_cashflow() -> None:
             for derived_key in (
                 "portfolio_tax_lot_realized_frame", "portfolio_tax_lot_open_lots_frame",
                 "portfolio_tax_lot_metrics", "portfolio_broker_reconciliation_details",
-                "portfolio_broker_reconciliation_metrics",
+                "portfolio_broker_reconciliation_metrics", "portfolio_performance_summary",
+                "portfolio_performance_holdings", "portfolio_performance_broker_evidence",
             ):
                 st.session_state.pop(derived_key, None)
             _audit_cashflow(owner, role, "PORTFOLIO_CASHFLOW_EVENT_CREATE", "portfolio_cashflow_event", event_id, {"event_type": event_type, "ticker": ticker.upper()})
@@ -111,7 +113,8 @@ def render_portfolio_cashflow() -> None:
                     for derived_key in (
                         "portfolio_tax_lot_realized_frame", "portfolio_tax_lot_open_lots_frame",
                         "portfolio_tax_lot_metrics", "portfolio_broker_reconciliation_details",
-                        "portfolio_broker_reconciliation_metrics",
+                        "portfolio_broker_reconciliation_metrics", "portfolio_performance_summary",
+                        "portfolio_performance_holdings", "portfolio_performance_broker_evidence",
                     ):
                         st.session_state.pop(derived_key, None)
                     _audit_cashflow(owner, role, "PORTFOLIO_CASHFLOW_EVENT_DELETE", "portfolio_cashflow_event", delete_options[selected_event], {})
@@ -155,6 +158,7 @@ def render_portfolio_cashflow() -> None:
             for stale_key in (
                 "portfolio_broker_import_preview", "portfolio_broker_import_diagnostics",
                 "portfolio_broker_reconciliation_details", "portfolio_broker_reconciliation_metrics",
+                "portfolio_performance_broker_evidence",
             ):
                 st.session_state.pop(stale_key, None)
             try:
@@ -531,6 +535,34 @@ def render_portfolio_cashflow() -> None:
                 performance = calculate_portfolio_performance_snapshot(
                     tax_result, performance_events, market_prices, as_of_date=performance_date,
                 )
+                broker_evidence_details = st.session_state.get("portfolio_broker_reconciliation_details")
+                if isinstance(broker_evidence_details, pd.DataFrame) and not broker_evidence_details.empty:
+                    broker_evidence_details = broker_evidence_details.copy()
+                    internal_dates = pd.to_datetime(
+                        broker_evidence_details["internal_date"], errors="coerce"
+                    ).dt.date
+                    broker_dates = pd.to_datetime(
+                        broker_evidence_details["broker_date"], errors="coerce"
+                    ).dt.date
+                    evidence_dates = internal_dates.where(internal_dates.notna(), broker_dates)
+                    broker_evidence_details = broker_evidence_details.loc[
+                        evidence_dates.notna() & (evidence_dates <= performance_date)
+                    ].copy()
+                else:
+                    broker_evidence_details = pd.DataFrame()
+                broker_performance_evidence = build_broker_performance_evidence(
+                    tax_result, performance, broker_evidence_details,
+                )
+                st.session_state["portfolio_performance_broker_evidence"] = {
+                    "status": broker_performance_evidence["status"],
+                    "realized_trade_count": broker_performance_evidence["realized_trade_count"],
+                    "realized_trades_with_broker_match": broker_performance_evidence["realized_trades_with_broker_match"],
+                    "realized_trade_broker_coverage_pct": broker_performance_evidence["realized_trade_broker_coverage_pct"],
+                    "event_coverage": broker_performance_evidence["event_coverage"].copy(),
+                    "realized_trade_evidence": broker_performance_evidence["realized_trade_evidence"].copy(),
+                    "limitations": list(broker_performance_evidence["limitations"]),
+                    "double_counting_prevented": True,
+                }
                 st.session_state["portfolio_performance_summary"] = {
                     key: performance[key] for key in (
                         "as_of_date", "market_value", "open_cost_basis", "unrealized_pnl",
@@ -551,6 +583,10 @@ def render_portfolio_cashflow() -> None:
                         "holding_count": int(len(performance["holdings"])),
                         "priced_holding_count": int(len(performance["holdings"])),
                         "unused_price_count": int(len(performance["unused_price_tickers"])),
+                        "broker_evidence_status": broker_performance_evidence["status"],
+                        "realized_trade_broker_match_count": broker_performance_evidence["realized_trades_with_broker_match"],
+                        "realized_trade_broker_coverage_pct": broker_performance_evidence["realized_trade_broker_coverage_pct"],
+                        "double_counting_prevented": True,
                     },
                 )
             except Exception as exc:
@@ -588,6 +624,43 @@ def render_portfolio_cashflow() -> None:
                          "as_of_date": str(performance_summary["as_of_date"])},
                     ),
                 )
+            broker_evidence = st.session_state.get("portfolio_performance_broker_evidence") or {}
+            if broker_evidence:
+                st.markdown("**Broker evidence × realized P&L / tax lots**")
+                coverage_pct = broker_evidence.get("realized_trade_broker_coverage_pct")
+                coverage_label = f"{coverage_pct:.1f}%" if coverage_pct is not None else "N/A"
+                st.caption(
+                    f"Status bukti: {broker_evidence.get('status')} · "
+                    f"SELL cocok broker: {broker_evidence.get('realized_trades_with_broker_match', 0)} / "
+                    f"{broker_evidence.get('realized_trade_count', 0)} ({coverage_label})"
+                )
+                st.caption(
+                    "Angka P&L, dividen, fee, dan pajak tetap berasal dari ledger internal. "
+                    "Statement broker hanya menguatkan atau menandai pengecualian; tidak ditambahkan ulang."
+                )
+                evidence_events = broker_evidence.get("event_coverage")
+                if isinstance(evidence_events, pd.DataFrame) and not evidence_events.empty:
+                    st.markdown("**Coverage bukti per jenis event**")
+                    st.dataframe(evidence_events, use_container_width=True, hide_index=True)
+                realized_evidence = broker_evidence.get("realized_trade_evidence")
+                if isinstance(realized_evidence, pd.DataFrame) and not realized_evidence.empty:
+                    st.markdown("**Bukti broker untuk setiap realized SELL**")
+                    st.dataframe(realized_evidence, use_container_width=True, hide_index=True)
+                    st.download_button(
+                        "Unduh realized P&L broker evidence CSV",
+                        safe_csv_bytes(realized_evidence),
+                        file_name="realized_pnl_broker_evidence.csv",
+                        mime="text/csv",
+                        key="portfolio_realized_broker_evidence_export",
+                        on_click=lambda: _audit_cashflow(
+                            owner, role, "PORTFOLIO_REALIZED_BROKER_EVIDENCE_EXPORT",
+                            "portfolio_performance_broker_evidence", "cashflow_ledger",
+                            {"format": "csv", "row_count": len(realized_evidence),
+                             "as_of_date": str(performance_summary["as_of_date"])},
+                        ),
+                    )
+                for note in broker_evidence.get("limitations", []):
+                    st.caption(note)
             st.caption(performance_summary["limitations"])
 
     st.divider()
