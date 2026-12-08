@@ -113,17 +113,19 @@ def build_broker_performance_evidence(
             ]
         if len(candidates) == 1:
             evidence = candidates.iloc[0]
-            evidence_status = (
-                "BROKER MATCHED"
-                if str(evidence["status"]).upper() == "MATCH"
-                else "BROKER EXCEPTION"
-            )
+            reconciliation_status = str(evidence["status"]).upper()
+            if reconciliation_status == "MATCH":
+                evidence_status = "BROKER MATCHED"
+            elif reconciliation_status == "MISSING_IN_BROKER":
+                evidence_status = "MISSING IN BROKER"
+            else:
+                evidence_status = "BROKER EXCEPTION"
             broker_date = _date_key(evidence.get("broker_date"))
             broker_proceeds = evidence.get("broker_amount")
         elif len(candidates) > 1:
-            evidence_status, broker_date, broker_proceeds = "AMBIGUOUS BROKER LINK", None, None
+            evidence_status, reconciliation_status, broker_date, broker_proceeds = "AMBIGUOUS BROKER LINK", None, None, None
         else:
-            evidence_status, broker_date, broker_proceeds = "NO EXACT BROKER LINK", None, None
+            evidence_status, reconciliation_status, broker_date, broker_proceeds = "NO EXACT BROKER LINK", None, None, None
         realized_rows.append({
             "date": trade_date,
             "ticker": ticker,
@@ -132,14 +134,15 @@ def build_broker_performance_evidence(
             "ledger_cost_basis": trade.get("cost_basis"),
             "ledger_realized_pnl": trade.get("realized_pnl"),
             "broker_evidence_status": evidence_status,
+            "broker_reconciliation_status": reconciliation_status,
             "broker_date": broker_date,
             "broker_sale_proceeds_evidence": broker_proceeds,
             "cost_basis_method": trade.get("method"),
         })
     realized_evidence = pd.DataFrame(realized_rows, columns=[
         "date", "ticker", "quantity", "ledger_sale_proceeds", "ledger_cost_basis",
-        "ledger_realized_pnl", "broker_evidence_status", "broker_date",
-        "broker_sale_proceeds_evidence", "cost_basis_method",
+        "ledger_realized_pnl", "broker_evidence_status", "broker_reconciliation_status",
+        "broker_date", "broker_sale_proceeds_evidence", "cost_basis_method",
     ])
 
     snapshot = broker_snapshot_review if isinstance(broker_snapshot_review, dict) else {}
