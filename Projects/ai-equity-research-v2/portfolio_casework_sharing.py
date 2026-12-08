@@ -38,6 +38,9 @@ def build_shared_case_snapshot(
     """Build a minimal case snapshot for one explicitly authorized reviewer."""
     if not isinstance(case, Mapping):
         raise ValueError("Data case harus berupa mapping.")
+    raw_case_size = len(_canonical(dict(case)).encode("utf-8"))
+    if raw_case_size > _MAX_SNAPSHOT_BYTES:
+        raise ValueError("Evidence case melebihi batas ukuran 32 KB sebelum sanitasi.")
     access = resolve_portfolio_casework_access(
         {"subject_id": reviewer_id, "role": reviewer_role},
         memberships,
