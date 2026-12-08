@@ -106,6 +106,8 @@ def test_case_update_is_written_to_existing_append_only_audit_store(monkeypatch)
     assert details["case_status"] == "RESOLVED"
     assert details["evidence_refs"] == ["statement.csv#row=12"]
     assert "amount" not in details
+    assert "account_id" not in details
+    assert details["account_scope_fingerprint"]
 
 
 def test_case_history_is_owner_scoped_and_latest_state_wins(monkeypatch):
