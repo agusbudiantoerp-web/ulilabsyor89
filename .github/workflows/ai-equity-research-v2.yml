@@ -54,12 +54,15 @@ jobs:
           test -f requirements.txt
           test -f runtime.txt
           grep -Fx "python-3.11" runtime.txt
-          grep -Eq '^streamlit\[auth\]>=1\.45\.0        run: |
+          grep -F "streamlit[auth]" requirements.txt
           test -f ../../packages.txt
+          test ! -f packages.txt
           grep -Fx "tesseract-ocr" ../../packages.txt
           grep -Fx "poppler-utils" ../../packages.txt
           grep -Fx "tesseract-ocr-ind" ../../packages.txt
-          test ! -f packages.txt
+
+      - name: Install and verify Streamlit Cloud OCR system packages
+        run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends tesseract-ocr poppler-utils tesseract-ocr-ind
           command -v tesseract
