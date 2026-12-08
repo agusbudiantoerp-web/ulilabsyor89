@@ -99,3 +99,53 @@ def test_missing_values_are_not_silently_zero_and_encrypted_or_invalid_pdf_rejec
     writer.write(buffer)
     with pytest.raises(ValueError):
         extract_financial_statements_pdf(buffer.getvalue()[:20])
+
+def test_scanned_pdf_ocr_extracts_review_only_values_when_system_tools_exist():
+    import shutil
+    from PIL import Image, ImageDraw, ImageFont
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    if not shutil.which("tesseract") or not shutil.which("pdftoppm"):
+        pytest.skip("Tesseract and Poppler are required for the scanned-PDF OCR integration test.")
+
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    if not __import__("os").path.exists(font_path):
+        pytest.skip("DejaVu Sans test font is unavailable.")
+
+    image = Image.new("RGB", (1800, 2400), "white")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.truetype(font_path, 58)
+    lines = [
+        "Consolidated Financial Statements",
+        "Total revenue 125000",
+        "Net income 18000",
+        "Total assets 300000",
+        "Total liabilities 190000",
+        "Total equity 110000",
+    ]
+    y = 260
+    for line in lines:
+        draw.text((130, y), line, fill="black", font=font)
+        y += 180
+
+    pdf_output = BytesIO()
+    page_width, page_height = A4
+    pdf_canvas = canvas.Canvas(pdf_output, pagesize=A4)
+    pdf_canvas.drawImage(ImageReader(image), 0, 0, width=page_width, height=page_height)
+    pdf_canvas.save()
+
+    result = extract_financial_statements_pdf(
+        pdf_output.getvalue(), market="US", ticker="OCRTEST",
+        reporting_period="FY2025", currency="USD", enable_ocr=True,
+    )
+
+    assert result["metrics"]["revenue"]["value"] == 125000
+    assert result["metrics"]["net_income"]["value"] == 18000
+    assert result["metrics"]["revenue"]["page"] == 1
+    assert result["metrics"]["revenue"]["confidence"] == "REVIEW"
+    assert result["metrics"]["revenue"]["extraction_method"].startswith("OCR Tesseract")
+    assert result["analyst_review_required"] is True
+    assert result["status"] == "REVIEW REQUIRED"
+
