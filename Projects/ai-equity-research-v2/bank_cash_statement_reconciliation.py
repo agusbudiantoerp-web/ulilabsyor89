@@ -79,7 +79,10 @@ def normalize_bank_statement(source, *, locale="auto"):
         raise ValueError("Kolom wajib tidak terdeteksi: " + ", ".join(missing))
     rows = []
     for i, row in frame.iterrows():
-        parsed = pd.to_datetime(row[mapping["date"]], errors="coerce", dayfirst=True)
+        raw_date = str(row[mapping["date"]]).strip()
+        parsed = (pd.to_datetime(raw_date, format="%Y-%m-%d", errors="coerce")
+                  if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date)
+                  else pd.to_datetime(raw_date, errors="coerce", dayfirst=True))
         if pd.isna(parsed):
             raise ValueError(f"Tanggal baris {i+2} tidak valid.")
         debit = _num(row[mapping["debit"]], locale)
@@ -160,13 +163,18 @@ def reconcile_bank_cash_statement(events, bank_rows, *, opening_balance, reporte
     account_ok=(not account_left and not account_right) or account_verified
     ccy_left=str(ledger_currency or "").strip().upper()
     ccy_right=str(bank_currency or "").strip().upper()
-    currency_ok=(not ccy_left or not ccy_right or ccy_left==ccy_right)
-    if isinstance(events,pd.DataFrame) and events.empty:
+    currency_verified=bool(ccy_left and ccy_right and ccy_left==ccy_right)
+    currency_ok=(not ccy_left and not ccy_right) or currency_verified
+    if isinstance(events,pd.DataFrame):
+        ledger_source=events
+    else:
+        ledger_source=list(events) if events is not None else []
+    if isinstance(ledger_source,pd.DataFrame) and ledger_source.empty:
         ledger=normalize_events(pd.DataFrame(columns=["date","event_type","amount","ticker","quantity","price"]))
-    elif not isinstance(events,pd.DataFrame) and not list(events or []):
+    elif not isinstance(ledger_source,pd.DataFrame) and len(ledger_source)==0:
         ledger=normalize_events(pd.DataFrame(columns=["date","event_type","amount","ticker","quantity","price"]))
     else:
-        ledger=normalize_events(events)
+        ledger=normalize_events(ledger_source)
     signed={"DEPOSIT":1,"WITHDRAWAL":-1,"DIVIDEND":1,"BUY":-1,"SELL":1,"FEE":-1,"TAX":-1}
     expected=[]
     for _,event in ledger.iterrows():
@@ -176,28 +184,52 @@ def reconcile_bank_cash_statement(events, bank_rows, *, opening_balance, reporte
     bank=rows.copy()
     bank["matched"]=False
     matches=[]
+    ambiguous_ledger=set()
+    ambiguous_bank=set()
     if account_ok and currency_ok:
-        available=set(bank.index)
-        for item in expected:
+        candidate_map={}
+        reverse_map={}
+        for event_index,item in enumerate(expected):
             choices=[]
-            for idx in available:
-                row=bank.loc[idx]
+            for bank_index,row in bank.iterrows():
                 gap=abs((row["date"]-item["date"]).days)
-                if gap<=date_tolerance_days and abs(float(row["net_amount"])-item["signed_amount"])<=tolerance:
-                    choices.append((gap,idx))
-            if choices:
-                gap,idx=min(choices)
-                available.remove(idx); bank.loc[idx,"matched"]=True
-                matches.append({"ledger_date":item["date"].date().isoformat(),"event_type":item["event_type"],
-                                "ticker":item["ticker"],"expected_cash_flow":item["signed_amount"],
-                                "bank_date":bank.loc[idx,"date"].date().isoformat(),
-                                "bank_net_amount":float(bank.loc[idx,"net_amount"]),
-                                "date_gap_days":gap,"status":"MATCHED"})
+                amount_gap=abs(float(row["net_amount"])-item["signed_amount"])
+                if gap<=date_tolerance_days and amount_gap<=tolerance:
+                    choices.append((bank_index,gap,amount_gap))
+                    reverse_map.setdefault(bank_index,[]).append(event_index)
+            candidate_map[event_index]=choices
+        # Ambiguous candidates are never selected automatically.
+        for event_index,choices in candidate_map.items():
+            if len(choices)>1:
+                ambiguous_ledger.add(event_index)
+                ambiguous_bank.update(choice[0] for choice in choices)
+        for bank_index,event_indices in reverse_map.items():
+            if len(event_indices)>1:
+                ambiguous_bank.add(bank_index)
+                ambiguous_ledger.update(event_indices)
+        for event_index,item in enumerate(expected):
+            choices=candidate_map[event_index]
+            if event_index in ambiguous_ledger:
+                status="AMBIGUOUS_MATCH"
+                bank_date=bank_amount=gap_days=None
+            elif len(choices)==1:
+                bank_index,gap,_=choices[0]
+                if bank_index in ambiguous_bank:
+                    status="AMBIGUOUS_MATCH"
+                    bank_date=bank_amount=gap_days=None
+                else:
+                    bank.loc[bank_index,"matched"]=True
+                    status="MATCHED"
+                    bank_date=bank.loc[bank_index,"date"].date().isoformat()
+                    bank_amount=float(bank.loc[bank_index,"net_amount"])
+                    gap_days=gap
             else:
-                matches.append({"ledger_date":item["date"].date().isoformat(),"event_type":item["event_type"],
-                                "ticker":item["ticker"],"expected_cash_flow":item["signed_amount"],
-                                "bank_date":None,"bank_net_amount":None,"date_gap_days":None,
-                                "status":"NOT_FOUND_IN_BANK"})
+                status="NOT_FOUND_IN_BANK"
+                bank_date=bank_amount=gap_days=None
+            matches.append({"ledger_date":item["date"].date().isoformat(),"event_type":item["event_type"],
+                            "ticker":item["ticker"],"expected_cash_flow":item["signed_amount"],
+                            "bank_date":bank_date,"bank_net_amount":bank_amount,
+                            "date_gap_days":gap_days,"status":status})
     else:
         matches=[{"ledger_date":x["date"].date().isoformat(),"event_type":x["event_type"],"ticker":x["ticker"],
                   "expected_cash_flow":x["signed_amount"],"bank_date":None,"bank_net_amount":None,
@@ -216,9 +248,12 @@ def reconcile_bank_cash_statement(events, bank_rows, *, opening_balance, reporte
             "matches":pd.DataFrame(matches),"unmatched_bank_rows":unmatched,
             "matched_count":sum(x["status"]=="MATCHED" for x in matches),
             "unmatched_ledger_count":sum(x["status"]=="NOT_FOUND_IN_BANK" for x in matches),
+            "ambiguous_match_count":sum(x["status"]=="AMBIGUOUS_MATCH" for x in matches),
             "unmatched_bank_count":int(len(unmatched)) if reason=="COMPARABLE" else 0,
             "read_only":True,
             "warnings":["Perbandingan nominal dan tanggal bukan bukti bahwa transaksi berasal dari order tertentu.",
                         "Biaya/pajak dicocokkan hanya jika sudah dicatat eksplisit pada ledger.",
                         "Jika statement parsial, saldo akhir terhitung tidak dapat dianggap saldo rekening penuh.",
+                        "Pencocokan ambigu tidak dipilih otomatis; periksa reference dan bukti broker secara manual.",
+                        "Identitas mata uang tidak dianggap terverifikasi bila kedua sisi tidak diisi.",
                         "Tidak ada auto-posting, koreksi saldo, FX, atau penghapusan transaksi."]}
