@@ -240,6 +240,7 @@ def reconcile_bank_cash_statement(events, bank_rows, *, opening_balance, reporte
     else: reason="COMPARABLE"
     balance_frame=pd.DataFrame(balance_checks)
     return {"status":reason,"account_verified":account_verified,"currency_comparable":currency_ok,
+            "currency_verified":currency_verified,
             "opening_balance":opening,"calculated_closing_balance":calculated,
             "reported_closing_balance":closing,"closing_difference":closing_diff,
             "closing_status":("MATCH" if abs(closing_diff)<=tolerance else "CLOSING_BALANCE_MISMATCH") if closing_diff is not None else "NOT_SUPPLIED",
