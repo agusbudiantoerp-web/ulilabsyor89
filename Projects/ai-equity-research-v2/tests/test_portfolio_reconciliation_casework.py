@@ -392,6 +392,6 @@ def test_case_history_preserves_verified_reviewer_provenance(monkeypatch):
     monkeypatch.setattr(casework, "list_audit_events", lambda **kwargs: events)
     result = casework.list_reconciliation_casework(principal, "portfolio_manager")
     row = result["history"].iloc[0]
-    assert row["reviewer_identity_verified"] is True
+    assert bool(row["reviewer_identity_verified"]) is True
     assert row["actor_role"] == "portfolio_manager"
     assert row["reviewer_principal_fingerprint"] == details["reviewer_principal_fingerprint"]
