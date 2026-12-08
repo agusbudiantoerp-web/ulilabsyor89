@@ -90,8 +90,8 @@ def build_thesis_decision_support(
         value = _finite(portfolio.get(key))
         if value is not None and 0 <= value <= 100:
             portfolio_rows.append({"measure": label, "value_pct": value, "status": "CONTEXT ONLY"})
-        elif portfolio.get(key) is not None:
-            portfolio_rows.append({"measure": label, "value_pct": None, "status": "INVALID / OUT OF RANGE"})
+        # Invalid, non-finite and out-of-range values are excluded entirely.
+        # They must not make an otherwise empty portfolio context appear usable.
     portfolio_available = bool(portfolio_rows)
 
     completed = sum(
