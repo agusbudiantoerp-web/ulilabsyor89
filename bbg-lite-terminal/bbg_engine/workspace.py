@@ -26,7 +26,6 @@ def init_schema():
     conn = connect()
     if conn is None: return False
     statements = [
-      """CREATE SCHEMA IF NOT EXISTS bbg_lite""",
       """CREATE TABLE IF NOT EXISTS bbg_lite.watchlist (ticker TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
       """CREATE TABLE IF NOT EXISTS bbg_lite.thesis (id BIGSERIAL PRIMARY KEY, ticker TEXT NOT NULL, title TEXT NOT NULL, thesis TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'DRAFT', created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
       """CREATE TABLE IF NOT EXISTS bbg_lite.analysis (id BIGSERIAL PRIMARY KEY, ticker TEXT NOT NULL, module TEXT NOT NULL, classification TEXT NOT NULL, payload JSONB NOT NULL, model_version TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())""",
