@@ -135,13 +135,31 @@ def reconcile_settlement_batches(bank_rows, broker_events, *, amount_tolerance=0
             "date_gap_days": gap, "amount_difference": amount_gap, "status": status,
         })
     result = pd.DataFrame(batches)
+    # A single bank movement must never be consumed by multiple settlement batches.
+    if not result.empty:
+        provisional = result.loc[
+            result["status"].eq("MATCHED_REFERENCE_AMOUNT_DATE")
+            & result["bank_row_index"].notna()
+        ]
+        shared_bank_rows = set(
+            provisional.loc[
+                provisional.duplicated("bank_row_index", keep=False), "bank_row_index"
+            ].astype(int)
+        )
+        if shared_bank_rows:
+            ambiguous_mask = (
+                result["status"].eq("MATCHED_REFERENCE_AMOUNT_DATE")
+                & result["bank_row_index"].isin(shared_bank_rows)
+            )
+            result.loc[ambiguous_mask, "status"] = "AMBIGUOUS_BATCH"
+            result.loc[ambiguous_mask, ["bank_row_index", "bank_reference", "bank_net_amount", "date_gap_days", "amount_difference"]] = [None, "", None, None, None]
     matched_bank_indices = set(result.loc[result["status"].eq("MATCHED_REFERENCE_AMOUNT_DATE"), "bank_row_index"].dropna().astype(int))
     unmatched_bank = bank.loc[~bank.index.isin(matched_bank_indices)].copy()
     return {
         "status": "REVIEW REQUIRED — SETTLEMENT BATCH RECONCILIATION",
         "batches": result,
         "matched_count": int(result["status"].eq("MATCHED_REFERENCE_AMOUNT_DATE").sum()),
-        "ambiguous_count": int(result["status"].eq("AMBIGUOUS_BANK_REFERENCE").sum()),
+        "ambiguous_count": int(result["status"].isin(["AMBIGUOUS_BANK_REFERENCE", "AMBIGUOUS_BATCH"]).sum()),
         "unmatched_batch_count": int((~result["status"].eq("MATCHED_REFERENCE_AMOUNT_DATE")).sum()),
         "unmatched_bank_count": int(len(unmatched_bank)),
         "unmatched_bank_rows": unmatched_bank,
