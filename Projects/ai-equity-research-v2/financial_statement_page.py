@@ -16,6 +16,7 @@ from mining_energy_financial_quality import assess_mining_energy_metrics
 from insurance_financial_quality import assess_insurance_metrics
 from property_financial_quality import assess_property_metrics
 from manufacturing_financial_quality import assess_manufacturing_metrics
+from energy_financial_quality import assess_energy_metrics
 
 
 def _export_excel(result, analysis):
@@ -596,7 +597,24 @@ def render_financial_statement_analyzer():
         for note in insurance_result["limitations"]:
             st.caption("• " + note)
 
-    if sector_default in {"Mining", "Energy"}:
+    if sector_default == "Energy":
+        st.markdown("**Energy & utilities financial diagnostics · evidence-based**")
+        st.caption("Analisis operasi pembangkit/utilitas, kontrak pendapatan, pass-through biaya, leverage dan decommissioning. Tidak menghasilkan proyeksi tarif atau penilaian kepatuhan regulator.")
+        energy_result = assess_energy_metrics(sector_metric_entries)
+        e1, e2 = st.columns(2)
+        e1.metric("Energy metric coverage", f"{energy_result['coverage_pct']:.1f}%")
+        e2.metric("Metrics with source evidence", f"{energy_result['evidence_count']} / {energy_result['expected_metric_count']}")
+        st.dataframe(pd.DataFrame(energy_result["metric_rows"]), use_container_width=True, hide_index=True)
+        if energy_result["consistency_checks"]:
+            st.markdown("**Operating / financial consistency checks**")
+            st.dataframe(pd.DataFrame(energy_result["consistency_checks"]), use_container_width=True, hide_index=True)
+        if energy_result["all_observations"]:
+            with st.expander("All energy source observations"):
+                st.dataframe(pd.DataFrame(energy_result["all_observations"]), use_container_width=True, hide_index=True)
+        for note in energy_result["limitations"]:
+            st.caption("• " + note)
+
+    if sector_default == "Mining":
         st.markdown(f"**{sector_default} financial diagnostics · evidence-based**")
         st.caption("Analisis unit economics dan kelengkapan bukti sumber. Hasil indikatif bukan margin operasi, valuasi cadangan, atau rekomendasi investasi.")
         industry_result = assess_mining_energy_metrics(sector_metric_entries, sector_default)
