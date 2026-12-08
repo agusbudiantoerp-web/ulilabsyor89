@@ -34,6 +34,7 @@ from portfolio_reconciliation_casework import (
 )
 from portfolio_audit_governance import (
     assess_reconciliation_governance, summarize_audit_chain_verification,
+    build_governance_action_plan,
 )
 from portfolio_event_store import create_event, delete_event, list_events
 from portfolio_valuation_store import save_valuations, list_valuations, delete_valuations
@@ -1487,6 +1488,34 @@ def render_portfolio_cashflow() -> None:
                 f"Accepted risk: {governance_result['accepted_risk_count']} · "
                 f"Referensi bukti: {governance_result['evidence_reference_count']}"
             )
+            action_plan = build_governance_action_plan(governance_result)
+            st.markdown("**Governance Action Plan · Prioritas tindak lanjut**")
+            a1, a2 = st.columns(2)
+            a1.metric("Action queue", action_plan["action_count"])
+            a2.metric("Urgent / high", action_plan["urgent_count"])
+            if not action_plan["action_queue"].empty:
+                st.dataframe(
+                    action_plan["action_queue"],
+                    use_container_width=True, hide_index=True,
+                )
+                st.download_button(
+                    "Unduh Governance Action Plan (CSV)",
+                    data=safe_csv_bytes(action_plan["action_queue"]),
+                    file_name="portfolio_governance_action_plan.csv",
+                    mime="text/csv",
+                    key="portfolio_governance_action_plan_export",
+                    on_click=lambda: _audit_cashflow(
+                        owner, role, "PORTFOLIO_GOVERNANCE_ACTION_PLAN_EXPORT",
+                        "portfolio_governance_action_plan", "current_session",
+                        {
+                            "action_count": int(action_plan["action_count"]),
+                            "urgent_count": int(action_plan["urgent_count"]),
+                            "read_only": True,
+                        },
+                    ),
+                )
+            for action_note in action_plan["limitations"]:
+                st.caption(action_note)
             if not governance_result["case_detail"].empty:
                 st.dataframe(
                     governance_result["case_detail"],
