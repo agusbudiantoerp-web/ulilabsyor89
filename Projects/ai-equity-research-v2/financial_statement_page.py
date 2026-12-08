@@ -10,6 +10,7 @@ from security_controls import require_permission, record_audit_event
 from financial_statement_bridge import build_equity_review_packet
 from financial_statement_comparison import compare_financial_statement_periods
 from financial_statement_quality import assess_earnings_quality, analyze_earnings_quality_history
+from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE
 
 
 def _export_excel(result, analysis):
@@ -435,6 +436,22 @@ def render_financial_statement_analyzer():
         "Menilai konversi laba ke kas, proxy intensitas akrual, tren net margin, dan konsistensi neraca. "
         "Skor hanya memakai indikator yang datanya tersedia; coverage menunjukkan bobot indikator yang berhasil dihitung."
     )
+    sector_options = list(SECTOR_GUIDANCE)
+    sector_default = st.selectbox(
+        "Business sector for analyst interpretation", sector_options,
+        key="financial_statement_quality_sector",
+        help="Sector guidance adds a review checklist only; it does not change the numeric score.",
+    )
+    sector_context = build_sector_quality_context(sector_default)
+    with st.expander("Sector-specific review framework", expanded=True):
+        st.caption(sector_context["scoring_status"])
+        st.markdown("**Priority review areas**")
+        for item in sector_context["focus_areas"]:
+            st.write("- " + item)
+        st.markdown("**Additional metrics to verify from source reports**")
+        st.write(" · ".join(sector_context["recommended_metrics"]))
+        st.warning(sector_context["caution"])
+
     quality_with_prior = st.checkbox(
         "Gunakan PDF periode pembanding yang diunggah di atas untuk analisis tren margin",
         value=prior_pdf is not None,
@@ -460,6 +477,7 @@ def render_financial_statement_analyzer():
                     consolidated=consolidated, enable_ocr=True,
                 )
             quality = assess_earnings_quality(result, quality_prior)
+            quality["sector_context"] = sector_context
             st.session_state["financial_statement_quality"] = quality
             record_audit_event(
                 st.session_state.get("_auth_subject_id", ""),
@@ -472,6 +490,8 @@ def render_financial_statement_analyzer():
                     "prior_document_sha256": quality.get("prior_document_sha256"),
                     "score": quality.get("score"),
                     "coverage_pct": quality.get("coverage_pct"),
+                    "sector": sector_default,
+                    "sector_scoring_adjusted": False,
                 },
             )
         except Exception as exc:
@@ -502,6 +522,12 @@ def render_financial_statement_analyzer():
                     st.write("No source line available.")
             for note in quality.get("limitations", []):
                 st.write("- " + note)
+        sector_result = quality.get("sector_context") or sector_context
+        st.markdown(f"**Sector review: {sector_result.get('label', sector_default)}**")
+        st.caption(sector_result.get("scoring_status", "BASE SCORE UNADJUSTED"))
+        st.info(sector_result.get("caution", ""))
+        for note in sector_result.get("limitations", []):
+            st.write("- " + note)
         st.caption(quality.get("status", "ANALYTICAL SCREEN — REVIEW REQUIRED"))
         qx, qp = st.columns(2)
         qx.download_button(
