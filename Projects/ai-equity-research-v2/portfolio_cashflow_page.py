@@ -8,7 +8,6 @@ import streamlit as st
 from portfolio_cashflow import calculate_twr, calculate_xirr, cash_flow_ledger, reconcile_portfolio_ledger
 from settlement_cash_reconciliation import reconcile_settlement_cash
 from portfolio_transaction_audit import build_transaction_lifecycle_audit
-from portfolio_transaction_audit import build_transaction_lifecycle_audit
 from portfolio_tax_lots import calculate_tax_lots
 from portfolio_performance import calculate_portfolio_performance_snapshot
 from broker_performance_evidence import build_broker_performance_evidence
@@ -380,45 +379,6 @@ def render_portfolio_cashflow() -> None:
                     st.dataframe(settlement_result["timeline"], use_container_width=True)
                     for limitation in settlement_result.get("limitations", []):
                         st.caption(limitation)
-
-                    lifecycle = st.session_state.get("portfolio_transaction_lifecycle_audit") or {}
-                    lifecycle_records = lifecycle.get("records")
-                    if isinstance(lifecycle_records, pd.DataFrame):
-                        st.markdown("**Transaction-level audit trail · source fingerprint**")
-                        st.caption(
-                            f"As of {lifecycle.get('as_of_date', 'n/a')} · "
-                            f"Event: {lifecycle.get('event_count', 0)} · "
-                            f"Potensi duplikat: {lifecycle.get('potential_duplicate_count', 0)}"
-                        )
-                        if lifecycle.get("status_counts"):
-                            st.dataframe(
-                                pd.DataFrame([
-                                    {"Lifecycle status": key, "Rows": value}
-                                    for key, value in lifecycle["status_counts"].items()
-                                ]),
-                                use_container_width=True, hide_index=True,
-                            )
-                        if not lifecycle_records.empty:
-                            st.dataframe(lifecycle_records, use_container_width=True, hide_index=True)
-                            st.download_button(
-                                "Unduh transaction-level audit trail CSV",
-                                safe_csv_bytes(lifecycle_records),
-                                file_name="portfolio_transaction_lifecycle_audit.csv",
-                                mime="text/csv",
-                                key="portfolio_transaction_lifecycle_audit_export",
-                                on_click=lambda: _audit_cashflow(
-                                    owner, role, "PORTFOLIO_TRANSACTION_LIFECYCLE_EXPORT",
-                                    "portfolio_transaction_audit", "cashflow_ledger",
-                                    {
-                                        "format": "csv",
-                                        "row_count": len(lifecycle_records),
-                                        "as_of_date": lifecycle.get("as_of_date"),
-                                        "potential_duplicate_count": lifecycle.get("potential_duplicate_count", 0),
-                                    },
-                                ),
-                            )
-                        for note in lifecycle.get("limitations", []):
-                            st.caption(note)
 
                 st.markdown("**Transaction lifecycle audit register · row-level evidence**")
                 try:
