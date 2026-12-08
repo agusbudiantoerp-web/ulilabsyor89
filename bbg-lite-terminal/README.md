@@ -54,6 +54,38 @@ Keys can be entered in the app sidebar. Do not commit API keys or private creden
 - DS stores uploaded PDFs and page indexes in the app's local `data/documents` directory. Streamlit Community Cloud local storage is ephemeral; use external persistent storage before relying on this as a permanent document archive.
 - Forecasts, valuations and analytics are decision-support outputs, not investment advice or trade instructions. Verify source data and assumptions independently.
 
+## Institutional workflows
+
+The terminal also includes the following research and governance workspaces:
+
+- **Data Governance** — indicator freshness thresholds, source/provider provenance, ACTUAL / ESTIMATE / FORECAST / MODEL / PROXY classification, and user-entered cross-provider reconciliation. This is not an automatic multi-provider ingestion service.
+- **Investment Intelligence** — generic DCF sensitivity, operating scenario valuation, forecast accuracy (MAE, RMSE, bias, MAPE) and model comparison. Forecast validation should use out-of-sample observations.
+- **Portfolio Intelligence** — security and sector exposure, HHI concentration, scenario shocks, historical drawdown and covariance-based risk contribution when a returns matrix is supplied. No brokerage connection or order execution is provided.
+- **Permanent Research Workspace** — PostgreSQL-backed watchlist, investment thesis, document archive, analysis history, audit log and model-version registry.
+- **Institutional Reporting** — downloadable executive-summary PDF and CSV/Excel metric exports. Reports are templates and require source and assumption review.
+
+### Configure permanent PostgreSQL storage
+
+Set a pooled PostgreSQL connection in Streamlit Community Cloud → App settings → Secrets. Example:
+
+```toml
+[database]
+url = "postgresql://USER:PASSWORD@HOST/DB?sslmode=require"
+```
+
+The application also accepts the `DATABASE_URL` environment variable. Never put credentials in GitHub. Open **Permanent Research Workspace** and choose **Initialize / update workspace schema** once after configuration. Uploaded document bytes are stored in PostgreSQL; this initial implementation uses a database BYTEA column rather than a separate object-storage bucket. Use appropriate database backup and retention policies.
+
+If no database URL is configured, permanent workspace functions remain unavailable; the app does not silently claim that Streamlit's ephemeral filesystem is permanent.
+
+### Calculation and data limitations
+
+- Freshness is assessed from observation dates entered into the governance registry; source publication timestamps are not automatically discovered for every provider.
+- Cross-provider reconciliation compares user-entered values for matching indicator and period. It does not yet orchestrate live parallel fetches.
+- Generic DCF and EV/EBITDA scenario calculations are illustrative utilities. They are not suitable as-is for banks, insurers, or other businesses requiring sector-specific valuation.
+- Portfolio risk attribution requires a returns matrix with columns matching position tickers. Drawdown currently uses an equal-weight proxy; inspect assumptions before interpreting it.
+- The PDF report is an executive-summary template, not a fully auto-populated signed research report or compliance certification.
+- Database operations use a shared Streamlit service identity in the audit table. Per-user identity and authorization require an authenticated user layer before multi-user deployment.
+
 ## Offline tests
 
 Run:
