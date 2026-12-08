@@ -13,9 +13,9 @@ Last updated: 2026-12-08
 
 ## Automated verification
 
-The previous completed quality-gate run on the integrated application reported **880 passed, 11 skipped, and 3 subtests passed**. Python compilation and `pip-audit` also succeeded. The 11 skips included opt-in PostgreSQL integration tests because that workflow version did not provide the test database URL.
+The PostgreSQL-backed quality gate completed successfully on commit `4bab928fe55c0172d797aa571813ae71d9e84ef6`: **891 passed, 3 subtests passed, 0 skipped**. Python compilation and `pip-audit` also succeeded. The suite includes real PostgreSQL integration checks for backup/restore, schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants.
 
-The workflow has now been upgraded to provision an ephemeral PostgreSQL 18 service and set `AI_EQUITY_RESEARCH_TEST_DATABASE_URL` for the complete test suite. This activates the PostgreSQL integration tests for schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants. The new CI run triggered by this change must complete successfully before this PostgreSQL-backed gate is considered verified.
+GitHub Actions provisions an ephemeral PostgreSQL 18 service and sets `AI_EQUITY_RESEARCH_TEST_DATABASE_URL` for the complete test suite. PostgreSQL client tools available on the runner are compatible with the service major version; the real backup/restore round-trip is exercised in CI.
 
 CI database credentials are disposable job-only values. They are not production credentials and must never be copied into Streamlit Secrets.
 
