@@ -90,13 +90,12 @@ def test_sell_with_broker_exception_is_not_marked_matched():
     assert result["realized_trades_with_broker_match"] == 0
 
 
-def test_sell_link_requires_exact_proceeds_and_quantity_not_just_ticker_date():
+def test_sell_link_requires_exact_internal_proceeds_and_quantity_not_just_ticker_date():
     details = _broker_details()
-    details.loc[details["event_type"].eq("SELL"), "broker_amount"] = 640
+    details.loc[details["event_type"].eq("SELL"), "internal_amount"] = 649
     result = build_broker_performance_evidence(_tax_result(), _performance(), details)
-    assert result["realized_trade_evidence"].iloc[0]["broker_evidence_status"] == "BROKER MATCHED"
-    # Broker reconciliation status remains the authority for amount differences;
-    # the link itself uses internal row identity fields, not broker amount equality.
+    assert result["realized_trade_evidence"].iloc[0]["broker_evidence_status"] == "NO EXACT BROKER LINK"
+    details.loc[details["event_type"].eq("SELL"), "internal_amount"] = 650
     details.loc[details["event_type"].eq("SELL"), "status"] = "AMOUNT_MISMATCH"
     result = build_broker_performance_evidence(_tax_result(), _performance(), details)
     assert result["realized_trade_evidence"].iloc[0]["broker_evidence_status"] == "BROKER EXCEPTION"
