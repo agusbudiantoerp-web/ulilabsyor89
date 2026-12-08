@@ -11,6 +11,7 @@ import pandas as pd
 _DETAIL_KEYS = (
     "details", "matches", "batches", "dividend_reconciliation",
     "rights_entitlements", "records", "pending_settlements",
+    "unmatched_bank_rows", "running_balance_checks",
 )
 _MATCHED_STATUSES = {
     "MATCH", "MATCHED", "MATCHED_REFERENCE_AMOUNT_DATE",
@@ -26,7 +27,7 @@ _BLOCKER_TOKENS = (
 )
 _CRITICAL_TOKENS = ("AMBIGUOUS", "DUPLICATE")
 _WARNING_TOKENS = (
-    "MISMATCH", "MISSING", "UNMATCHED", "NOT_RECORDED",
+    "MISMATCH", "MISSING", "UNMATCHED", "NOT_FOUND", "NOT_RECORDED",
     "NOT VERIFIED", "NOT_VERIFIED", "RESIDUAL", "EXCEPTION",
 )
 
@@ -55,7 +56,14 @@ def _frames(payload):
     for key in _DETAIL_KEYS:
         value = payload.get(key)
         if isinstance(value, pd.DataFrame) and not value.empty:
-            found.append((key, value))
+            if key == "unmatched_bank_rows" and str(payload.get("status", "")) != "COMPARABLE":
+                continue
+            frame = value.copy()
+            if key == "unmatched_bank_rows" and not {
+                "status", "lifecycle_status", "settlement_status", "reconciliation_status"
+            }.intersection(frame.columns):
+                frame["status"] = "UNMATCHED_BANK_MOVEMENT"
+            found.append((key, frame))
     return found
 
 
@@ -101,9 +109,12 @@ def build_portfolio_reconciliation_intelligence(
         rows_for_source = 0
         counts = {}
         for frame_name, frame in frames:
-            status_column = "status" if "status" in frame.columns else (
-                "lifecycle_status" if "lifecycle_status" in frame.columns else None
-            )
+            status_column = next((
+                column for column in (
+                    "status", "lifecycle_status", "settlement_status",
+                    "reconciliation_status",
+                ) if column in frame.columns
+            ), None)
             if status_column is None:
                 continue
             for record in frame.to_dict("records"):
