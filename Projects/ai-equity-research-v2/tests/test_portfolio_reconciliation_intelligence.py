@@ -101,3 +101,48 @@ def test_result_preserves_identity_and_source_evidence_fields():
     assert row["settlement_reference"] == "SET-9"
     assert row["source_evidence"] == "broker-statement.csv row 4"
     assert result["automatic_ledger_mutation"] is False
+
+
+
+def test_comparable_bank_statement_unmatched_movements_are_open_exceptions():
+    result = build_portfolio_reconciliation_intelligence(
+        bank_cash={
+            "status": "COMPARABLE",
+            "unmatched_bank_rows": pd.DataFrame([{
+                "date": "2026-12-01", "reference": "BANK-77",
+                "net_amount": -250000, "currency": "IDR",
+            }]),
+        }
+    )
+    register = result["exception_register"]
+    assert len(register) == 1
+    assert register.iloc[0]["status"] == "UNMATCHED_BANK_MOVEMENT"
+    assert result["priority_counts"]["WARNING"] == 1
+
+
+def test_unverified_bank_identity_does_not_mislabel_all_rows_as_unmatched():
+    result = build_portfolio_reconciliation_intelligence(
+        bank_cash={
+            "status": "ACCOUNT_ID_UNVERIFIED",
+            "unmatched_bank_rows": pd.DataFrame([{
+                "date": "2026-12-01", "net_amount": -250000,
+            }]),
+        }
+    )
+    assert result["evidence_row_count"] == 0
+
+
+def test_transaction_lifecycle_status_is_included_in_register():
+    result = build_portfolio_reconciliation_intelligence(
+        transaction_audit={
+            "records": pd.DataFrame([{
+                "lifecycle_status": "SETTLEMENT DATE NOT RECORDED",
+                "event_id": "evt-1",
+                "fingerprint": "abc123",
+            }])
+        }
+    )
+    row = result["exception_register"].iloc[0]
+    assert row["status"] == "SETTLEMENT DATE NOT RECORDED"
+    assert row["event_id"] == "evt-1"
+    assert row["priority"] == "WARNING"
