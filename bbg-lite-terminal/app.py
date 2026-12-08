@@ -3,7 +3,14 @@ BBG-Lite  -  replika terminal Bloomberg berbasis Streamlit (ECST, ECFC, GLCO, CP
 Jalankan:  streamlit run app.py
 """
 from __future__ import annotations
-import datetime as dt, io, os
+import datetime as dt, io, os, sys
+
+# Streamlit Community Cloud runs the process from the repository root.
+# Add this app directory so the sibling bbg_engine package is importable.
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if APP_DIR not in sys.path:
+    sys.path.insert(0, APP_DIR)
+
 import numpy as np, pandas as pd, plotly.graph_objects as go, streamlit as st
 from bbg_engine import core, ecst, ecfc, glco, cpfc, fa, ds, modl, rv
 
