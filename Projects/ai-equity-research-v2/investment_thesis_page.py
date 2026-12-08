@@ -198,6 +198,15 @@ def render_investment_thesis() -> None:
                 st.session_state.get("financial_valuation_linkage"),
                 portfolio_context,
             )
+            st.session_state["executive_thesis_record"] = {
+                "owner_subject_id": owner,
+                "thesis_id": thesis_id,
+                "ticker": existing["ticker"],
+                "market": existing["market"],
+                "status": existing["status"],
+                "current_version": existing["current_version"],
+            }
+            st.session_state["executive_thesis_support"] = decision_support
             st.metric("Thesis completeness", f"{decision_support['thesis_completeness_pct']:.1f}%")
             st.metric("Governance status", decision_support["decision_status"])
             st.dataframe(decision_support["gates"], use_container_width=True, hide_index=True)
@@ -211,6 +220,8 @@ def render_investment_thesis() -> None:
                 for note in decision_support["limitations"]:
                     st.write("- " + note)
         except Exception as exc:
+            st.session_state.pop("executive_thesis_record", None)
+            st.session_state.pop("executive_thesis_support", None)
             st.warning(f"Thesis decision-support belum dapat dihitung ({type(exc).__name__}).")
         st.divider()
         st.markdown("**Riwayat versi dan review**")
