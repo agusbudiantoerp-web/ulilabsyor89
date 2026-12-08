@@ -247,8 +247,7 @@ def page_cpfc():
             else:
                 line(cdf.set_index("Contract month")[["Forward", "Model forecast"]], f"Forward curve {n}"); show(cdf, "cp_curve")
     with st.expander("⬆ Konsensus komoditas Anda (CSV: commodity,period,median,low,high,n)"):
-        st.caption(f"Template: {cpfc.save_consensus_template()}  · period contoh: 'Q4 26', '2027'")
-        up = st.file_uploader("Unggah CSV", type="csv", key="cp_up")
+        st.caption(f"Template: {cpfc.save_consensus_template()}  · period contoh: 'Q4 26', '2027'")        up = st.file_uploader("Unggah CSV", type="csv", key="cp_up")
         if up: pd.read_csv(up).to_csv(os.path.join(core.DATA_DIR, "consensus_commodity.csv"), index=False); st.success("Tersimpan"); st.cache_data.clear()
 
 # =============================================================================== FA
@@ -497,8 +496,7 @@ def page_home():
             with col:
                 st.markdown(f'<div class="bbg-card"><div class="bbg-card-kicker">{code} · ENGINE</div><div class="bbg-card-title">{name}</div><div class="bbg-card-copy">{coverage}<br><br><b>Sources:</b> {sources}</div></div>', unsafe_allow_html=True)
                 st.button(
-                    f"Open {code}",
-                    key=f"home_open_{code}",
+                    f"Open {code}",                    key=f"home_open_{code}",
                     use_container_width=True,
                     on_click=_queue_engine,
                     args=(code,),
@@ -593,66 +591,88 @@ def page_investment():
     st.title("Investment Intelligence")
     st.caption("Valuation sensitivity, operating scenarios, forecast accuracy and model comparison.")
     tab1, tab2, tab3 = st.tabs(["DCF Sensitivity", "Scenario Analysis", "Forecast & Model Accuracy"])
+
+    # Streamlit renders all tab contents in one run. Every widget therefore needs
+    # a page- and purpose-specific key, including labels reused across tabs.
     with tab1:
-        c=st.columns(4)
-        fcf=c[0].number_input("Base-year free cash flow", value=1000.0, step=100.0)
-        shares=c[1].number_input("Shares outstanding (same units)", min_value=0.0001, value=100.0)
-        debt=c[2].number_input("Net debt", value=0.0, step=100.0)
-        years=c[3].number_input("Forecast years", min_value=1, max_value=15, value=5)
-        c=st.columns(2)
-        tg=c[0].number_input("Terminal growth", min_value=-0.05, max_value=0.15, value=0.025, step=0.005, format="%.3f")
+        c = st.columns(4)
+        fcf = c[0].number_input("Base-year free cash flow", value=1000.0, step=100.0, key="ia_dcf_fcf")
+        shares = c[1].number_input("Shares outstanding (same units)", min_value=0.0001, value=100.0, key="ia_dcf_shares")
+        debt = c[2].number_input("Net debt", value=0.0, step=100.0, key="ia_dcf_net_debt")
+        years = c[3].number_input("Forecast years", min_value=1, max_value=15, value=5, key="ia_dcf_years")
+        c = st.columns(2)
+        tg = c[0].number_input("Terminal growth", min_value=-0.05, max_value=0.15, value=0.025,
+                               step=0.005, format="%.3f", key="ia_dcf_terminal_growth")
         st.caption("Sensitivity uses the same currency/unit for FCF, net debt and shares. It is a generic DCF utility, not a replacement for sector-specific bank valuation.")
         if st.button("Calculate DCF sensitivity", key="run_dcf"):
             try:
-                sens=analytics.dcf_sensitivity(fcf,shares,debt,int(years),terminal_growth=tg)
-                st.dataframe(sens.style.format("{:,.2f}"),use_container_width=True)
-                export(sens,"dcf_sensitivity","dcf_sensitivity")
-                ss.last_dcf=sens.reset_index().to_dict(orient="records")
-                ss.last_dcf_config={"fcf0":fcf,"shares":shares,"net_debt":debt,"years":int(years),"terminal_growth":tg}
-            except Exception as e: st.error(str(e))
-        if ss.get("last_dcf") and st.button("Save latest DCF sensitivity to workspace",disabled=not bool(workspace.database_url())):
-            config=ss.last_dcf_config
-            version=workspace.register_model("generic-dcf-sensitivity",config) or "dcf-sensitivity-v1"
-            workspace.save_analysis(ticker,"INVESTMENT_INTELLIGENCE","MODEL_OUTPUT",{"assumptions":config,"sensitivity":ss.last_dcf},version)
+                sens = analytics.dcf_sensitivity(fcf, shares, debt, int(years), terminal_growth=tg)
+                st.dataframe(sens.style.format("{:,.2f}"), use_container_width=True)
+                export(sens, "dcf_sensitivity", "dcf_sensitivity")
+                ss.last_dcf = sens.reset_index().to_dict(orient="records")
+                ss.last_dcf_config = {"fcf0": fcf, "shares": shares, "net_debt": debt, "years": int(years), "terminal_growth": tg}
+            except Exception as e:
+                st.error(f"DCF sensitivity failed: {e}")
+        if ss.get("last_dcf") and st.button("Save latest DCF sensitivity to workspace", key="ia_save_dcf",
+                                             disabled=not bool(workspace.database_url())):
+            config = ss.last_dcf_config
+            version = workspace.register_model("generic-dcf-sensitivity", config) or "dcf-sensitivity-v1"
+            workspace.save_analysis(ticker, "INVESTMENT_INTELLIGENCE", "MODEL_OUTPUT",
+                                    {"assumptions": config, "sensitivity": ss.last_dcf}, version)
             st.success("DCF sensitivity and model fingerprint saved to PostgreSQL.")
+
     with tab2:
-        c=st.columns(3)
-        revenue=c[0].number_input("Base revenue", min_value=0.0, value=10000.0, step=500.0)
-        sh=c[1].number_input("Shares outstanding", min_value=0.0001, value=1000.0)
-        nd=c[2].number_input("Net debt", value=0.0, step=100.0)
-        scenarios=[]
-        for label,growth,margin,multiple in [("Bear",-0.05,0.15,5.0),("Base",0.08,0.20,7.0),("Bull",0.15,0.24,9.0)]:
-            with st.expander(label+" case",expanded=(label=="Base")):
-                c=st.columns(3)
-                growth=c[0].number_input(label+" revenue growth",value=growth,step=0.01,format="%.3f",key="g_"+label)
-                margin=c[1].number_input(label+" EBITDA margin",value=margin,step=0.01,format="%.3f",key="m_"+label)
-                multiple=c[2].number_input(label+" EV/EBITDA",value=multiple,step=0.5,key="x_"+label)
-                result=analytics.scenario_valuation(revenue,growth,margin,multiple,sh,nd)
-                scenarios.append({"Scenario":label,"Growth":growth,"EBITDA margin":margin,"EV/EBITDA":multiple,**result})
-        scen=pd.DataFrame(scenarios).set_index("Scenario")
-        st.dataframe(scen.style.format("{:,.2f}"),use_container_width=True)
-        export(scen,"scenario_valuation","scenario_valuation")
-        if st.button("Save scenario analysis to workspace",disabled=not bool(workspace.database_url())):
-            config={"base_revenue":revenue,"shares":sh,"net_debt":nd,"scenarios":scenarios}
-            version=workspace.register_model("ev-ebitda-scenario",config) or "scenario-v1"
-            workspace.save_analysis(ticker,"INVESTMENT_INTELLIGENCE","MODEL_OUTPUT",{"assumptions":config,"results":scenarios},version)
-            st.success("Scenario analysis and model fingerprint saved to PostgreSQL.")
+        c = st.columns(3)
+        revenue = c[0].number_input("Base revenue", min_value=0.0, value=10000.0, step=500.0, key="ia_scenario_revenue")
+        sh = c[1].number_input("Shares outstanding", min_value=0.0001, value=1000.0, key="ia_scenario_shares")
+        nd = c[2].number_input("Net debt", value=0.0, step=100.0, key="ia_scenario_net_debt")
+        scenarios = []
+        for label, growth_default, margin_default, multiple_default in [
+            ("Bear", -0.05, 0.15, 5.0), ("Base", 0.08, 0.20, 7.0), ("Bull", 0.15, 0.24, 9.0)
+        ]:
+            with st.expander(label + " case", expanded=(label == "Base")):
+                c = st.columns(3)
+                growth = c[0].number_input(label + " revenue growth", value=growth_default, step=0.01,
+                                           format="%.3f", key="ia_growth_" + label.lower())
+                margin = c[1].number_input(label + " EBITDA margin", value=margin_default, step=0.01,
+                                           format="%.3f", key="ia_margin_" + label.lower())
+                multiple = c[2].number_input(label + " EV/EBITDA", value=multiple_default, step=0.5,
+                                             key="ia_multiple_" + label.lower())
+                try:
+                    result = analytics.scenario_valuation(revenue, growth, margin, multiple, sh, nd)
+                    scenarios.append({"Scenario": label, "Growth": growth, "EBITDA margin": margin,
+                                      "EV/EBITDA": multiple, **result})
+                except Exception as e:
+                    st.error(f"{label} scenario failed: {e}")
+        if scenarios:
+            scen = pd.DataFrame(scenarios).set_index("Scenario")
+            st.dataframe(scen.style.format("{:,.2f}"), use_container_width=True)
+            export(scen, "scenario_valuation", "scenario_valuation")
+            if st.button("Save scenario analysis to workspace", key="ia_save_scenarios",
+                         disabled=not bool(workspace.database_url())):
+                config = {"base_revenue": revenue, "shares": sh, "net_debt": nd, "scenarios": scenarios}
+                version = workspace.register_model("ev-ebitda-scenario", config) or "scenario-v1"
+                workspace.save_analysis(ticker, "INVESTMENT_INTELLIGENCE", "MODEL_OUTPUT",
+                                        {"assumptions": config, "results": scenarios}, version)
+                st.success("Scenario analysis and model fingerprint saved to PostgreSQL.")
+
     with tab3:
         st.markdown("Upload CSV with columns `actual`, `forecast`, and optionally `model`. Include one matched observation per period.")
-        uploaded=st.file_uploader("Forecast validation CSV",type=["csv"],key="forecast_accuracy_upload")
+        uploaded = st.file_uploader("Forecast validation CSV", type=["csv"], key="ia_forecast_accuracy_upload")
         if uploaded:
             try:
-                data=pd.read_csv(uploaded)
-                if "model" in data:
-                    result=analytics.compare_models(data)
+                data = pd.read_csv(uploaded)
+                if "model" in data.columns:
+                    result = analytics.compare_models(data)
                     st.subheader("Out-of-sample model comparison")
-                    st.dataframe(result,use_container_width=True,hide_index=True)
-                    export(result,"model_comparison","model_comparison")
+                    st.dataframe(result, use_container_width=True, hide_index=True)
+                    export(result, "model_comparison", "model_comparison")
                 else:
-                    result=analytics.forecast_accuracy(data)
+                    result = analytics.forecast_accuracy(data)
                     st.json(result)
                 st.caption("Accuracy metrics are only meaningful when forecasts are time-stamped and evaluated against genuinely unseen actual observations.")
-            except Exception as e: st.error(f"Could not evaluate file: {e}")
+            except Exception as e:
+                st.error(f"Could not evaluate file: {e}")
 
 def page_portfolio():
     st.title("Portfolio Intelligence")
