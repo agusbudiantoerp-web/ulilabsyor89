@@ -271,16 +271,15 @@ def extract_financial_statements_pdf(
 
     # Preserve the extracted number unchanged. A second value is provided only
     # when the user supplied an explicit, recognized scale in the UI.
-    for item in extracted.values():
-        reported = item.value
+    metrics_output: dict[str, dict[str, Any]] = {}
+    for key, item in extracted.items():
         item_dict = item.to_dict()
-        item_dict["reported_value"] = reported
+        item_dict["reported_value"] = item.value
         item_dict["normalized_value"] = (
-            reported * scale_multiplier if scale_multiplier is not None else None
+            item.value * scale_multiplier if scale_multiplier is not None else None
         )
         item_dict["normalization_status"] = scale_status
-        # Store enriched dictionaries separately below; never overwrite raw value.
-        item._normalization = item_dict
+        metrics_output[key] = item_dict
 
     required_groups = {
         "income_statement": ("revenue", "net_income"),
@@ -301,7 +300,7 @@ def extract_financial_statements_pdf(
         "page_count": len(reader.pages),
         "pages_read": len(page_text),
         "extraction_method": "PDF text and optional OCR",
-        "metrics": {key: getattr(value, "_normalization", value.to_dict()) for key, value in extracted.items()},\n        "unit_scale_multiplier": scale_multiplier,\n        "unit_normalization_status": scale_status,
+        "metrics": metrics_output,\n        "unit_scale_multiplier": scale_multiplier,\n        "unit_normalization_status": scale_status,
         "missing_fields": missing,
         "statement_status": group_status,
         "status": "REVIEW REQUIRED" if extracted else "INSUFFICIENT DATA",
