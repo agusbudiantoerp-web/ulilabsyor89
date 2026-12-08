@@ -1,0 +1,128 @@
+import pandas as pd
+import pytest
+
+from portfolio_audit_governance import (
+    assess_reconciliation_governance,
+    summarize_audit_chain_verification,
+)
+
+
+def test_governance_measures_coverage_and_keeps_risk_acceptance_separate():
+    catalog = pd.DataFrame([
+        {"case_id": "c1", "source": "BANK", "priority": "WARNING", "currency": "IDR"},
+        {"case_id": "c2", "source": "BROKER", "priority": "CRITICAL", "currency": "USD"},
+        {"case_id": "c3", "source": "SNAPSHOT", "priority": "BLOCKER", "currency": "IDR"},
+    ])
+    state = {
+        "cases": pd.DataFrame([
+            {"case_id": "c1", "case_status": "RESOLVED", "evidence_refs": ["bank.pdf"], "assignee": "A"},
+            {"case_id": "c2", "case_status": "ACCEPTED_RISK", "evidence_refs": [], "assignee": "B"},
+        ]),
+        "history": pd.DataFrame([
+            {"case_id": "c1", "occurred_at": "2026-12-01T10:00:00Z", "evidence_refs": ["bank.pdf"]},
+            {"case_id": "c2", "occurred_at": "2026-12-02T10:00:00Z"},
+        ]),
+    }
+    result = assess_reconciliation_governance(
+        catalog, state, as_of_date="2026-12-08", review_sla_days=5,
+    )
+    assert result["exception_count"] == 3
+    assert result["workflow_covered_count"] == 2
+    assert result["workflow_coverage_pct"] == 66.67
+    assert result["resolved_count"] == 1
+    assert result["accepted_risk_count"] == 1
+    assert result["unresolved_count"] == 1
+    assert result["unknown_age_count"] == 1
+    assert result["status"] == "GOVERNANCE TRACKING INCOMPLETE"
+    assert result["overall_score"] is None
+    assert set(result["case_detail"]["currency"]) == {"IDR", "USD"}
+
+
+def test_governance_flags_overdue_open_case_using_first_audit_review():
+    catalog = pd.DataFrame([{"case_id": "late-1", "source": "BANK"}])
+    state = {
+        "cases": pd.DataFrame([{"case_id": "late-1", "case_status": "IN_REVIEW"}]),
+        "history": pd.DataFrame([
+            {"case_id": "late-1", "occurred_at": "2026-11-20T10:00:00Z"},
+            {"case_id": "late-1", "occurred_at": "2026-12-01T10:00:00Z"},
+        ]),
+    }
+    result = assess_reconciliation_governance(
+        catalog, state, as_of_date="2026-12-08", review_sla_days=5,
+    )
+    row = result["case_detail"].iloc[0]
+    assert row["age_since_first_review_days"] == 18
+    assert row["overdue"]
+    assert row["ageing_status"] == "OVER SLA — REVIEW REQUIRED"
+    assert result["overdue_count"] == 1
+    assert result["status"] == "GOVERNANCE ACTION REQUIRED"
+
+
+def test_resolved_case_without_evidence_is_reported_as_control_exception():
+    catalog = pd.DataFrame([{"case_id": "resolved-1"}])
+    state = {
+        "cases": pd.DataFrame([{"case_id": "resolved-1", "case_status": "RESOLVED"}]),
+        "history": pd.DataFrame([
+            {"case_id": "resolved-1", "occurred_at": "2026-12-07T10:00:00Z"},
+        ]),
+    }
+    result = assess_reconciliation_governance(
+        catalog, state, as_of_date="2026-12-08",
+    )
+    assert result["resolved_without_evidence_count"] == 1
+    assert result["status"] == "GOVERNANCE ACTION REQUIRED"
+
+
+def test_governance_handles_empty_inputs_and_unknown_age():
+    result = assess_reconciliation_governance(
+        pd.DataFrame(), {}, as_of_date="2026-12-08",
+    )
+    assert result["status"] == "NO OPEN SOURCE EXCEPTIONS"
+    assert result["workflow_coverage_pct"] is None
+    assert result["case_detail"].empty
+    assert result["read_only"]
+
+
+def test_governance_rejects_invalid_sla_and_future_as_of_timestamp():
+    with pytest.raises(ValueError, match="antara 1 dan 90"):
+        assess_reconciliation_governance([], {}, as_of_date="2026-12-08", review_sla_days=0)
+    with pytest.raises(ValueError, match="tanpa timezone"):
+        assess_reconciliation_governance([], {}, as_of_date="2026-12-08T00:00:00Z")
+
+
+def test_future_review_timestamp_is_not_treated_as_sla_compliant():
+    result = assess_reconciliation_governance(
+        [{"case_id": "future-1"}],
+        {
+            "cases": [{"case_id": "future-1", "case_status": "OPEN"}],
+            "history": [{"case_id": "future-1", "occurred_at": "2026-12-10T00:00:00Z"}],
+        },
+        as_of_date="2026-12-08",
+    )
+    assert result["case_detail"].iloc[0]["ageing_status"] == "INVALID_FUTURE_AUDIT_TIMESTAMP"
+    assert result["unknown_age_count"] == 0
+    assert result["overdue_count"] == 0
+
+
+def test_audit_chain_summary_distinguishes_not_checked_valid_and_failed():
+    assert summarize_audit_chain_verification()["status"] == "NOT CHECKED"
+    valid = summarize_audit_chain_verification({
+        "valid": True, "checked_events": 125, "failed_event_id": None,
+    })
+    assert valid["status"] == "CHAIN VALID FOR CHECKED SCOPE"
+    failed = summarize_audit_chain_verification({
+        "valid": False, "checked_events": 77, "failed_event_id": 78,
+    })
+    assert failed["status"] == "CHAIN INTEGRITY FAILURE"
+    assert failed["failed_event_id"] == 78
+
+
+@pytest.mark.parametrize("payload", [
+    {"valid": "true", "checked_events": 1, "failed_event_id": None},
+    {"valid": True, "checked_events": -1, "failed_event_id": None},
+    {"valid": True, "checked_events": 1, "failed_event_id": 2},
+    {"valid": False, "checked_events": 1, "failed_event_id": None},
+])
+def test_audit_chain_summary_rejects_malformed_results(payload):
+    with pytest.raises(ValueError):
+        summarize_audit_chain_verification(payload)
