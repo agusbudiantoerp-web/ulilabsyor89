@@ -100,10 +100,13 @@ def build_portfolio_reconciliation_intelligence(
         rows_for_source = 0
         counts = {}
         for frame_name, frame in frames:
-            if "status" not in frame.columns:
+            status_column = "status" if "status" in frame.columns else (
+                "lifecycle_status" if "lifecycle_status" in frame.columns else None
+            )
+            if status_column is None:
                 continue
             for record in frame.to_dict("records"):
-                status = str(record.get("status") or "STATUS_NOT_PROVIDED")
+                status = str(record.get(status_column) or "STATUS_NOT_PROVIDED")
                 priority = _priority(status)
                 counts[status] = counts.get(status, 0) + 1
                 rows_for_source += 1
