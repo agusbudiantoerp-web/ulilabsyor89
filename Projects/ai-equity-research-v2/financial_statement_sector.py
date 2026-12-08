@@ -13,7 +13,7 @@ SECTOR_GUIDANCE = {
     },
     "Banking": {
         "focus": ["Asset quality and credit-cost cycle", "Funding mix, liquidity and deposit stability", "Capital adequacy and profitability quality"],
-        "metrics": ["NPL gross/net and coverage (CKPN)", "Cost of credit", "Loan-to-deposit ratio", "Net interest margin", "CAR / CET1", "CASA ratio"],
+        "metrics": ["Gross NPL ratio", "Net NPL ratio", "CKPN coverage ratio", "Cost of credit", "Loan-to-deposit ratio (LDR)", "Net interest margin (NIM)", "Capital adequacy ratio (CAR)", "Common Equity Tier 1 (CET1)", "CASA ratio"],
         "caution": "Corporate cash-conversion, industrial accrual and current-ratio heuristics are generally not suitable as primary bank-quality measures. Review regulatory and bank-specific disclosures.",
     },
     "Insurance": {
