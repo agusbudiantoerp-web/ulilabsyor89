@@ -24,7 +24,7 @@ CASE_STATUSES = (
 _CASE_RESOURCE = "portfolio_reconciliation_case"
 _CASE_ACTION = "PORTFOLIO_RECONCILIATION_CASE_UPDATE"
 _IDENTITY_FIELDS = (
-    "source", "evidence_layer", "status", "ticker", "reference",
+    "source", "evidence_layer", "ticker", "reference",
     "settlement_reference", "bank_reference", "account_id",
     "bank_account_id", "broker_account_id", "currency", "bank_currency",
     "broker_currency", "settlement_date", "date", "bank_date", "pay_date",
