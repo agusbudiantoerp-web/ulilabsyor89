@@ -11,7 +11,10 @@ from security_controls import record_audit_event, require_permission
 from thesis_store import (create_thesis, get_thesis, list_theses, update_thesis,
                           request_review, list_reviews_for_thesis)
 from research_run_store import get_run, list_runs
-from thesis_decision_support import build_thesis_decision_support
+from thesis_decision_support import (
+    build_portfolio_context_from_exposure,
+    build_thesis_decision_support,
+)
 
 
 def _audit(owner, action, thesis_id, details):
@@ -162,31 +165,29 @@ def render_investment_thesis() -> None:
             governance_reviews = list_reviews_for_thesis(owner, thesis_id)
         except Exception:
             governance_reviews = []
-        portfolio_context = {}
-        with st.expander("Konteks exposure portofolio (opsional, input analis)"):
-            include_portfolio_context = st.checkbox(
-                "Masukkan exposure portofolio saat ini",
-                key=f"thesis_portfolio_context_enabled_{thesis_id}",
-            )
-            if include_portfolio_context:
-                p1, p2, p3 = st.columns(3)
-                ticker_weight = p1.number_input(
-                    "Bobot ticker (%)", min_value=0.0, max_value=100.0,
-                    value=0.0, step=0.5, key=f"thesis_ticker_weight_{thesis_id}",
-                )
-                sector_weight = p2.number_input(
-                    "Bobot sektor (%)", min_value=0.0, max_value=100.0,
-                    value=0.0, step=0.5, key=f"thesis_sector_weight_{thesis_id}",
-                )
-                currency_weight = p3.number_input(
-                    "Eksposur mata uang (%)", min_value=0.0, max_value=100.0,
-                    value=0.0, step=0.5, key=f"thesis_currency_weight_{thesis_id}",
-                )
-                portfolio_context = {
-                    "ticker_weight_pct": ticker_weight,
-                    "sector_weight_pct": sector_weight,
-                    "currency_weight_pct": currency_weight,
-                }
+        portfolio_context = build_portfolio_context_from_exposure(
+            existing["ticker"], existing["market"],
+            st.session_state.get("portfolio_exposure_report_frame"),
+            st.session_state.get("portfolio_sector_report_frame"),
+        )
+        with st.expander("Konteks exposure portofolio · snapshot sesi saat ini"):
+            if portfolio_context.get("available"):
+                st.write({
+                    "Ticker": portfolio_context["ticker"],
+                    "Market": portfolio_context["market"],
+                    "Sector": portfolio_context["sector"],
+                    "Currency": portfolio_context["currency"],
+                    "Market value": portfolio_context["market_value"],
+                    "Portfolio value in same currency": portfolio_context["currency_portfolio_value"],
+                    "Ticker weight within currency (%)": portfolio_context["ticker_weight_pct"],
+                    "Sector weight within currency (%)": portfolio_context["sector_weight_pct"],
+                    "Currency weight (%)": portfolio_context["currency_weight_pct"],
+                    "Currency weight note": portfolio_context["currency_weight_status"],
+                    "Other currencies": portfolio_context["portfolio_currencies"],
+                })
+                st.caption(portfolio_context["source"] + " · " + portfolio_context["status"])
+            else:
+                st.caption(portfolio_context.get("reason", "Portfolio snapshot belum tersedia. Buka Portfolio & Risk Management pada sesi ini terlebih dahulu."))
         try:
             decision_support = build_thesis_decision_support(
                 {
@@ -202,7 +203,7 @@ def render_investment_thesis() -> None:
             st.metric("Governance status", decision_support["decision_status"])
             st.dataframe(decision_support["gates"], use_container_width=True, hide_index=True)
             if decision_support["portfolio_context_available"]:
-                st.markdown("**Portfolio exposure context · analyst supplied**")
+                st.markdown("**Portfolio exposure context · current snapshot**")
                 st.dataframe(decision_support["portfolio_context"], use_container_width=True, hide_index=True)
             else:
                 st.caption(decision_support["portfolio_review_status"])
