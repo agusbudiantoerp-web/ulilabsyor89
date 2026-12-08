@@ -5,11 +5,13 @@ on:
     branches: [main]
     paths:
       - "Projects/ai-equity-research-v2/**"
+      - "packages.txt"
       - ".github/workflows/ai-equity-research-v2.yml"
   push:
     branches: [main]
     paths:
       - "Projects/ai-equity-research-v2/**"
+      - "packages.txt"
       - ".github/workflows/ai-equity-research-v2.yml"
   workflow_dispatch:
 
