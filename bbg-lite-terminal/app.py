@@ -730,6 +730,13 @@ def page_workspace():
         st.subheader("Document archive index")
         docs=workspace.list_documents()
         st.dataframe(pd.DataFrame(docs,columns=["ID","Ticker","Filename","Content type","SHA-256","Bytes","Created at"]),use_container_width=True,hide_index=True)
+        if docs:
+            doc_ids=[row[0] for row in docs]
+            selected_doc=st.selectbox("Select archived document ID",doc_ids)
+            if st.button("Prepare document download"):
+                stored=workspace.get_document(selected_doc)
+                if stored:
+                    st.download_button("Download archived document",stored[2],stored[0],stored[1] or "application/octet-stream",key="download_archived_doc")
         st.subheader("Analysis history")
         analyses=workspace.list_analyses()
         st.dataframe(pd.DataFrame(analyses,columns=["ID","Ticker","Module","Classification","Model version","Created at"]),use_container_width=True,hide_index=True)
