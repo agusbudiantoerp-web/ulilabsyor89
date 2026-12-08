@@ -107,6 +107,7 @@ def reconcile_settlement_cash(
         if settlement < pd.Timestamp(row["date"]).normalize():
             raise ValueError("Settlement date tidak boleh lebih awal dari trade date.")
         settlement_map[idx] = settlement
+    frame["_settlement_date"] = pd.Series(settlement_map).reindex(frame.index)
 
     settlements_by_date = defaultdict(list)
     pending = []
@@ -152,10 +153,8 @@ def reconcile_settlement_cash(
                 if cash - unsettled_payables + 1e-8 < amount:
                     raise ValueError(f"Cash tersedia tidak cukup untuk BUY {ticker} pada {when.date()}.")
                 positions[ticker] = positions.get(ticker, 0.0) + quantity
-                settlement_date = settlement_map[row["_row_index"]] if "_row_index" in row else None
-                # Resolve by stable event identity below; normalized row index is
-                # carried explicitly in the event group records.
-                settlement_date = pd.Timestamp(row.get("_settlement_date", when))
+                raw_settlement = row.get("_settlement_date")
+                settlement_date = when if raw_settlement is None or pd.isna(raw_settlement) else pd.Timestamp(raw_settlement)
                 if settlement_date > when:
                     item = {
                         "trade_date": when, "settlement_date": settlement_date,
@@ -171,7 +170,8 @@ def reconcile_settlement_cash(
                 if quantity > positions.get(ticker, 0.0) + 1e-9:
                     raise ValueError(f"SELL {ticker} melebihi jumlah saham tersedia.")
                 positions[ticker] = max(0.0, positions.get(ticker, 0.0) - quantity)
-                settlement_date = pd.Timestamp(row.get("_settlement_date", when))
+                raw_settlement = row.get("_settlement_date")
+                settlement_date = when if raw_settlement is None or pd.isna(raw_settlement) else pd.Timestamp(raw_settlement)
                 if settlement_date > when:
                     item = {
                         "trade_date": when, "settlement_date": settlement_date,
