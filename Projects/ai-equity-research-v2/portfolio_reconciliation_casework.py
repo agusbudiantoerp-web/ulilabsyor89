@@ -347,3 +347,66 @@ def verify_reconciliation_evidence_pack(pack: dict) -> bool:
         payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest() == digest
+
+
+def verify_reconciliation_evidence_pack_attestation(
+    pack: dict,
+    *,
+    owner_id: str,
+    actor_role: str,
+    case_id: str,
+    audit_events=None,
+) -> dict:
+    """Check whether this exact pack checksum has an owner-scoped export audit event.
+
+    This verifies a matching audit-store record only; it does not authenticate
+    the source documents or prove that the exported bytes reached a recipient.
+    """
+    owner = _text(owner_id, "Owner", required=True, max_length=512)
+    case_key = _text(case_id, "Case ID", required=True, max_length=64)
+    if not verify_reconciliation_evidence_pack(pack):
+        return {
+            "status": "PACK CHECKSUM INVALID",
+            "attested": False,
+            "matching_event_count": 0,
+            "latest_audit_event_id": None,
+        }
+    if audit_events is None:
+        audit_events = list_audit_events(
+            limit=1000, actor_id=owner, actor_role=actor_role,
+        )
+    if not isinstance(audit_events, (list, tuple, pd.DataFrame)):
+        raise ValueError("Audit events harus berupa daftar atau DataFrame.")
+    rows = audit_events.to_dict("records") if isinstance(audit_events, pd.DataFrame) else list(audit_events)
+    expected_digest = pack["integrity"]["digest"]
+    matches = []
+    for event in rows:
+        if not isinstance(event, dict):
+            continue
+        if str(event.get("actor_id") or "") != owner:
+            continue
+        if event.get("action") != "PORTFOLIO_RECONCILIATION_EVIDENCE_PACK_EXPORT":
+            continue
+        if event.get("resource_type") != "portfolio_reconciliation_evidence_pack":
+            continue
+        if str(event.get("resource_id") or "") != case_key:
+            continue
+        try:
+            details = json.loads(event.get("details_json") or "{}")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(details, dict):
+            continue
+        if (
+            details.get("checksum_algorithm") == "SHA-256"
+            and details.get("checksum") == expected_digest
+            and details.get("format") == "json"
+        ):
+            matches.append(event)
+    latest = max(matches, key=lambda row: int(row.get("id") or 0)) if matches else None
+    return {
+        "status": "EXPORT CHECKSUM ATTESTED IN AUDIT LOG" if latest else "NO MATCHING EXPORT AUDIT EVENT",
+        "attested": bool(latest),
+        "matching_event_count": len(matches),
+        "latest_audit_event_id": int(latest.get("id")) if latest and latest.get("id") is not None else None,
+    }
