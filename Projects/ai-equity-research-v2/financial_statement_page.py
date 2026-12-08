@@ -10,7 +10,7 @@ from security_controls import require_permission, record_audit_event
 from financial_statement_bridge import build_equity_review_packet
 from financial_statement_comparison import compare_financial_statement_periods
 from financial_statement_quality import assess_earnings_quality, analyze_earnings_quality_history
-from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE
+from financial_statement_sector import build_sector_quality_context, SECTOR_GUIDANCE, validate_sector_metric_entry
 
 
 def _export_excel(result, analysis):
@@ -457,6 +457,45 @@ def render_financial_statement_analyzer():
         st.write(" · ".join(sector_context["recommended_metrics"]))
         st.warning(sector_context["caution"])
 
+    sector_metric_key = f"financial_sector_metrics_{result['document_sha256']}_{sector_default}"
+    sector_metric_entries = st.session_state.setdefault(sector_metric_key, [])
+    st.markdown("**Analyst-entered sector metrics with source traceability**")
+    st.caption("Masukkan metrik tambahan dari laporan atau disclosure. Setiap entri wajib memiliki unit, halaman, dan kutipan sumber; semua entri tetap berstatus REVIEW REQUIRED.")
+    with st.form("financial_sector_metric_entry_form", clear_on_submit=True):
+        metric_name = st.selectbox("Sector metric", sector_context["recommended_metrics"])
+        metric_value = st.number_input("Reported metric value", value=0.0, format="%.6f")
+        metric_unit = st.text_input("Unit (e.g. %, USD/tonne, x)")
+        source_page = st.number_input("PDF source page", min_value=1, value=1, step=1)
+        source_line = st.text_input("Source line / disclosure reference")
+        add_sector_metric = st.form_submit_button("Add sector metric for review")
+    if add_sector_metric:
+        try:
+            entry = validate_sector_metric_entry(
+                sector_default, metric_name, metric_value, metric_unit,
+                int(source_page), source_line, result["document_sha256"],
+            )
+            record_audit_event(
+                st.session_state.get("_auth_subject_id", ""),
+                st.session_state.get("_auth_role", ""),
+                "FINANCIAL_STATEMENT_SECTOR_METRIC_RECORDED",
+                "financial_statement_analyzer",
+                ticker or company or "UNSPECIFIED",
+                details={
+                    "sector": sector_default, "metric": metric_name,
+                    "source_page": int(source_page),
+                    "document_sha256": result["document_sha256"],
+                },
+            )
+            sector_metric_entries.append(entry)
+            st.session_state[sector_metric_key] = sector_metric_entries
+            st.success("Metrik ditambahkan sebagai REVIEW REQUIRED — NOT VERIFIED.")
+        except Exception as exc:
+            st.error(f"Metrik sektoral tidak disimpan: {type(exc).__name__}: {exc}")
+    if sector_metric_entries:
+        st.dataframe(pd.DataFrame(sector_metric_entries), use_container_width=True, hide_index=True)
+    else:
+        st.info("Belum ada metrik sektoral tambahan yang dicatat untuk dokumen ini.")
+
     quality_with_prior = st.checkbox(
         "Gunakan PDF periode pembanding yang diunggah di atas untuk analisis tren margin",
         value=prior_pdf is not None,
@@ -534,15 +573,16 @@ def render_financial_statement_analyzer():
         for note in sector_result.get("limitations", []):
             st.write("- " + note)
         st.caption(quality.get("status", "ANALYTICAL SCREEN — REVIEW REQUIRED"))
+        quality_export = {**quality, "sector_metrics": sector_metric_entries}
         qx, qp = st.columns(2)
         qx.download_button(
-            "Download earnings quality (Excel)", _export_quality_assessment_excel(quality),
+            "Download earnings quality (Excel)", _export_quality_assessment_excel(quality_export),
             file_name="earnings_quality_assessment.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             key="download_single_quality_excel",
         )
         qp.download_button(
-            "Download earnings quality (PDF)", _export_quality_assessment_pdf(quality),
+            "Download earnings quality (PDF)", _export_quality_assessment_pdf(quality_export),
             file_name="earnings_quality_assessment.pdf", mime="application/pdf",
             key="download_single_quality_pdf",
         )
