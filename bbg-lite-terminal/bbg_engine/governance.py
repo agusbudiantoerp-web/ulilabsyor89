@@ -5,10 +5,12 @@ import pandas as pd
 FRESHNESS_DAYS = {"intraday": 1, "daily": 3, "weekly": 10, "monthly": 45, "quarterly": 120, "annual": 500}
 
 def assess_freshness(frame: pd.DataFrame, as_of=None) -> pd.DataFrame:
-    cols = ["indicator", "provider", "observed_at", "frequency", "classification", "value"]
+    cols = ["indicator", "period", "provider", "source_url", "unit", "observed_at", "frequency", "classification", "value"]
     if frame is None or frame.empty:
         return pd.DataFrame(columns=cols + ["age_days", "limit_days", "status"])
     x = frame.copy()
+    for col in cols:
+        if col not in x: x[col] = None
     now = pd.Timestamp(as_of or pd.Timestamp.now(tz="UTC"))
     observed = pd.to_datetime(x["observed_at"], errors="coerce", utc=True)
     x["age_days"] = (now - observed).dt.total_seconds() / 86400
