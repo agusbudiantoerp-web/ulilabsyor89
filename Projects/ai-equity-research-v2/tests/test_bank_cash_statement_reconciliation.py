@@ -57,20 +57,23 @@ def test_bank_cash_reconciliation_checks_opening_running_and_closing_balances():
 
 def test_account_mismatch_blocks_matching():
     result=reconcile_bank_cash_statement([],bank_rows(),opening_balance=1000,
-        ledger_account_id="ACC-1",bank_account_id="ACC-2")
-    assert result["status"]=="ACCOUNT_MISMATCH_OR_UNVERIFIED"
+        ledger_account_id="ACC-1",bank_account_id="ACC-2",
+        ledger_currency="IDR",bank_currency="IDR")
+    assert result["status"]=="ACCOUNT_MISMATCH"
     assert result["matched_count"]==0
     assert result["unmatched_bank_count"]==0
 
 
 def test_one_sided_account_identity_also_blocks_matching():
     result=reconcile_bank_cash_statement([],bank_rows(),opening_balance=1000,
-        ledger_account_id="ACC-1",bank_account_id="")
-    assert result["status"]=="ACCOUNT_MISMATCH_OR_UNVERIFIED"
+        ledger_account_id="ACC-1",bank_account_id="",
+        ledger_currency="IDR",bank_currency="IDR")
+    assert result["status"]=="ACCOUNT_ID_UNVERIFIED"
 
 
 def test_currency_mismatch_blocks_matching():
     result=reconcile_bank_cash_statement([],bank_rows(),opening_balance=1000,
+        ledger_account_id="ACC-1",bank_account_id="ACC-1",
         ledger_currency="IDR",bank_currency="USD")
     assert result["status"]=="CURRENCY_MISMATCH"
     assert result["matched_count"]==0
@@ -109,8 +112,12 @@ def test_ambiguous_bank_candidates_are_not_matched_arbitrarily():
         {"date":"2026-11-25","debit":100,"credit":0,"net_amount":-100,"reference":"R2"},
     ])
     events = [{"date":"2026-11-25","event_type":"BUY","amount":100,"ticker":"BBCA","quantity":1,"price":100}]
+    rows["account_id"] = "ACC-1"
+    rows["currency"] = "IDR"
     result = reconcile_bank_cash_statement(events, rows, opening_balance=1000,
-                                           date_tolerance_days=0)
+                                           date_tolerance_days=0, ledger_account_id="ACC-1",
+                                           bank_account_id="ACC-1", ledger_currency="IDR",
+                                           bank_currency="IDR")
     assert result["matched_count"] == 0
     assert result["ambiguous_match_count"] == 1
     assert result["unmatched_bank_count"] == 2
@@ -125,8 +132,12 @@ def test_multiple_ledger_events_competing_for_one_bank_row_are_ambiguous():
     rows = pd.DataFrame([
         {"date":"2026-11-25","debit":100,"credit":0,"net_amount":-100,"reference":"R1"},
     ])
+    rows["account_id"] = "ACC-1"
+    rows["currency"] = "IDR"
     result = reconcile_bank_cash_statement(events, rows, opening_balance=1000,
-                                           date_tolerance_days=0)
+                                           date_tolerance_days=0, ledger_account_id="ACC-1",
+                                           bank_account_id="ACC-1", ledger_currency="IDR",
+                                           bank_currency="IDR")
     assert result["matched_count"] == 0
     assert result["ambiguous_match_count"] == 2
     assert set(result["matches"]["status"]) == {"AMBIGUOUS_MATCH"}
@@ -134,8 +145,9 @@ def test_multiple_ledger_events_competing_for_one_bank_row_are_ambiguous():
 
 def test_one_sided_currency_identity_blocks_cash_matching():
     result = reconcile_bank_cash_statement([], bank_rows(), opening_balance=1000,
+                                           ledger_account_id="ACC-1", bank_account_id="ACC-1",
                                            bank_currency="IDR")
-    assert result["status"] == "CURRENCY_MISMATCH"
+    assert result["status"] == "CURRENCY_UNVERIFIED"
     assert result["currency_verified"] is False
     assert result["matched_count"] == 0
 
