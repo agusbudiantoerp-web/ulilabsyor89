@@ -14,7 +14,7 @@ Last updated: 2026-12-08
 
 ## Automated verification
 
-The PostgreSQL-backed quality gate completed successfully on commit `7b14adc2ea8791bfd79ec5580403c6a19e48342e`: **891 passed, 3 subtests passed, 0 skipped**. Python compilation and `pip-audit` also succeeded (`No known vulnerabilities found`). CI additionally installed the same OCR system packages declared for Streamlit Cloud and verified the `tesseract` and `pdftoppm` executables plus both `eng` and `ind` language data. The suite includes real PostgreSQL integration checks for backup/restore, schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants.
+The PostgreSQL-backed quality gate most recently completed successfully on documentation commit `ee7dc07fb7c173b8bc4e17961d888795d4726c30` (run `47977176945`): **891 passed, 3 subtests passed**. The same run completed Python compilation, `pip-audit` (`No known vulnerabilities found`), OCR system-package installation and language-data checks, and PostgreSQL 18 integration tests. Python compilation and `pip-audit` also succeeded (`No known vulnerabilities found`). CI additionally installed the same OCR system packages declared for Streamlit Cloud and verified the `tesseract` and `pdftoppm` executables plus both `eng` and `ind` language data. The suite includes real PostgreSQL integration checks for backup/restore, schema initialization, tenant isolation, restricted runtime-role behavior, RLS policies, reviewer access, audit-chain concurrency, and restricted sequence grants.
 
 GitHub Actions provisions an ephemeral PostgreSQL 18 service and sets `AI_EQUITY_RESEARCH_TEST_DATABASE_URL` for the complete test suite. PostgreSQL client tools available on the runner are compatible with the service major version; the real backup/restore round-trip is exercised in CI.
 
@@ -33,7 +33,7 @@ CI database credentials are disposable job-only values. They are not production 
 
 The application is **not yet certified production-ready**. Before inviting additional users or treating it as a multi-user production workspace:
 
-1. Confirm the latest CI run passes, including the PostgreSQL 18 integration tests.
+1. Confirm the latest CI run passes, including the PostgreSQL 18 integration tests and the Streamlit Community Cloud deployment-layout checks. The deployment-layout checks were added in commit `b96f15dabc6405d3f147e9d36dbe98493bc37340` and still require a successful run.
 2. Create a separate Streamlit Community Cloud Preview app using repository `agusbudiantoerp-web/ulilabsyor89`, branch `main`, and entry point `Projects/ai-equity-research-v2/app.py`.
 3. Configure Preview OIDC redirect URI and private Streamlit Secrets. Keep the OAuth consent screen in Testing with only approved test identities.
 4. Provision a disposable Preview PostgreSQL database. Run schema and RLS migrations from a trusted workstation with separate administrator and restricted runtime identities.
