@@ -1,3 +1,6 @@
+from io import BytesIO
+from openpyxl import load_workbook
+
 from financial_statement_page import (
     _export_quality_assessment_excel,
     _export_quality_assessment_pdf,
@@ -44,5 +47,46 @@ def test_single_period_quality_excel_export_contains_valid_workbook():
 
 def test_single_period_quality_pdf_export_contains_valid_pdf():
     payload = _export_quality_assessment_pdf(sample_quality())
+    assert payload.startswith(b"%PDF-")
+    assert len(payload) > 1000
+
+
+def test_sector_metric_review_is_included_in_excel_export():
+    quality = sample_quality()
+    quality["sector_context"] = {
+        "sector": "Mining",
+        "scoring_status": "BASE SCORE UNADJUSTED",
+        "caution": "Commodity cycles require analyst review.",
+    }
+    quality["sector_metrics"] = [{
+        "sector": "Mining",
+        "metric": "Cash cost per tonne / unit",
+        "value": 42.5,
+        "unit": "USD/tonne",
+        "source_page": 12,
+        "source_line": "Cash cost per tonne was USD 42.5",
+        "document_sha256": "a" * 64,
+        "status": "REVIEW REQUIRED — NOT VERIFIED",
+    }]
+    workbook = load_workbook(BytesIO(_export_quality_assessment_excel(quality)), read_only=True)
+    assert "Sector Metrics Review" in workbook.sheetnames
+    rows = list(workbook["Sector Metrics Review"].values)
+    assert rows[1][1] == "Cash cost per tonne / unit"
+    assert rows[1][5] == 12
+    assert rows[1][7] == "REVIEW REQUIRED — NOT VERIFIED"
+
+
+def test_sector_metric_review_is_included_in_pdf_export():
+    quality = sample_quality()
+    quality["sector_context"] = {"sector": "Banking", "scoring_status": "BASE SCORE UNADJUSTED", "caution": "Review bank-specific disclosures."}
+    quality["sector_metrics"] = [{
+        "metric": "NPL gross/net and coverage (CKPN)",
+        "value": 2.1,
+        "unit": "%",
+        "source_page": 8,
+        "source_line": "Gross NPL ratio 2.1%",
+        "status": "REVIEW REQUIRED — NOT VERIFIED",
+    }]
+    payload = _export_quality_assessment_pdf(quality)
     assert payload.startswith(b"%PDF-")
     assert len(payload) > 1000
