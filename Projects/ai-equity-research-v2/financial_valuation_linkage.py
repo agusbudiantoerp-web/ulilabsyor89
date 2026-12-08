@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import math
 
+from peer_valuation import compare_company_to_peers
+
 
 def _finite(value):
     if isinstance(value, bool):
@@ -28,6 +30,8 @@ def build_financial_valuation_linkage(
     reverse_dcf: dict | None = None,
     multistage_dcf: dict | None = None,
     dcf_reconciliation: dict | None = None,
+    peer_comparison: dict | None = None,
+    peer_selected_ticker: str | None = None,
 ) -> dict:
     """Link source review, earnings quality and DCF outputs with explicit gates."""
     packet = review_packet if isinstance(review_packet, dict) else {}
@@ -35,6 +39,7 @@ def build_financial_valuation_linkage(
     reverse = reverse_dcf if isinstance(reverse_dcf, dict) else {}
     multistage = multistage_dcf if isinstance(multistage_dcf, dict) else {}
     reconciliation = dcf_reconciliation if isinstance(dcf_reconciliation, dict) else {}
+    peers = peer_comparison if isinstance(peer_comparison, dict) else {}
 
     digest = str(packet.get("document_sha256") or "").strip().lower()
     valid_digest = len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest)
@@ -82,6 +87,19 @@ def build_financial_valuation_linkage(
     reconciliation_available = bool(
         reconciliation and valuation_identity_match and multistage_identity_match
     )
+    peer_currency = str(peers.get("currency") or "").strip().upper()
+    peer_currency_match = bool(peer_currency and statement_currency and peer_currency == statement_currency)
+    peer_summary = None
+    peer_ticker_match = bool(
+        peers and peer_currency_match and _ticker(peer_selected_ticker) == ticker
+        and ticker and peers.get("industry")
+    )
+    if peer_ticker_match:
+        try:
+            peer_summary = compare_company_to_peers(peers, ticker)
+        except (KeyError, ValueError, TypeError):
+            peer_summary = None
+    peer_linked = peer_summary is not None
 
     gates = [
         {"gate": "PDF provenance and company identity", "status": "AVAILABLE" if identity_available else "MISSING / INVALID", "detail": "Document SHA-256, ticker and market are required."},
@@ -91,6 +109,7 @@ def build_financial_valuation_linkage(
         {"gate": "Financial statement / DCF model currency", "status": "MATCHED" if currency_match else ("NOT AVAILABLE" if not model_currency or not statement_currency else "CURRENCY DIFFERENCE"), "detail": "No currency conversion is performed by this linkage report."},
         {"gate": "DCF FX bridge", "status": "AVAILABLE" if fx_bridge_available else ("NOT AVAILABLE" if not reverse else "CHECK FX INPUT"), "detail": "A positive FX rate is required when model and quote currencies differ; use 1 when equal."},
         {"gate": "Multi-Stage / Reverse DCF reconciliation", "status": "AVAILABLE" if reconciliation_available else "NOT AVAILABLE", "detail": "Both models and an existing reconciliation must refer to the same company and market."},
+        {"gate": "Peer valuation identity and reporting currency", "status": "LINKED" if peer_linked else ("CURRENCY DIFFERENCE" if peers and not peer_currency_match else "NOT LINKED"), "detail": "Peer comparison is reused only when selected ticker matches the PDF ticker and reporting currency matches."},
     ]
     valuation_summary = None
     if valuation_identity_match:
@@ -122,6 +141,8 @@ def build_financial_valuation_linkage(
         "multistage_identity_match": multistage_identity_match,
         "dcf_reconciliation_available": reconciliation_available,
         "dcf_reconciliation": reconciliation if reconciliation_available else None,
+        "peer_comparison_linked": peer_linked,
+        "peer_comparison_summary": peer_summary,
         "gates": gates,
         "interpretation": (
             "Linkage and evidence-readiness only. Earnings quality, peer valuation and DCF remain separate analyses; "
@@ -132,7 +153,7 @@ def build_financial_valuation_linkage(
             "Quality assessment is linked only by exact PDF SHA-256; stale or different-document assessments are not reused.",
             "DCF identity is linked only when ticker and market match. Model/statement currency differences are flagged and not silently converted.",
             "Reverse DCF is a market-implied scenario, not an intrinsic target price; Multi-Stage DCF assumptions and reconciliation remain separately inspectable.",
-            "Peer medians are not included as a company valuation unless a compatible, reviewed peer dataset is explicitly supplied.",
+            "Peer medians are linked only when the selected ticker and reporting currency match the PDF packet; peer selection and industry comparability still require analyst review.",
             "This report is not an audit opinion, fairness opinion or investment recommendation.",
         ],
     }
