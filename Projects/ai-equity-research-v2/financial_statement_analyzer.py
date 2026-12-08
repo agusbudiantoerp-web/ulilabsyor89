@@ -87,7 +87,7 @@ def _unit_scale(unit: str) -> tuple[int | None, str]:
     matches = [
         scale
         for terms, scale in _UNIT_SCALE_PATTERNS
-        if any(re.search(r"\\b" + re.escape(term) + r"\\b", normal) for term in terms)
+        if any(re.search(r"\b" + re.escape(term) + r"\b", normal) for term in terms)
     ]
     if len(set(matches)) != 1:
         return None, "NOT NORMALIZED — unit ambiguous or unsupported"
