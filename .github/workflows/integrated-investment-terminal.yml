@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/integrated-investment-terminal
+      - feature/iit-production-audit-hardening
     paths:
       - "integrated-investment-terminal/**"
       - "idx_terminal_streamlit/**"
@@ -14,12 +15,14 @@ on:
   pull_request:
     branches:
       - main
+      - feature/integrated-investment-terminal
     paths:
       - "integrated-investment-terminal/**"
       - "idx_terminal_streamlit/**"
       - "pevc-terminal/**"
       - "time-series/**"
       - "Projects/ai-equity-research-v2/**"
+      - ".github/workflows/integrated-investment-terminal.yml"
 
 permissions:
   contents: read
@@ -30,10 +33,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -43,6 +46,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r integrated-investment-terminal/requirements.txt
+
+      - name: Audit resolved Python dependencies
+        run: |
+          python -m pip install pip-audit
+          pip-audit -r integrated-investment-terminal/requirements.txt
 
       - name: Compile integration and source applications
         run: |
