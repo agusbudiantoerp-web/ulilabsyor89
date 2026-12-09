@@ -53,3 +53,30 @@ def test_smart_alerts_trigger_on_large_market_move_and_policy_headline():
     assert any(item["kind"] == "MARKET MOVE" for item in alerts)
     assert any(item["kind"] == "MACRO NEWS" for item in alerts)
     assert "SMART MACRO ALERT" in build_smart_alert_message(alerts)
+
+def test_telegram_401_error_does_not_expose_bot_token(monkeypatch):
+    import macro_global_intelligence as module
+
+    token = "dummy-secret-token"
+    class UnauthorizedResponse:
+        status_code = 401
+
+    def fake_post(*args, **kwargs):
+        return UnauthorizedResponse()
+
+    monkeypatch.setattr(module.requests, "post", fake_post)
+    secrets = {
+        "telegram": {
+            "bot_token": token,
+            "allowed_chat_ids": ["123456"],
+        }
+    }
+    try:
+        module.send_telegram_message("test", secrets)
+    except RuntimeError as exc:
+        message = str(exc)
+        assert "401 Unauthorized" in message
+        assert token not in message
+        assert "BotFather" in message
+    else:
+        raise AssertionError("HTTP 401 must be reported as a safe configuration error")
