@@ -89,6 +89,7 @@ except Exception:
     st.stop()
 
 PAGES = {
+    "3h. UPLOAD PDF — Financial Statement Analyzer": (render_financial_statement_analyzer, "run_analysis"),
     "1. Equity Research": (render_equity_research, "run_analysis"),
     "1b. Equity Micro & Multi-Analysis": (render_equity_multi_analysis, "run_analysis"),
     "2. Daily Stock Signal": (render_daily_signal, "run_analysis"),
@@ -101,7 +102,6 @@ PAGES = {
     "3e. Corporate Actions Calendar": (render_corporate_action_calendar, "run_analysis"),
     "3f. Investment Thesis": (render_investment_thesis, "manage_thesis"),
     "3g. Thesis Review Inbox": (render_thesis_reviews, "approve_thesis"),
-    "3h. UPLOAD PDF — Financial Statement Analyzer": (render_financial_statement_analyzer, "run_analysis"),
     "3j. Institutional Fund Governance": (render_institutional_fund_governance, "manage_portfolio"),
     "3i. Global Research Intelligence": (lambda: render_macro_global_intelligence_page("3i · Global Research Intelligence"), "view_dashboard"),
     "3k. Macro & Global Intelligence": (lambda: render_macro_global_intelligence_page("3k · Macro & Global Intelligence"), "view_dashboard"),
