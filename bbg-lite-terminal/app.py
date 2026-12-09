@@ -247,7 +247,8 @@ def page_cpfc():
             else:
                 line(cdf.set_index("Contract month")[["Forward", "Model forecast"]], f"Forward curve {n}"); show(cdf, "cp_curve")
     with st.expander("⬆ Konsensus komoditas Anda (CSV: commodity,period,median,low,high,n)"):
-        st.caption(f"Template: {cpfc.save_consensus_template()}  · period contoh: 'Q4 26', '2027'")        up = st.file_uploader("Unggah CSV", type="csv", key="cp_up")
+        st.caption(f"Template: {cpfc.save_consensus_template()}  · period contoh: 'Q4 26', '2027'")
+        up = st.file_uploader("Unggah CSV", type="csv", key="cp_up")
         if up: pd.read_csv(up).to_csv(os.path.join(core.DATA_DIR, "consensus_commodity.csv"), index=False); st.success("Tersimpan"); st.cache_data.clear()
 
 # =============================================================================== FA
@@ -496,7 +497,8 @@ def page_home():
             with col:
                 st.markdown(f'<div class="bbg-card"><div class="bbg-card-kicker">{code} · ENGINE</div><div class="bbg-card-title">{name}</div><div class="bbg-card-copy">{coverage}<br><br><b>Sources:</b> {sources}</div></div>', unsafe_allow_html=True)
                 st.button(
-                    f"Open {code}",                    key=f"home_open_{code}",
+                    f"Open {code}",
+                    key=f"home_open_{code}",
                     use_container_width=True,
                     on_click=_queue_engine,
                     args=(code,),
