@@ -93,6 +93,7 @@ def render_financial_statement_analyzer():
     require_permission(st.session_state.get("_auth_role"), "run_analysis")
     st.title("PDF Financial Statement Analyzer")
     st.caption("Indonesia (IDX) & United States (US) · Balance Sheet · Income Statement · Cash Flow")
+    st.caption("Build diagnostic: PDF-UPLOAD-2026-12-09-R1")
     st.info(
         "Unggah laporan resmi tahunan/kuartalan. Sistem membaca teks PDF dan mencoba OCR untuk halaman scan. "
         "Semua angka hasil ekstraksi berstatus kandidat dan wajib diperiksa terhadap halaman asli."
