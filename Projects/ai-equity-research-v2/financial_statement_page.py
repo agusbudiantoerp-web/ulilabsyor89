@@ -84,6 +84,14 @@ def _export_pdf(result, analysis):
     return output.getvalue()
 
 
+def _cache_financial_statement_pdf_upload():
+    """Persist uploaded PDF bytes across the integrated app's reruns."""
+    selected = st.session_state.get("financial_statement_pdf_upload")
+    if selected is not None:
+        st.session_state["_financial_statement_pdf_payload"] = selected.getvalue()
+        st.session_state["_financial_statement_pdf_filename"] = selected.name
+
+
 def render_financial_statement_analyzer():
     require_permission(st.session_state.get("_auth_role"), "run_analysis")
     st.title("PDF Financial Statement Analyzer")
@@ -110,10 +118,20 @@ def render_financial_statement_analyzer():
             key="financial_statement_pdf_upload",
             help="Klik Browse files atau seret file PDF ke area upload. Maksimum mengikuti batas upload aplikasi.",
             label_visibility="visible",
+            on_change=_cache_financial_statement_pdf_upload,
         )
+        # The integrated terminal executes the legacy engine inside a rerun
+        # wrapper. Keep a server-side byte snapshot so the Analyze action does
+        # not depend solely on the transient UploadedFile object being present
+        # on the following rerun.
         if uploaded is not None:
-            file_size_kb = uploaded.size / 1024
-            st.success(f"PDF siap dianalisis: {uploaded.name} · {file_size_kb:,.1f} KB")
+            st.session_state["_financial_statement_pdf_payload"] = uploaded.getvalue()
+            st.session_state["_financial_statement_pdf_filename"] = uploaded.name
+        pdf_payload = st.session_state.get("_financial_statement_pdf_payload")
+        pdf_filename = st.session_state.get("_financial_statement_pdf_filename")
+        if pdf_payload:
+            file_size_kb = len(pdf_payload) / 1024
+            st.success(f"PDF siap dianalisis: {pdf_filename or 'Selected PDF'} · {file_size_kb:,.1f} KB")
         else:
             st.caption("Belum ada file PDF yang dipilih.")
 
@@ -135,14 +153,14 @@ def render_financial_statement_analyzer():
         "Analisis PDF sekarang",
         type="primary",
         key="financial_statement_analyze_pdf",
-        disabled=uploaded is None,
+        disabled=not pdf_payload,
         use_container_width=True,
     )
-    if run and uploaded is None:
+    if run and not pdf_payload:
         st.warning("File PDF belum terbaca. Silakan pilih ulang file PDF pada komponen Upload financial statement PDF.")
-    if run and uploaded is not None:
+    if run and pdf_payload:
         try:
-            payload = uploaded.getvalue()
+            payload = pdf_payload
             with st.spinner("Membaca PDF, mengekstrak tabel, dan memeriksa konsistensi..."):
                 result = extract_financial_statements_pdf(
                     payload, company=company, ticker=ticker, market=market,
