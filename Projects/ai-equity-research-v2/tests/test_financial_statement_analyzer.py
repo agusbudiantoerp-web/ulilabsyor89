@@ -100,11 +100,21 @@ def test_missing_values_are_not_silently_zero_and_encrypted_or_invalid_pdf_rejec
     with pytest.raises(ValueError):
         extract_financial_statements_pdf(buffer.getvalue()[:20])
 
-def test_accepts_reports_above_previous_120_page_limit():
+def test_accepts_reports_up_to_1500_pages():
     writer = PdfWriter()
-    for _ in range(121):
+    for _ in range(1500):
         writer.add_blank_page(width=612, height=792)
     buffer = BytesIO()
     writer.write(buffer)
     result = extract_financial_statements_pdf(buffer.getvalue(), enable_ocr=False)
-    assert result["page_count"] == 121
+    assert result["page_count"] == 1500
+
+
+def test_rejects_reports_above_1500_page_limit():
+    writer = PdfWriter()
+    for _ in range(1501):
+        writer.add_blank_page(width=612, height=792)
+    buffer = BytesIO()
+    writer.write(buffer)
+    with pytest.raises(ValueError, match="1500 halaman"):
+        extract_financial_statements_pdf(buffer.getvalue(), enable_ocr=False)

@@ -14,7 +14,7 @@ from typing import Any
 from pypdf import PdfReader
 
 MAX_PDF_BYTES = 30 * 1024 * 1024
-MAX_PAGES = 300
+MAX_PAGES = 1500
 MAX_OCR_PAGES = 20
 
 # English and Indonesian labels. Specific labels are ordered before broad labels.
