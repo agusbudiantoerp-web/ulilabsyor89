@@ -207,6 +207,7 @@ st.markdown("""
   <h1 style="margin:.35rem 0">Integrated Investment Intelligence Terminal</h1>
   <p style="margin:0">Satu workspace untuk market intelligence, equity research, portfolio analytics,
   time-series analysis, private equity, venture capital, valuation dan investment governance.</p>
+  <p style="margin:.7rem 0 0;font-weight:700;color:#c9e8ff">Agus Budianto Ulil Absyor S.T.,M.M.,M.LSCM.,M.AIB</p>
 </div>
 """, unsafe_allow_html=True)
 
