@@ -104,6 +104,11 @@ if previous_identity != current_identity:
     st.session_state["_integrated_auth_subject"] = identity["subject_id"]
     st.session_state["_integrated_auth_role"] = identity["role"]
 
+# Preserve the verified principal across dynamically executed engine reruns.
+# The AI Equity Research app uses this key to detect account changes; without
+# it, its first-run cleanup would erase the wrapper identity and all upload state.
+st.session_state["_auth_subject_id"] = identity["subject_id"]
+
 # Legacy engines read this trusted role key for their own permission checks.
 # Never derive it from user input; use only the OIDC-verified identity.
 st.session_state["_auth_role"] = identity["role"]
