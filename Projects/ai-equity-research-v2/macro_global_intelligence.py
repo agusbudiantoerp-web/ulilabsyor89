@@ -538,14 +538,14 @@ def render_macro_global_intelligence():
     import streamlit as st
     from security_controls import require_permission
     require_permission(st.session_state.get("_auth_role", "viewer"), "run_analysis")
-    st.subheader("3i · Macro & Global Intelligence")
+    st.subheader("Macro & Global Intelligence")
     st.caption("Institutional macro dashboard · Commodities · Global indices · FX · Economic calendar · Sector impact · AI research · Smart alerts")
     tabs = st.tabs(["Macro Dashboard", "Commodities", "Global Indices", "FX Monitor", "News & Impact", "Economic Calendar", "AI Reports & Alerts", "Quant Sensitivity"])
     st.session_state.setdefault("macro_news_cache", [])
     st.session_state.setdefault("macro_snapshot_cache", {})
     snap = st.session_state["macro_snapshot_cache"]
     with st.sidebar:
-        st.caption("3i data controls")
+        st.caption("Macro data controls")
         if st.button("Refresh ALL macro & market data", key="macro_refresh_all"):
             with st.spinner("Mengambil data makro, komoditas, indeks, FX dan berita..."):
                 st.session_state["macro_snapshot_cache"] = build_macro_snapshot()
