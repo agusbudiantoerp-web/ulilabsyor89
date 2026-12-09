@@ -3,6 +3,7 @@ from io import BytesIO
 import pandas as pd
 import streamlit as st
 
+import financial_statement_analyzer as _financial_statement_analyzer
 from financial_statement_analyzer import (
     DISPLAY_NAMES, analyze_financial_statements, extract_financial_statements_pdf,
 )
@@ -94,6 +95,7 @@ def render_financial_statement_analyzer():
     st.title("PDF Financial Statement Analyzer")
     st.caption("Indonesia (IDX) & United States (US) · Balance Sheet · Income Statement · Cash Flow")
     st.caption("Build diagnostic: PDF-UPLOAD-2026-12-09-R1")
+    st.caption(f"Analyzer runtime: {_financial_statement_analyzer.__file__} · MAX_PAGES={_financial_statement_analyzer.MAX_PAGES}")
     st.info(
         "Unggah laporan resmi tahunan/kuartalan. Sistem membaca teks PDF dan mencoba OCR untuk halaman scan. "
         "Semua angka hasil ekstraksi berstatus kandidat dan wajib diperiksa terhadap halaman asli."
