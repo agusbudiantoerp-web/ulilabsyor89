@@ -1,0 +1,12 @@
+streamlit>=1.36
+pandas>=2.0
+numpy
+requests
+yfinance>=0.2.40
+plotly
+openpyxl
+pypdf
+scipy
+anthropic   # opsional (ASKB berbasis LLM)
+psycopg[binary]>=3.2
+reportlab>=4.1
