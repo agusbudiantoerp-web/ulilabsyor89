@@ -206,3 +206,44 @@ Total equity 8000
     assert metrics["current_liabilities"]["value"] == 2500
     assert metrics["total_liabilities"]["value"] == 12000
 
+def test_pdf_page_limit_accepts_1500_pages_and_preserves_last_page_provenance(monkeypatch):
+    import financial_statement_analyzer as analyzer
+
+    class FakePage:
+        def __init__(self, number):
+            self.number = number
+
+        def extract_text(self):
+            return "Revenue 98765" if self.number == 1500 else ""
+
+    class FakeReader:
+        def __init__(self, _stream):
+            self.is_encrypted = False
+            self.pages = [FakePage(number) for number in range(1, 1501)]
+
+    monkeypatch.setattr(analyzer, "PdfReader", FakeReader)
+    result = analyzer.extract_financial_statements_pdf(
+        b"%PDF-test-document", enable_ocr=False
+    )
+
+    assert analyzer.MAX_PAGES == 1500
+    assert result["page_count"] == 1500
+    assert result["pages_read"] == 1500
+    assert result["metrics"]["revenue"]["value"] == 98765
+    assert result["metrics"]["revenue"]["page"] == 1500
+
+
+def test_pdf_page_limit_rejects_documents_above_1500_pages(monkeypatch):
+    import financial_statement_analyzer as analyzer
+
+    class FakeReader:
+        def __init__(self, _stream):
+            self.is_encrypted = False
+            self.pages = [object() for _ in range(1501)]
+
+    monkeypatch.setattr(analyzer, "PdfReader", FakeReader)
+    with pytest.raises(ValueError, match="1500 halaman"):
+        analyzer.extract_financial_statements_pdf(
+            b"%PDF-test-document", enable_ocr=False
+        )
+

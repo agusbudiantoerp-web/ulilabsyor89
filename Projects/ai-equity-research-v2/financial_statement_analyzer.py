@@ -14,8 +14,9 @@ from typing import Any
 from pypdf import PdfReader
 
 MAX_PDF_BYTES = 30 * 1024 * 1024
-MAX_PAGES = 120
-MAX_OCR_PAGES = 20
+MAX_PAGES = 1500
+MAX_OCR_PAGES = 1500
+MAX_OCR_BATCH_PAGES = 5
 
 # English and Indonesian labels. Specific labels are ordered before broad labels.
 FIELD_LABELS: dict[str, tuple[str, ...]] = {
@@ -193,26 +194,52 @@ def _extract_page_values(text: str, page_number: int, method: str) -> list[Extra
 
 
 def _ocr_pages(pdf_bytes: bytes, page_numbers: list[int]) -> dict[int, str]:
+    """OCR selected pages in small batches to keep memory bounded for large PDFs."""
+    if not page_numbers:
+        return {}
     try:
         from pdf2image import convert_from_bytes
         import pytesseract
-        if not page_numbers:
-            return {}
-        first, last = min(page_numbers), max(page_numbers)
-        images = convert_from_bytes(
-            pdf_bytes, dpi=180, first_page=first, last_page=last,
-            fmt="png", thread_count=1,
-        )
-        result: dict[int, str] = {}
-        for page_number in page_numbers:
-            offset = page_number - first
-            if 0 <= offset < len(images):
-                result[page_number] = pytesseract.image_to_string(
-                    images[offset], lang="eng+ind"
-                )
-        return result
     except Exception:
         return {}
+
+    selected = sorted(set(int(number) for number in page_numbers if int(number) > 0))
+    batches: list[list[int]] = []
+    for page_number in selected:
+        if (
+            not batches
+            or page_number != batches[-1][-1] + 1
+            or len(batches[-1]) >= MAX_OCR_BATCH_PAGES
+        ):
+            batches.append([page_number])
+        else:
+            batches[-1].append(page_number)
+
+    result: dict[int, str] = {}
+    for batch in batches:
+        first, last = batch[0], batch[-1]
+        images = []
+        try:
+            images = convert_from_bytes(
+                pdf_bytes, dpi=180, first_page=first, last_page=last,
+                fmt="png", thread_count=1,
+            )
+            for offset, page_number in enumerate(batch):
+                if offset < len(images):
+                    result[page_number] = pytesseract.image_to_string(
+                        images[offset], lang="eng+ind"
+                    )
+        except Exception:
+            # Keep successful pages from earlier batches; a failed batch must
+            # not discard the text already extracted from the rest of the PDF.
+            continue
+        finally:
+            for image in images:
+                try:
+                    image.close()
+                except Exception:
+                    pass
+    return result
 
 
 def extract_financial_statements_pdf(
