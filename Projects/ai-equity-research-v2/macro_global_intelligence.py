@@ -233,16 +233,58 @@ def telegram_settings(secrets=None):
     return token, allowed
 
 def send_telegram_message(message: str, secrets=None) -> dict:
+    """Send only to explicitly allowlisted chats and never expose the bot token in errors."""
     token, allowed = telegram_settings(secrets)
-    if not token: raise RuntimeError("Token Telegram belum dikonfigurasi di Streamlit Secrets atau environment.")
-    if not allowed: raise RuntimeError("TELEGRAM_ALLOWED_CHAT_IDS kosong; pengiriman ditolak demi keamanan.")
-    url, sent = f"https://api.telegram.org/bot{token}/sendMessage", 0
+    if not token:
+        raise RuntimeError("Token Telegram belum dikonfigurasi. Tambahkan token baru pada Streamlit Secrets.")
+    if not allowed:
+        raise RuntimeError("TELEGRAM_ALLOWED_CHAT_IDS kosong; pengiriman ditolak demi keamanan.")
+
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    sent = 0
     for chat_id in sorted(allowed):
         for start in range(0, len(message), 3900):
-            response = requests.post(url, json={"chat_id": chat_id, "text": message[start:start + 3900], "disable_web_page_preview": True}, timeout=HTTP_TIMEOUT)
-            response.raise_for_status()
-            if not response.json().get("ok"): raise RuntimeError("Telegram API menolak pengiriman pesan.")
-            sent += 1; time.sleep(0.05)
+            try:
+                response = requests.post(
+                    url,
+                    json={
+                        "chat_id": chat_id,
+                        "text": message[start:start + 3900],
+                        "disable_web_page_preview": True,
+                    },
+                    timeout=HTTP_TIMEOUT,
+                )
+            except requests.RequestException:
+                raise RuntimeError("Koneksi ke Telegram gagal. Periksa koneksi aplikasi dan coba lagi.") from None
+
+            # Do not use raise_for_status(): requests includes the full bot URL
+            # (and therefore the secret token) in its HTTPError message.
+            if response.status_code == 401:
+                raise RuntimeError(
+                    "Telegram menolak token bot (HTTP 401 Unauthorized). "
+                    "Cabut token lama melalui @BotFather, buat token baru, lalu perbarui "
+                    "telegram.bot_token pada Streamlit Secrets dan restart aplikasi."
+                )
+            if response.status_code == 403:
+                raise RuntimeError(
+                    "Telegram menolak akses (HTTP 403). Pastikan bot belum diblokir "
+                    "dan TELEGRAM_ALLOWED_CHAT_IDS berisi chat ID tujuan yang benar."
+                )
+            if response.status_code == 400:
+                raise RuntimeError(
+                    "Telegram menolak format pesan atau chat ID (HTTP 400). "
+                    "Periksa TELEGRAM_ALLOWED_CHAT_IDS dan isi pesan."
+                )
+            if response.status_code >= 500:
+                raise RuntimeError("Layanan Telegram sedang bermasalah. Coba kembali beberapa saat lagi.")
+            try:
+                payload = response.json()
+            except (ValueError, requests.exceptions.JSONDecodeError):
+                raise RuntimeError("Telegram mengirim respons yang tidak dapat dibaca.") from None
+            if response.status_code >= 400 or not payload.get("ok"):
+                raise RuntimeError("Telegram API menolak pengiriman pesan. Periksa konfigurasi bot dan chat ID.")
+            sent += 1
+            time.sleep(0.05)
     return {"sent_messages": sent, "recipients": len(allowed)}
 
 # Expanded cross-asset universe. Symbols are provider identifiers, not exchange guarantees.
