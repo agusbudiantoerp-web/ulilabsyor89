@@ -92,15 +92,31 @@ def render_financial_statement_analyzer():
         "Unggah laporan resmi tahunan/kuartalan. Sistem membaca teks PDF dan mencoba OCR untuk halaman scan. "
         "Semua angka hasil ekstraksi berstatus kandidat dan wajib diperiksa terhadap halaman asli."
     )
-    # Keep the uploader outside the form so a completed upload triggers a
-    # Streamlit rerun before the submit button's disabled state is evaluated.
-    uploaded = st.file_uploader(
-        "Upload financial statement PDF",
-        type=["pdf"],
-        accept_multiple_files=False,
-        key="financial_statement_pdf_upload",
-        help="Pilih satu file PDF laporan keuangan. Tombol Analyze PDF aktif setelah file terunggah.",
-    )
+
+    # Dedicated, prominent upload area. Keep this widget outside any form so
+    # Streamlit immediately reruns after a file is selected and updates the
+    # Analyze button state.
+    st.subheader("Langkah 1 — Upload PDF laporan keuangan")
+    with st.container(border=True):
+        st.markdown(
+            "**Pilih atau seret file PDF laporan keuangan ke area di bawah ini.** "
+            "Format yang diterima: PDF. Unggah satu dokumen per analisis."
+        )
+        uploaded = st.file_uploader(
+            "Pilih file PDF JPFA / emiten lainnya",
+            type=["pdf"],
+            accept_multiple_files=False,
+            key="financial_statement_pdf_upload",
+            help="Klik Browse files atau seret file PDF ke area upload. Maksimum mengikuti batas upload aplikasi.",
+            label_visibility="visible",
+        )
+        if uploaded is not None:
+            file_size_kb = uploaded.size / 1024
+            st.success(f"PDF siap dianalisis: {uploaded.name} · {file_size_kb:,.1f} KB")
+        else:
+            st.caption("Belum ada file PDF yang dipilih.")
+
+    st.subheader("Langkah 2 — Identitas dan periode laporan")
     # Use ordinary Streamlit widgets and a regular button rather than a form.
     # This avoids form-submit state issues with an uploader outside the form.
     col1, col2, col3 = st.columns(3)
@@ -114,7 +130,13 @@ def render_financial_statement_analyzer():
         currency = st.selectbox("Reporting currency", ["IDR", "USD", "Other / not stated"])
         unit = st.selectbox("Statement unit", ["As stated in report", "Units", "Thousands", "Millions", "Billions", "Rp juta", "Rp miliar", "USD thousands", "USD millions", "USD billions"])
     consolidated = st.checkbox("Consolidated financial statements", value=True)
-    run = st.button("Analyze PDF", type="primary", key="financial_statement_analyze_pdf")
+    run = st.button(
+        "Analisis PDF sekarang",
+        type="primary",
+        key="financial_statement_analyze_pdf",
+        disabled=uploaded is None,
+        use_container_width=True,
+    )
     if run and uploaded is None:
         st.warning("File PDF belum terbaca. Silakan pilih ulang file PDF pada komponen Upload financial statement PDF.")
     if run and uploaded is not None:
