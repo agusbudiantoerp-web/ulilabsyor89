@@ -96,14 +96,15 @@ def render_financial_statement_analyzer():
     # Dedicated, prominent upload area. Keep this widget outside any form so
     # Streamlit immediately reruns after a file is selected and updates the
     # Analyze button state.
-    st.subheader("Langkah 1 — Upload PDF laporan keuangan")
+    st.subheader("UPLOAD PDF — LANGKAH 1")
+    st.info("Area upload berada tepat di bawah ini. Klik **Browse files** atau seret PDF laporan keuangan ke kotak upload. Setelah file dipilih, tombol analisis akan aktif.")
     with st.container(border=True):
         st.markdown(
-            "**Pilih atau seret file PDF laporan keuangan ke area di bawah ini.** "
-            "Format yang diterima: PDF. Unggah satu dokumen per analisis."
+            "**UPLOAD DOKUMEN RESMI (PDF)** — pilih atau seret satu laporan tahunan/kuartalan "
+            "ke area upload. Format yang diterima: PDF."
         )
         uploaded = st.file_uploader(
-            "Pilih file PDF JPFA / emiten lainnya",
+            "BROWSE FILES — pilih PDF laporan JPFA / emiten lainnya",
             type=["pdf"],
             accept_multiple_files=False,
             key="financial_statement_pdf_upload",
