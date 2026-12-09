@@ -84,12 +84,9 @@ def _export_pdf(result, analysis):
     return output.getvalue()
 
 
-def _cache_financial_statement_pdf_upload():
-    """Persist uploaded PDF bytes across the integrated app's reruns."""
-    selected = st.session_state.get("financial_statement_pdf_upload")
-    if selected is not None:
-        st.session_state["_financial_statement_pdf_payload"] = selected.getvalue()
-        st.session_state["_financial_statement_pdf_filename"] = selected.name
+# Versioned widget key forces Streamlit clients (including mobile browsers) to
+# discard any stale uploader state created by the previous implementation.
+_FINANCIAL_STATEMENT_UPLOAD_KEY = "financial_statement_pdf_upload_v2"
 
 
 def render_financial_statement_analyzer():
@@ -115,25 +112,26 @@ def render_financial_statement_analyzer():
             "BROWSE FILES — pilih PDF laporan JPFA / emiten lainnya",
             type=["pdf"],
             accept_multiple_files=False,
-            key="financial_statement_pdf_upload",
-            help="Klik Browse files atau seret file PDF ke area upload. Maksimum mengikuti batas upload aplikasi.",
+            key=_FINANCIAL_STATEMENT_UPLOAD_KEY,
+            help="Klik Browse files atau seret file PDF ke area upload. Maksimum 50 MB.",
             label_visibility="visible",
-            on_change=_cache_financial_statement_pdf_upload,
         )
-        # The integrated terminal executes the legacy engine inside a rerun
-        # wrapper. Keep a server-side byte snapshot so the Analyze action does
-        # not depend solely on the transient UploadedFile object being present
-        # on the following rerun.
-        if uploaded is not None:
-            st.session_state["_financial_statement_pdf_payload"] = uploaded.getvalue()
-            st.session_state["_financial_statement_pdf_filename"] = uploaded.name
-        pdf_payload = st.session_state.get("_financial_statement_pdf_payload")
-        pdf_filename = st.session_state.get("_financial_statement_pdf_filename")
+        # Read the UploadedFile supplied by Streamlit on every rerun. Do not
+        # rely on callback/session-state copies: the browser widget is the
+        # authoritative source for the currently selected upload.
+        pdf_payload = uploaded.getvalue() if uploaded is not None else None
+        pdf_filename = uploaded.name if uploaded is not None else None
         if pdf_payload:
-            file_size_kb = len(pdf_payload) / 1024
-            st.success(f"PDF siap dianalisis: {pdf_filename or 'Selected PDF'} · {file_size_kb:,.1f} KB")
+            if not pdf_payload.startswith(b"%PDF-"):
+                st.error("File diterima server, tetapi header-nya bukan PDF yang valid. Pilih ulang dokumen PDF.")
+                pdf_payload = None
+            else:
+                st.session_state["_financial_statement_pdf_payload"] = pdf_payload
+                st.session_state["_financial_statement_pdf_filename"] = pdf_filename
+                file_size_kb = len(pdf_payload) / 1024
+                st.success(f"PDF diterima server: {pdf_filename} · {file_size_kb:,.1f} KB")
         else:
-            st.caption("Belum ada file PDF yang dipilih.")
+            st.caption("Belum ada data PDF yang diterima server. Jika nama file terlihat tetapi pesan ini tetap muncul, pilih ulang file setelah halaman selesai memuat.")
 
     st.subheader("Langkah 2 — Identitas dan periode laporan")
     # Use ordinary Streamlit widgets and a regular button rather than a form.
