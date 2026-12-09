@@ -110,7 +110,8 @@ def render_financial_statement_analyzer():
         )
         uploaded = st.file_uploader(
             "BROWSE FILES — pilih PDF laporan JPFA / emiten lainnya",
-            type=["pdf"],
+            # Android document providers may report an inconsistent MIME type.
+            # Accept the selected file here and validate its PDF signature below.
             accept_multiple_files=False,
             key=_FINANCIAL_STATEMENT_UPLOAD_KEY,
             help="Klik Browse files atau seret file PDF ke area upload. Maksimum 50 MB.",
@@ -122,8 +123,8 @@ def render_financial_statement_analyzer():
         pdf_payload = uploaded.getvalue() if uploaded is not None else None
         pdf_filename = uploaded.name if uploaded is not None else None
         if pdf_payload:
-            if not pdf_payload.startswith(b"%PDF-"):
-                st.error("File diterima server, tetapi header-nya bukan PDF yang valid. Pilih ulang dokumen PDF.")
+            if b"%PDF-" not in pdf_payload[:1024]:
+                st.error("File sudah diterima server, tetapi isi awalnya tidak dikenali sebagai PDF. Pastikan dokumen tidak rusak dan pilih file PDF asli.")
                 pdf_payload = None
             else:
                 st.session_state["_financial_statement_pdf_payload"] = pdf_payload
