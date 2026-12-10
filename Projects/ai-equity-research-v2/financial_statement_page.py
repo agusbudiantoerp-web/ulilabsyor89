@@ -30,7 +30,10 @@ def _export_excel(result, analysis):
             "Document SHA-256": result.get("document_sha256"),
         }]).to_excel(writer, sheet_name="Cover", index=False)
         pd.DataFrame(metrics).to_excel(writer, sheet_name="Extracted Statements", index=False)
-        pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]).to_excel(writer, sheet_name="Ratios", index=False)
+        pd.DataFrame([
+            {"Metric": key, "Value": value, "Unit": "%" if "(%)" in key else ("x" if "(x)" in key else result.get("currency") or "")}
+            for key, value in analysis["ratios"].items()
+        ]).to_excel(writer, sheet_name="Ratios", index=False)
         pd.DataFrame(analysis.get("ratio_details", [])).to_excel(writer, sheet_name="Ratio Input Audit", index=False)
         pd.DataFrame(analysis["accounting_checks"]).to_excel(writer, sheet_name="Accounting Checks", index=False)
         pd.DataFrame({"Missing fields": result["missing_fields"]}).to_excel(writer, sheet_name="Missing Fields", index=False)
@@ -69,7 +72,11 @@ def _export_pdf(result, analysis):
     ]))
     story += [Paragraph("Extracted statement lines", styles["Heading2"]), table, Spacer(1, 12)]
     ratio_rows = [["Ratio / check", "Value / status"]]
-    ratio_rows.extend([[key, str(value)] for key, value in analysis["ratios"].items()])
+    ratio_rows.extend([[
+        key,
+        (f"{value:,.4f}%" if value is not None and "(%)" in key else
+         f"{value:,.4f}x" if value is not None and "(x)" in key else str(value))
+    ] for key, value in analysis["ratios"].items()])
     ratio_rows.extend([[item["check"], item["status"]] for item in analysis["accounting_checks"]])
     ratio_table = Table(ratio_rows, colWidths=[260, 245], repeatRows=1)
     ratio_table.setStyle(TableStyle([
@@ -269,12 +276,20 @@ def render_financial_statement_analyzer():
         )
 
     st.subheader("Financial ratios & cash-flow analysis")
-    st.dataframe(pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]), use_container_width=True, hide_index=True)
+    ratio_display = pd.DataFrame([
+        {
+            "Metric": key,
+            "Value": (f"{value:,.4f}%" if value is not None and "(%)" in key else
+                      f"{value:,.4f}x" if value is not None and "(x)" in key else value),
+        }
+        for key, value in analysis["ratios"].items()
+    ])
+    st.dataframe(ratio_display, use_container_width=True, hide_index=True)
     if analysis.get("ratio_warnings"):
         for warning in analysis["ratio_warnings"]:
             st.warning(warning)
     with st.expander("Audit input rasio — angka pembilang, penyebut, dan halaman PDF", expanded=True):
-        st.caption("Setiap rasio ditelusuri ke angka mentah dan halaman sumber. Nilai ekstrem ditandai untuk pemeriksaan, bukan dianggap valid otomatis.")
+        st.caption("Margin, ROA dan ROE ditampilkan dalam persen (%); rasio leverage/likuiditas ditampilkan dalam kelipatan (x). Nilai ekstrem diberi peringatan dan harus dicocokkan dengan halaman sumber.")
         if analysis.get("ratio_details"):
             st.dataframe(pd.DataFrame(analysis["ratio_details"]), use_container_width=True, hide_index=True)
     st.subheader("Accounting consistency checks")
