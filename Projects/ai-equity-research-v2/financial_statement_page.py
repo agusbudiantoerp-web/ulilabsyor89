@@ -1,5 +1,6 @@
 """Streamlit UI for bilingual PDF financial statement analysis."""
 from io import BytesIO
+import importlib
 import pandas as pd
 import streamlit as st
 
@@ -92,9 +93,9 @@ _FINANCIAL_STATEMENT_UPLOAD_KEY = "financial_statement_pdf_upload_v2"
 
 def render_financial_statement_analyzer():
     require_permission(st.session_state.get("_auth_role"), "run_analysis")
-    st.title("PDF Financial Statement Analyzer")
+    # Reload the analyzer on every page render so a long-lived Streamlit worker\n    # cannot retain an older module object after a code deployment.\n    importlib.invalidate_caches()\n    importlib.reload(_financial_statement_analyzer)\n    globals()["DISPLAY_NAMES"] = _financial_statement_analyzer.DISPLAY_NAMES\n    globals()["analyze_financial_statements"] = _financial_statement_analyzer.analyze_financial_statements\n    globals()["extract_financial_statements_pdf"] = _financial_statement_analyzer.extract_financial_statements_pdf\n    st.title("PDF Financial Statement Analyzer")
     st.caption("Indonesia (IDX) & United States (US) · Balance Sheet · Income Statement · Cash Flow")
-    st.caption("Build diagnostic: PDF-UPLOAD-2026-12-09-R1")
+    st.caption("Build diagnostic: PDF-UPLOAD-1500-R2")
     st.caption(f"Analyzer runtime: {_financial_statement_analyzer.__file__} · MAX_PAGES={_financial_statement_analyzer.MAX_PAGES}")
     st.info(
         "Unggah laporan resmi tahunan/kuartalan. Sistem membaca teks PDF dan mencoba OCR untuk halaman scan. "
