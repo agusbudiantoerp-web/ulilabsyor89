@@ -170,3 +170,32 @@ def test_split_year_header_does_not_block_amounts_on_following_line():
         "Revenue 2025 2024\n10,000 9,000", 15, "PDF text / label match", "income_statement"
     )
     assert values[0].value == 10000
+
+
+
+def test_extreme_ratios_are_flagged_and_trace_back_to_pdf_inputs():
+    def item(value, page, section, source):
+        return {
+            "value": value, "page": page, "section": section,
+            "source_line": source, "confidence": "CANDIDATE",
+        }
+
+    result = {
+        "metrics": {
+            "revenue": item(100.0, 12, "income_statement", "Revenue 100"),
+            "gross_profit": item(0.0035, 12, "income_statement", "Gross profit 0.0035"),
+            "operating_income": item(19.9492, 12, "income_statement", "Operating income 19.9492"),
+            "net_income": item(10293.1733, 12, "income_statement", "Net income 10293.1733"),
+            "total_assets": item(210.0, 14, "balance_sheet", "Total assets 210"),
+            "total_equity": item(64.85, 14, "balance_sheet", "Total equity 64.85"),
+        }
+    }
+    analysis = analyze_financial_statements(result)
+    assert analysis["ratios"]["Net margin (%)"] == 10293.1733
+    assert analysis["ratios"]["ROA (%)"] > 100
+    assert analysis["ratio_warnings"]
+    by_metric = {row["Metric"]: row for row in analysis["ratio_details"]}
+    assert by_metric["Net margin (%)"]["Numerator page"] == 12
+    assert by_metric["Net margin (%)"]["Denominator page"] == 12
+    assert by_metric["Net margin (%)"]["Status"] == "REVIEW REQUIRED"
+    assert any("Operating margin exceeds gross margin" in warning for warning in analysis["ratio_warnings"])
