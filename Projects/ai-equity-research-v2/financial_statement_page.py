@@ -19,7 +19,7 @@ def _export_excel(result, analysis):
         metrics.append({
             "Field": DISPLAY_NAMES.get(key, key), "Value": item["value"],
             "Page": item["page"], "Source line": item["source_line"],
-            "Confidence": item["confidence"], "Method": item["extraction_method"],
+            "Confidence": item["confidence"], "Section": item.get("section", "unknown"), "Method": item["extraction_method"],
         })
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
         pd.DataFrame([{
