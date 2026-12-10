@@ -38,9 +38,9 @@ FIELD_LABELS: dict[str, tuple[str, ...]] = {
     "total_liabilities": ("total liabilities", "total liabilitas", "total kewajiban"),
     "total_equity": ("total equity", "total shareholders' equity", "total stockholders' equity", "total ekuitas", "jumlah ekuitas"),
     "total_liabilities_equity": ("total liabilities and equity", "total liabilities and shareholders' equity", "total liabilitas dan ekuitas", "jumlah liabilitas dan ekuitas"),
-    "operating_cash_flow": ("net cash from operating activities", "cash flows from operating activities", "operating cash flow", "arus kas bersih dari aktivitas operasi", "arus kas dari aktivitas operasi"),
-    "investing_cash_flow": ("net cash from investing activities", "cash flows from investing activities", "arus kas bersih dari aktivitas investasi", "arus kas dari aktivitas investasi"),
-    "financing_cash_flow": ("net cash from financing activities", "cash flows from financing activities", "arus kas bersih dari aktivitas pendanaan", "arus kas dari aktivitas pendanaan"),
+    "operating_cash_flow": ("net cash from operating activities", "net cash provided by operating activities", "cash generated from operating activities", "cash flows from operating activities", "operating cash flow", "arus kas bersih dari aktivitas operasi", "arus kas neto dari aktivitas operasi", "arus kas dari aktivitas operasi", "arus kas yang diperoleh dari aktivitas operasi"),
+    "investing_cash_flow": ("net cash from investing activities", "net cash used in investing activities", "net cash provided by investing activities", "cash flows from investing activities", "arus kas bersih dari aktivitas investasi", "arus kas neto dari aktivitas investasi", "arus kas dari aktivitas investasi", "arus kas yang digunakan untuk aktivitas investasi"),
+    "financing_cash_flow": ("net cash from financing activities", "net cash used in financing activities", "net cash provided by financing activities", "cash flows from financing activities", "arus kas bersih dari aktivitas pendanaan", "arus kas neto dari aktivitas pendanaan", "arus kas dari aktivitas pendanaan", "arus kas yang digunakan untuk aktivitas pendanaan"),
     "capital_expenditure": ("capital expenditures", "purchase of property plant and equipment", "payments for purchase of fixed assets", "perolehan aset tetap", "pembelian aset tetap"),
     "depreciation_amortization": ("depreciation and amortization", "depreciation expense", "penyusutan dan amortisasi", "beban penyusutan"),
 }
@@ -80,6 +80,7 @@ class ExtractedValue:
     source_line: str
     confidence: str = "REVIEW"
     extraction_method: str = "PDF text / label match"
+    section: str = "unknown"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -126,7 +127,38 @@ def _match_field(line: str) -> str | None:
     return None
 
 
-def _extract_page_values(text: str, page_number: int, method: str) -> list[ExtractedValue]:
+def _page_section(text: str) -> str:
+    """Classify a page by explicit statement headings, not by numeric content."""
+    sample = _normalise_line(text[:12000])
+    if re.search(r"cash flows? from|statement[s]? of cash flows?|laporan arus kas|arus kas dari aktivitas", sample):
+        return "cash_flow"
+    if re.search(r"statement[s]? of financial position|balance sheet|laporan posisi keuangan|neraca konsolidasian", sample):
+        return "balance_sheet"
+    if re.search(r"statement[s]? of profit or loss|statement[s]? of operations|income statement|laporan laba rugi|laba rugi dan penghasilan", sample):
+        return "income_statement"
+    return "unknown"
+
+
+_FIELD_SECTIONS = {
+    "revenue": "income_statement", "cost_of_revenue": "income_statement",
+    "gross_profit": "income_statement", "operating_income": "income_statement",
+    "operating_expenses": "income_statement", "finance_costs": "income_statement",
+    "pretax_income": "income_statement", "income_tax": "income_statement",
+    "net_income": "income_statement", "eps": "income_statement",
+    "cash_and_equivalents": "balance_sheet", "receivables": "balance_sheet",
+    "inventories": "balance_sheet", "current_assets": "balance_sheet",
+    "total_assets": "balance_sheet", "current_liabilities": "balance_sheet",
+    "total_liabilities": "balance_sheet", "total_equity": "balance_sheet",
+    "total_liabilities_equity": "balance_sheet",
+    "operating_cash_flow": "cash_flow", "investing_cash_flow": "cash_flow",
+    "financing_cash_flow": "cash_flow", "capital_expenditure": "cash_flow",
+    "depreciation_amortization": "cash_flow",
+}
+
+
+def _extract_page_values(
+    text: str, page_number: int, method: str, section: str = "unknown"
+) -> list[ExtractedValue]:
     lines = [re.sub(r"\s+", " ", item).strip(" |\t") for item in text.splitlines()]
     output: list[ExtractedValue] = []
     for index, line in enumerate(lines):
@@ -138,28 +170,37 @@ def _extract_page_values(text: str, page_number: int, method: str) -> list[Extra
         context = _normalise_line(line)
         if any(skip in context for skip in _SKIP_CONTEXT) and field not in ("eps",):
             continue
-        # A label-only row may have its numeric cells on the next line(s).
         candidates = [line]
         if not _NUM.search(line):
             candidates.extend(lines[index + 1:index + 3])
         numbers: list[float] = []
         for candidate in candidates:
             for match in _NUM.finditer(candidate):
-                value = _number(match.group(0))
+                token = match.group(0)
+                value = _number(token)
+                compact = token.strip().replace(" ", "").strip("()")
+                if compact.isdigit() and len(compact) == 4 and 1900 <= int(compact) <= 2100:
+                    continue
                 if value is not None:
                     numbers.append(value)
             if numbers:
                 break
         if not numbers:
             continue
-        # First numeric column is the latest/current period in common issuer layouts.
         output.append(ExtractedValue(
             field=field, label=DISPLAY_NAMES[field], value=numbers[0],
             page=page_number, source_line=line[:350],
             confidence="REVIEW" if method.startswith("OCR") else "CANDIDATE",
-            extraction_method=method,
+            extraction_method=method, section=section,
         ))
     return output
+
+
+def _candidate_rank(item: ExtractedValue) -> tuple[int, int, int]:
+    expected = _FIELD_SECTIONS.get(item.field, "unknown")
+    section_score = 2 if item.section == expected else (1 if item.section == "unknown" else 0)
+    method_score = 1 if item.confidence == "CANDIDATE" else 0
+    return section_score, method_score, -item.page
 
 
 def _ocr_pages(pdf_bytes: bytes, page_numbers: list[int]) -> dict[int, str]:
@@ -223,7 +264,18 @@ def extract_financial_statements_pdf(
 
     methods: dict[int, str] = {number: "PDF text / label match" for number in page_text}
     empty_pages = [number for number, text in page_text.items() if len(text.strip()) < 20]
-    ocr_targets = empty_pages[:MAX_OCR_PAGES] if enable_ocr else []
+    if enable_ocr and empty_pages:
+        early = empty_pages[:min(10, MAX_OCR_PAGES)]
+        remaining = empty_pages[len(early):]
+        slots = MAX_OCR_PAGES - len(early)
+        if slots > 0 and remaining:
+            positions = [round(i * (len(remaining) - 1) / max(slots - 1, 1)) for i in range(min(slots, len(remaining)))]
+            sampled = [remaining[pos] for pos in positions]
+        else:
+            sampled = []
+        ocr_targets = list(dict.fromkeys(early + sampled))[:MAX_OCR_PAGES]
+    else:
+        ocr_targets = []
     if ocr_targets:
         ocr_text = _ocr_pages(bytes(pdf_bytes), ocr_targets)
         for number, text in ocr_text.items():
@@ -233,9 +285,10 @@ def extract_financial_statements_pdf(
 
     extracted: dict[str, ExtractedValue] = {}
     for number, text in page_text.items():
-        for item in _extract_page_values(text, number, methods[number]):
+        section = _page_section(text)
+        for item in _extract_page_values(text, number, methods[number], section):
             current = extracted.get(item.field)
-            if current is None or (item.confidence != "REVIEW" and current.confidence == "REVIEW"):
+            if current is None or _candidate_rank(item) > _candidate_rank(current):
                 extracted[item.field] = item
 
     required_groups = {
@@ -264,7 +317,9 @@ def extract_financial_statements_pdf(
         "analyst_review_required": True,
         "notes": [
             "All extracted values are candidates. Verify the source page, reporting column, accounting basis, currency and scale.",
-            "The parser maps recognized English and Indonesian labels; issuer-specific layouts and footnotes may require manual mapping.",
+            "The parser prioritizes explicit primary-statement pages over note pages; verify issuer-specific layouts manually.",
+            "Four-digit reporting years are excluded from value candidates when they appear before monetary columns.",
+            "OCR samples early and distributed blank pages within the configured page budget; scanned statement pages may still require manual review.",
             "A blank or unrecognized field is not interpreted as zero.",
             "OCR output is lower confidence and must be checked against the original page image.",
         ],
