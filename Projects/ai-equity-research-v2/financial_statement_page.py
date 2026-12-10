@@ -31,6 +31,7 @@ def _export_excel(result, analysis):
         }]).to_excel(writer, sheet_name="Cover", index=False)
         pd.DataFrame(metrics).to_excel(writer, sheet_name="Extracted Statements", index=False)
         pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]).to_excel(writer, sheet_name="Ratios", index=False)
+        pd.DataFrame(analysis.get("ratio_details", [])).to_excel(writer, sheet_name="Ratio Input Audit", index=False)
         pd.DataFrame(analysis["accounting_checks"]).to_excel(writer, sheet_name="Accounting Checks", index=False)
         pd.DataFrame({"Missing fields": result["missing_fields"]}).to_excel(writer, sheet_name="Missing Fields", index=False)
         pd.DataFrame({"Review notes": result["notes"] + analysis["limitations"]}).to_excel(writer, sheet_name="Review Notes", index=False)
@@ -269,6 +270,13 @@ def render_financial_statement_analyzer():
 
     st.subheader("Financial ratios & cash-flow analysis")
     st.dataframe(pd.DataFrame([{"Metric": key, "Value": value} for key, value in analysis["ratios"].items()]), use_container_width=True, hide_index=True)
+    if analysis.get("ratio_warnings"):
+        for warning in analysis["ratio_warnings"]:
+            st.warning(warning)
+    with st.expander("Audit input rasio — angka pembilang, penyebut, dan halaman PDF", expanded=True):
+        st.caption("Setiap rasio ditelusuri ke angka mentah dan halaman sumber. Nilai ekstrem ditandai untuk pemeriksaan, bukan dianggap valid otomatis.")
+        if analysis.get("ratio_details"):
+            st.dataframe(pd.DataFrame(analysis["ratio_details"]), use_container_width=True, hide_index=True)
     st.subheader("Accounting consistency checks")
     if analysis["accounting_checks"]:
         st.dataframe(pd.DataFrame(analysis["accounting_checks"]), use_container_width=True, hide_index=True)
