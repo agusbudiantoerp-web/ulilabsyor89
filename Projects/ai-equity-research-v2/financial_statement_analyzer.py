@@ -396,7 +396,8 @@ def analyze_financial_statements(result: dict[str, Any]) -> dict[str, Any]:
     }
     ratio_details: list[dict[str, Any]] = []
     ratio_warnings: list[str] = []
-    thresholds = {"margin": 1000.0, "net_margin": 1000.0, "roa": 100.0, "roe": 1000.0}
+    # Extreme values usually indicate mismatched periods, units, or extracted source lines.
+    thresholds = {"margin": 100.0, "net_margin": 100.0, "roa": 100.0, "roe": 500.0}
     for label, (numerator, denominator, scale, kind) in ratio_specs.items():
         top, bottom = metrics.get(numerator), metrics.get(denominator)
         value = ratios.get(label)
@@ -406,7 +407,7 @@ def analyze_financial_statements(result: dict[str, Any]) -> dict[str, Any]:
             if kind in thresholds and abs(value) > thresholds[kind]:
                 warning = (
                     f"{label}={value:,.4f} exceeds the diagnostic threshold "
-                    f"({thresholds[kind]:,.0f}); verify extracted line items, period and scale."
+                    f"({thresholds[kind]:,.0f}%); verify extracted line items, period, unit and scale."
                 )
             if top.get("section") not in ("unknown", _FIELD_SECTIONS.get(numerator)) or bottom.get("section") not in ("unknown", _FIELD_SECTIONS.get(denominator)):
                 warning = (warning + " " if warning else "") + "One or both inputs came from an unexpected statement section."
