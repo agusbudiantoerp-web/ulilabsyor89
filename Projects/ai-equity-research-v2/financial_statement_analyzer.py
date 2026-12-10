@@ -170,11 +170,8 @@ def _extract_page_values(
         context = _normalise_line(line)
         if any(skip in context for skip in _SKIP_CONTEXT) and field not in ("eps",):
             continue
-        candidates = [line]
-        if not _NUM.search(line):
-            candidates.extend(lines[index + 1:index + 3])
         numbers: list[float] = []
-        for candidate in candidates:
+        for candidate in [line]:
             for match in _NUM.finditer(candidate):
                 token = match.group(0)
                 value = _number(token)
@@ -183,8 +180,20 @@ def _extract_page_values(
                     continue
                 if value is not None:
                     numbers.append(value)
-            if numbers:
-                break
+        # If the label row contains only reporting years, the table may place
+        # the actual amount cells on the following extracted text line.
+        if not numbers:
+            for candidate in lines[index + 1:index + 3]:
+                for match in _NUM.finditer(candidate):
+                    token = match.group(0)
+                    value = _number(token)
+                    compact = token.strip().replace(" ", "").strip("()")
+                    if compact.isdigit() and len(compact) == 4 and 1900 <= int(compact) <= 2100:
+                        continue
+                    if value is not None:
+                        numbers.append(value)
+                if numbers:
+                    break
         if not numbers:
             continue
         output.append(ExtractedValue(
@@ -269,7 +278,8 @@ def extract_financial_statements_pdf(
         remaining = empty_pages[len(early):]
         slots = MAX_OCR_PAGES - len(early)
         if slots > 0 and remaining:
-            positions = [round(i * (len(remaining) - 1) / max(slots - 1, 1)) for i in range(min(slots, len(remaining)))]
+            sample_count = min(slots, len(remaining))
+            positions = [round(i * (len(remaining) - 1) / max(sample_count - 1, 1)) for i in range(sample_count)]
             sampled = [remaining[pos] for pos in positions]
         else:
             sampled = []
