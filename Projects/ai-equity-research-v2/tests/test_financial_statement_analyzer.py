@@ -162,3 +162,11 @@ Net cash provided by financing activities 100
     assert result["metrics"]["investing_cash_flow"]["value"] == -300
     assert result["metrics"]["financing_cash_flow"]["value"] == 100
     assert result["statement_status"]["cash_flow"] == "AVAILABLE"
+
+
+
+def test_split_year_header_does_not_block_amounts_on_following_line():
+    values = _extract_page_values(
+        "Revenue 2025 2024\n10,000 9,000", 15, "PDF text / label match", "income_statement"
+    )
+    assert values[0].value == 10000
