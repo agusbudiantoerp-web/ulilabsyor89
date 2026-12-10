@@ -4,7 +4,7 @@ import pytest
 from pypdf import PdfWriter
 
 from financial_statement_analyzer import (
-    _number, analyze_financial_statements, extract_financial_statements_pdf,
+    _number, _extract_page_values, analyze_financial_statements, extract_financial_statements_pdf,
 )
 
 
@@ -118,3 +118,55 @@ def test_rejects_reports_above_1500_page_limit():
     writer.write(buffer)
     with pytest.raises(ValueError, match="1500 halaman"):
         extract_financial_statements_pdf(buffer.getvalue(), enable_ocr=False)
+
+
+
+def test_year_columns_are_not_mistaken_for_financial_values():
+    values = _extract_page_values(
+        "Revenue 2025 2024 10,000 9,000", 12, "PDF text / label match", "income_statement"
+    )
+    assert len(values) == 1
+    assert values[0].value == 10000
+    assert values[0].section == "income_statement"
+
+
+def test_primary_statement_page_is_preferred_over_earlier_note_page():
+    pdf = make_pdf("""Revenue 999
+Net income 888
+""")
+    from pypdf import PdfReader, PdfWriter
+    statement = make_pdf("""Consolidated Statements of Profit or Loss
+Revenue 100
+Net income 25
+""")
+    writer = PdfWriter()
+    for source in (pdf, statement):
+        reader = PdfReader(BytesIO(source))
+        writer.add_page(reader.pages[0])
+    output = BytesIO()
+    writer.write(output)
+    result = extract_financial_statements_pdf(output.getvalue(), enable_ocr=False)
+    assert result["metrics"]["revenue"]["value"] == 100
+    assert result["metrics"]["revenue"]["page"] == 2
+    assert result["metrics"]["net_income"]["value"] == 25
+
+
+def test_cash_flow_parser_recognizes_indonesian_and_us_variants():
+    pdf = make_pdf("""Laporan Arus Kas
+Arus kas neto dari aktivitas operasi 650
+Net cash used in investing activities (300)
+Net cash provided by financing activities 100
+""")
+    result = extract_financial_statements_pdf(pdf, enable_ocr=False)
+    assert result["metrics"]["operating_cash_flow"]["value"] == 650
+    assert result["metrics"]["investing_cash_flow"]["value"] == -300
+    assert result["metrics"]["financing_cash_flow"]["value"] == 100
+    assert result["statement_status"]["cash_flow"] == "AVAILABLE"
+
+
+
+def test_split_year_header_does_not_block_amounts_on_following_line():
+    values = _extract_page_values(
+        "Revenue 2025 2024\n10,000 9,000", 15, "PDF text / label match", "income_statement"
+    )
+    assert values[0].value == 10000
