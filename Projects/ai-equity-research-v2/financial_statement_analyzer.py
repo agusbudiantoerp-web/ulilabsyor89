@@ -382,8 +382,62 @@ def analyze_financial_statements(result: dict[str, Any]) -> dict[str, Any]:
         "Operating cash flow / Net income (x)": ratio("operating_cash_flow", "net_income", 1.0),
         "Free cash flow": round(float(fcf), 4) if fcf is not None else None,
     }
+    # Keep the arithmetic transparent and attach the exact extracted inputs.
+    # Extreme outputs are not silently treated as valid financial ratios.
+    ratio_specs = {
+        "Gross margin (%)": ("gross_profit", "revenue", 100.0, "margin"),
+        "Operating margin (%)": ("operating_income", "revenue", 100.0, "margin"),
+        "Net margin (%)": ("net_income", "revenue", 100.0, "net_margin"),
+        "ROA (%)": ("net_income", "total_assets", 100.0, "roa"),
+        "ROE (%)": ("net_income", "total_equity", 100.0, "roe"),
+        "Debt to equity (x)": ("total_liabilities", "total_equity", 1.0, "multiple"),
+        "Current ratio (x)": ("current_assets", "current_liabilities", 1.0, "multiple"),
+        "Operating cash flow / Net income (x)": ("operating_cash_flow", "net_income", 1.0, "multiple"),
+    }
+    ratio_details: list[dict[str, Any]] = []
+    ratio_warnings: list[str] = []
+    thresholds = {"margin": 1000.0, "net_margin": 1000.0, "roa": 100.0, "roe": 1000.0}
+    for label, (numerator, denominator, scale, kind) in ratio_specs.items():
+        top, bottom = metrics.get(numerator), metrics.get(denominator)
+        value = ratios.get(label)
+        status = "CHECK SOURCE"
+        warning = ""
+        if top and bottom and value is not None:
+            if kind in thresholds and abs(value) > thresholds[kind]:
+                warning = (
+                    f"{label}={value:,.4f} exceeds the diagnostic threshold "
+                    f"({thresholds[kind]:,.0f}); verify extracted line items, period and scale."
+                )
+            if top.get("section") not in ("unknown", _FIELD_SECTIONS.get(numerator)) or bottom.get("section") not in ("unknown", _FIELD_SECTIONS.get(denominator)):
+                warning = (warning + " " if warning else "") + "One or both inputs came from an unexpected statement section."
+            status = "REVIEW REQUIRED" if warning else "INPUTS TRACEABLE — VERIFY PDF"
+        else:
+            warning = "Insufficient or zero denominator; ratio not calculated."
+            status = "MISSING INPUT"
+        if warning and warning not in ratio_warnings:
+            ratio_warnings.append(warning)
+        ratio_details.append({
+            "Metric": label, "Calculated value": value,
+            "Numerator field": numerator, "Numerator value": top.get("value") if top else None,
+            "Numerator page": top.get("page") if top else None,
+            "Numerator source": top.get("source_line") if top else None,
+            "Denominator field": denominator, "Denominator value": bottom.get("value") if bottom else None,
+            "Denominator page": bottom.get("page") if bottom else None,
+            "Denominator source": bottom.get("source_line") if bottom else None,
+            "Status": status, "Diagnostic": warning,
+        })
+
+    if gross is not None and operating is not None and revenue not in (None, 0):
+        gross_margin = ratios.get("Gross margin (%)")
+        operating_margin = ratios.get("Operating margin (%)")
+        if gross_margin is not None and operating_margin is not None and gross_margin >= 0 and operating_margin > gross_margin:
+            ratio_warnings.append(
+                "Operating margin exceeds gross margin. This is unusual for a conventional non-financial income statement; verify gross profit, operating income and revenue against the same reporting column."
+            )
+
     return {
-        "ratios": ratios, "accounting_checks": checks,
+        "ratios": ratios, "ratio_details": ratio_details,
+        "ratio_warnings": ratio_warnings, "accounting_checks": checks,
         "status": "REVIEW REQUIRED",
         "limitations": [
             "ROA and ROE use reported period-end assets/equity when average balances are unavailable.",
