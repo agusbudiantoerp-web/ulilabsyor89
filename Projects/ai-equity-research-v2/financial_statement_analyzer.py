@@ -67,7 +67,7 @@ DISPLAY_NAMES = {
     "depreciation_amortization": "Depreciation & Amortization / Penyusutan",
 }
 
-_NUM = re.compile(r"(?<![A-Za-z])\(?-?\s*\d[\d., ]*(?:\s*\))?(?![A-Za-z])")
+_NUM = re.compile(r"(?<![A-Za-z0-9])\(?-?\s*(?:\d{1,3}(?:[., ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?:\s*\))?(?![A-Za-z0-9])")
 _SKIP_CONTEXT = ("per share", "per saham", "weighted average", "rata-rata tertimbang", "percentage", "persentase")
 
 
