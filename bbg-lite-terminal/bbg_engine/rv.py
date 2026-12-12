@@ -39,8 +39,34 @@ def to_cur(v, cur_from, cur_to):
     return v / a * b if a == a and b == b else v
 
 def _px(t, period="5y"):
+    """Ambil harga penutupan dengan indeks tanggal yang tervalidasi.
+
+    Cache lama/provider dapat mengembalikan index non-datetime; normalisasi di
+    batas modul agar seluruh analisis time-series menerima DatetimeIndex.
+    """
     h = yf_history(t, period=period)
-    return h["Close"].dropna() if not h.empty else pd.Series(dtype=float)
+    if h is None or not hasattr(h, "empty") or h.empty:
+        return pd.Series(dtype=float, name=t)
+    try:
+        close = h["Close"] if isinstance(h, pd.DataFrame) and "Close" in h.columns else h
+        if isinstance(close, pd.DataFrame):
+            close = close.iloc[:, 0] if close.shape[1] else pd.Series(dtype=float)
+        s = pd.Series(close).copy()
+        dates = pd.to_datetime(s.index, errors="coerce", utc=True)
+        valid = ~pd.isna(dates)
+        if not valid.any():
+            warn(f"RV {t}: indeks harga bukan tanggal yang valid")
+            return pd.Series(dtype=float, name=t)
+        s = s.loc[valid]
+        dates = dates[valid].tz_convert(None)
+        s.index = pd.DatetimeIndex(dates)
+        s = pd.to_numeric(s, errors="coerce").dropna()
+        s = s[~s.index.duplicated(keep="last")].sort_index()
+        s.name = t
+        return s
+    except Exception as e:
+        warn(f"RV {t}: gagal normalisasi histori harga ({e})")
+        return pd.Series(dtype=float, name=t)
 
 def _step(points: pd.Series, idx: pd.DatetimeIndex, lag_days=45) -> pd.Series:
     if points is None or points.dropna().empty: return pd.Series(np.nan, index=idx)
@@ -99,11 +125,36 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
     return d
 
 # ----------------------------------------------------------------------------- comps
+def _weekly_returns(ticker: str, years=2) -> pd.Series:
+    """Weekly returns dengan index datetime; hasil kosong bila histori tidak layak."""
+    px = _px(ticker, f"{years}y")
+    if px.empty or not isinstance(px.index, pd.DatetimeIndex):
+        return pd.Series(dtype=float, name=ticker)
+    try:
+        weekly = px.resample("W-FRI").last().dropna()
+        returns = weekly.pct_change().replace([np.inf, -np.inf], np.nan).dropna()
+        returns.name = ticker
+        return returns
+    except (TypeError, ValueError, AttributeError) as e:
+        warn(f"RV correlation {ticker}: histori mingguan tidak tersedia ({e})")
+        return pd.Series(dtype=float, name=ticker)
+
+
 def peer_correlation(subject: str, comps: list[str], years=2) -> dict[str, float]:
-    s = _px(subject, f"{years}y").resample("W").last().pct_change(); out = {}
-    for c in comps:
-        x = _px(c, f"{years}y").resample("W").last().pct_change()
-        out[c] = float(s.corr(x)) if len(x.dropna()) > 20 else np.nan
+    """Korelasi return mingguan; peer bermasalah dilewati tanpa menggagalkan halaman RV."""
+    out: dict[str, float] = {}
+    subject_returns = _weekly_returns(subject, years)
+    for ticker in comps:
+        peer_returns = _weekly_returns(ticker, years)
+        if subject_returns.empty or peer_returns.empty:
+            out[ticker] = np.nan
+            continue
+        aligned = pd.concat([subject_returns, peer_returns], axis=1, join="inner").dropna()
+        if len(aligned) < 20:
+            out[ticker] = np.nan
+            continue
+        corr = aligned.iloc[:, 0].corr(aligned.iloc[:, 1])
+        out[ticker] = float(corr) if pd.notna(corr) and np.isfinite(corr) else np.nan
     return out
 
 def choose_comps(subject, source="BICS Best Fit (Algo)", region="Local", custom: list[str] | None = None, min_mcap=0.0, cur="IDR", max_n=10) -> list[str]:
