@@ -549,6 +549,9 @@ with tab_cv_jobs:
                         added += 1
                 st.session_state.application_tracker = tracker
                 st.success(f"{added} lowongan ditambahkan ke tracker.")
+            with st.expander("Lihat strategi melamar dan penjelasan semantic matching"):
+                strategy_cols = [c for c in ["Posisi", "Perusahaan", "Strategi Melamar", "Tindakan Berikutnya", "Rencana Aksi", "Konsep Relevan", "Gap Konsep", "Cakupan Semantik (%)", "Peran Jembatan Finance", "Bukti Transferable"] if c in finder_results.columns]
+                st.dataframe(finder_results[strategy_cols], hide_index=True, use_container_width=True)
             st.download_button(
                 "⬇️ Unduh hasil rekomendasi CSV",
                 data=finder_results.to_csv(index=False).encode("utf-8-sig"),
