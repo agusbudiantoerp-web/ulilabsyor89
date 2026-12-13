@@ -696,3 +696,40 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
         "Indikasi Sertifikasi": ", ".join(req["certification_or_license_signals"]) or "Tidak terbaca",
     })
     return result
+
+
+# Final scoring entry point: one base calculation plus one requirement analysis.
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _score_job_base(job, profile, preferred_track, preferred_location, priority_weights)
+    req = analyze_job_requirements(job, profile)
+    description = str(job.get("Deskripsi", job.get("Description", "")) or "")
+    title = str(job.get("Posisi", "") or "")
+    company = str(job.get("Perusahaan", "") or "")
+    location = str(job.get("Lokasi", "") or "")
+    quality_flags = []
+    if not description.strip(): quality_flags.append("Deskripsi tidak tersedia")
+    if not company.strip() or company == "Tidak disebutkan": quality_flags.append("Perusahaan tidak tercantum")
+    if not location.strip() or location == "Tidak disebutkan": quality_flags.append("Lokasi belum jelas")
+    if not job.get("Link"): quality_flags.append("Tautan lowongan tidak tersedia")
+    posting_text = _norm(title + " " + description)
+    closed_terms = ("expired", "closed", "no longer accepting", "lowongan ditutup", "sudah ditutup")
+    possibly_closed = any(term in posting_text for term in closed_terms)
+    result.update({
+        "Kualitas Data Lowongan": "Perlu verifikasi" if quality_flags else "Informasi dasar tersedia",
+        "Catatan Kualitas": "; ".join(quality_flags) if quality_flags else "Tetap verifikasi pada sumber asli.",
+        "Potensi Sudah Ditutup": "Periksa segera" if possibly_closed else "Tidak terdeteksi dari teks",
+        "Status Persyaratan": req["requirement_assessment"],
+        "Sinyal Skill Wajib": ", ".join(req["required_skill_signals"]) or "-",
+        "Skill Preferensi": ", ".join(req["preferred_skill_signals"]) or "-",
+        "Bukti CV untuk Syarat": ", ".join(req["matched_required_evidence"]) or "-",
+        "Syarat Belum Terverifikasi": ", ".join(req["unverified_required_evidence"]) or "-",
+        "Cakupan Bukti Syarat (%)": req["requirement_coverage"] if req["requirement_coverage"] is not None else "N/A",
+        "Indikasi Pendidikan": ", ".join(req["degree_or_education_signals"]) or "Tidak terbaca",
+        "Indikasi Sertifikasi": ", ".join(req["certification_or_license_signals"]) or "Tidak terbaca",
+        "Tindakan Disarankan": (
+            "Konfirmasi status lowongan terlebih dahulu" if possibly_closed else
+            "Periksa syarat wajib, pendidikan, sertifikasi, dan lokasi" if quality_flags or req["unverified_required_evidence"] else
+            "Tinjau keseluruhan deskripsi dan pertimbangkan melamar"
+        ),
+    })
+    return result
