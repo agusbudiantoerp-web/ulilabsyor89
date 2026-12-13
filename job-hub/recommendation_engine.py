@@ -22,10 +22,11 @@ ROLE_CATALOG = {
         "Project Construction Manager", "Civil Superintendent",
     ],
     "Investment & Finance (career transition)": [
-        "Mining Finance Analyst", "Mining Commercial Analyst", "Cost Control Analyst",
-        "Project Controls Analyst", "FP&A Analyst", "Investment Operations Analyst",
-        "Junior Equity Research Analyst", "Financial Analyst", "Investment Analyst",
-        "Corporate Finance Analyst", "Research Associate", "Investment Associate",
+        "Mining Finance Analyst", "Investment Operations Analyst",
+        "Junior Equity Research Analyst", "Investment Analyst",
+        "Corporate Finance Analyst", "Mining Commercial Analyst",
+        "Cost Control Analyst", "Project Controls Analyst", "FP&A Analyst",
+        "Financial Analyst", "Research Associate", "Investment Associate",
     ],
 }
 
