@@ -392,7 +392,7 @@ with tab_cv_jobs:
         preferred_track = st.selectbox(
             "Preferensi karier Anda",
             list(ROLE_PROFILES),
-            index=list(ROLE_PROFILES).index(track),
+            index=list(ROLE_PROFILES).index("Investment & Finance (career transition)"),
             key="finder_preferred_track",
         )
         finder_location = st.text_input("Lokasi pekerjaan yang diinginkan", value=location, key="finder_location")
@@ -405,9 +405,9 @@ with tab_cv_jobs:
         st.markdown("**Bobot preferensi karier Anda**")
         st.caption("Atur prioritas pribadi. Bobot 5 berarti sangat diprioritaskan; 1 berarti prioritas rendah. Engine tetap memeriksa bukti keterampilan pada CV.")
         w1, w2, w3 = st.columns(3)
-        mining_weight = w1.slider("Mining / Operasional", 1, 5, 5, key="pref_mining")
-        construction_weight = w2.slider("Konstruksi / Sipil", 1, 5, 4, key="pref_construction")
-        finance_weight = w3.slider("Finance / Investment", 1, 5, 3, key="pref_finance")
+        mining_weight = w1.slider("Mining / Operasional", 1, 5, 4, key="pref_mining")
+        construction_weight = w2.slider("Konstruksi / Sipil", 1, 5, 3, key="pref_construction")
+        finance_weight = w3.slider("Finance / Investment", 1, 5, 5, key="pref_finance")
         preference_weights = {
             "Mining & Operations Leadership": mining_weight,
             "Construction & Civil Project Management": construction_weight,
