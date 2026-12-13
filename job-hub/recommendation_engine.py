@@ -1528,15 +1528,18 @@ def build_application_followup_queue(rows, today=None):
         follow_raw = str(row.get("Tanggal Tindak Lanjut", "") or "").strip()
         due = None
         source = "Belum dijadwalkan"
-        for raw, label in ((follow_raw, "Tanggal tindak lanjut kandidat"), (applied_raw, "Estimasi 7 hari setelah melamar")):
-            if raw:
-                try:
-                    parsed = date.fromisoformat(raw[:10])
-                    due = parsed if label.startswith("Tanggal") else parsed + timedelta(days=7)
-                    source = label
-                    break
-                except ValueError:
-                    continue
+        if follow_raw:
+            try:
+                due = date.fromisoformat(follow_raw[:10])
+                source = "Tanggal tindak lanjut kandidat"
+            except ValueError:
+                due = None
+        if due is None and applied_raw:
+            try:
+                due = date.fromisoformat(applied_raw[:10]) + timedelta(days=7)
+                source = "Estimasi 7 hari setelah melamar"
+            except ValueError:
+                due = None
         if due is None and status.lower() in {"applied", "hr screening", "interview", "technical test"}:
             urgency = "Jadwalkan tindak lanjut"
             days = None
@@ -1553,3 +1556,44 @@ def build_application_followup_queue(rows, today=None):
         })
     order = {"Terlambat": 0, "Hari ini": 1, "Dalam 3 hari": 2, "Jadwalkan tindak lanjut": 3, "Lengkapi tanggal / rencana": 4, "Terjadwal": 5}
     return sorted(output, key=lambda x: (order.get(x["Prioritas Follow-up"], 9), x["Tanggal Tindak Lanjut"] or "9999-99-99"))
+
+
+# --- Evidence-based interview competency pack (v10) -------------------------
+def build_interview_competency_pack(job, profile):
+    """Generate role-specific prompts and answer evidence checks, not fabricated answers."""
+    semantic = semantic_job_match(job, profile)
+    requirements = analyze_job_requirements(job, profile)
+    track = semantic.get("semantic_track") or "General"
+    gaps = semantic.get("semantic_gaps", [])
+    overlap = semantic.get("semantic_overlap", [])
+    prompts = [
+        {"area": "Pengalaman dan konteks", "question": "Ceritakan satu pekerjaan paling relevan dengan tanggung jawab posisi ini. Apa konteks, tanggung jawab pribadi, tindakan, dan hasil yang dapat diverifikasi?", "evidence": "Siapkan contoh nyata, periode, lingkup tanggung jawab, dan hasil yang memang dapat dibuktikan."},
+        {"area": "Problem solving", "question": "Ceritakan masalah operasional atau proyek yang paling menantang. Bagaimana Anda menganalisis penyebab dan memilih tindakan?", "evidence": "Siapkan kronologi, data sebelum/sesudah jika tersedia, peran pribadi, dan pembelajaran."},
+        {"area": "Leadership", "question": "Bagaimana Anda menyelaraskan tim, target, keselamatan, biaya, dan kualitas ketika terjadi tekanan pekerjaan?", "evidence": "Bedakan keputusan pribadi dari hasil kerja tim; jangan mengarang ukuran tim atau angka."}
+    ]
+    if track == "Investment & Finance (career transition)":
+        prompts.extend([
+            {"area": "Financial statements", "question": "Bagaimana laba bersih terhubung ke arus kas operasi, dan mengapa kenaikan laba tidak selalu berarti kas meningkat?", "evidence": "Jelaskan depresiasi, piutang, persediaan, utang usaha, dan item nonkas dengan contoh sederhana."},
+            {"area": "Industry-to-finance bridge", "question": "Bagaimana pengalaman operasional mining/konstruksi membantu Anda memahami biaya, produktivitas, modal kerja, dan risiko bisnis?", "evidence": "Gunakan contoh pengalaman aktual; jangan menyebutnya sebagai pengalaman equity research."},
+            {"area": "Investment analysis", "question": "Jika diminta menganalisis emiten, bagaimana Anda memulai dari model bisnis, laporan keuangan, risiko, valuasi, hingga tesis investasi?", "evidence": "Jika belum pernah membuat riset profesional, jelaskan kerangka belajar dan contoh analisis mandiri secara jujur."}
+        ])
+    elif track == "Mining & Operations Leadership":
+        prompts.extend([
+            {"area": "Production control", "question": "Bagaimana Anda memonitor rencana produksi, produktivitas alat, hambatan operasi, dan deviasi target?", "evidence": "Siapkan KPI yang benar-benar pernah Anda gunakan dan contoh tindakan koreksi."},
+            {"area": "Safety and risk", "question": "Ceritakan bagaimana Anda menangani risiko keselamatan atau kondisi operasi yang tidak sesuai standar.", "evidence": "Jelaskan proses eskalasi, kontrol, dan hasil yang dapat dibuktikan."}
+        ])
+    elif track == "Construction & Civil Project Management":
+        prompts.extend([
+            {"area": "Project controls", "question": "Bagaimana Anda mengendalikan progres, biaya, mutu, perubahan pekerjaan, dan risiko keterlambatan proyek?", "evidence": "Siapkan contoh baseline, pelaporan progres, isu lapangan, dan keputusan yang pernah Anda ambil."},
+            {"area": "Commercial and contract", "question": "Bagaimana Anda menangani perubahan lingkup, koordinasi subkontraktor, atau isu komersial proyek?", "evidence": "Gunakan contoh kontrak/proyek yang boleh Anda ceritakan tanpa membuka informasi rahasia."}
+        ])
+    return {
+        "target_role": job.get("Posisi", "Posisi target"),
+        "track": track,
+        "matched_concepts": overlap,
+        "concept_gaps": gaps[:8],
+        "unverified_requirements": requirements.get("unverified_required_evidence", []),
+        "questions": prompts,
+        "answer_framework": ["Situation: konteks dan tantangan", "Task: tanggung jawab pribadi", "Action: tindakan spesifik yang Anda lakukan", "Result: hasil yang dapat dibuktikan dan pembelajaran"],
+        "guardrail": "Ini adalah pertanyaan latihan dan kerangka jawaban. Sistem tidak menulis pengalaman, angka pencapaian, sertifikasi, atau jawaban faktual atas nama kandidat."
+    }
