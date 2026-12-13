@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning, rank_employer_targets, build_application_brief
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -494,6 +494,43 @@ with tab_cv_jobs:
         with st.expander("Roadmap pengembangan 6–12 bulan untuk finance & investment"):
             st.caption("Roadmap ini mengikuti prioritas transisi finance; hasilnya berupa artefak portofolio, bukan klaim pengalaman kerja.")
             st.dataframe(pd.DataFrame(positioning["finance_roadmap"], columns=["Periode", "Fokus", "Bukti hasil"]), hide_index=True, use_container_width=True)
+
+        with st.expander("Recruiter Intelligence — prioritas perusahaan berdasarkan lowongan yang ditemukan"):
+            st.caption("Hanya perusahaan yang benar-benar muncul pada hasil pencarian. Skor mengukur relevansi sektor, preferensi jalur, dan kelengkapan informasi lowongan; bukan reputasi perusahaan atau peluang diterima.")
+            employer_targets = rank_employer_targets(
+                st.session_state.get("cv_finder_results", pd.DataFrame()).to_dict("records"),
+                candidate_profile, preferred_track, preference_weights, top_n=20
+            ) if not st.session_state.get("cv_finder_results", pd.DataFrame()).empty else []
+            if employer_targets:
+                st.dataframe(pd.DataFrame(employer_targets), hide_index=True, use_container_width=True)
+            else:
+                st.info("Daftar prioritas perusahaan akan muncul setelah pencarian lowongan menghasilkan nama perusahaan.")
+        with st.expander("Application Brief Builder — persiapan lamaran per posisi"):
+            brief_source = st.session_state.get("cv_finder_results", pd.DataFrame())
+            if not brief_source.empty:
+                brief_labels = [
+                    f"{row.get('Posisi', 'Posisi')} | {row.get('Perusahaan', 'Perusahaan')}"
+                    for _, row in brief_source.iterrows()
+                ]
+                selected_brief_label = st.selectbox("Pilih lowongan untuk menyiapkan brief", brief_labels, key="application_brief_job")
+                selected_brief_index = brief_labels.index(selected_brief_label)
+                selected_brief_job = brief_source.iloc[selected_brief_index].to_dict()
+                application_brief = build_application_brief(
+                    selected_brief_job, candidate_profile,
+                    selected_brief_job.get("Skor Prioritas Final"), preferred_track
+                )
+                st.write("**Ringkasan CV awal**")
+                st.write(application_brief["cv_summary_draft"])
+                st.write("**Kata kunci yang didukung CV:** " + (", ".join(application_brief["keywords_supported_by_cv"]) or "Belum terdeteksi"))
+                st.write("**Konsep pekerjaan yang perlu dijawab:** " + (", ".join(application_brief["concepts_to_address"]) or "Tidak ada gap konsep yang terdeteksi"))
+                st.write("**Persyaratan wajib yang perlu klarifikasi:** " + (", ".join(application_brief["required_evidence_to_clarify"]) or "Tidak ada sinyal persyaratan wajib yang belum terverifikasi"))
+                st.markdown("**Checklist sebelum mengirim lamaran**")
+                for checklist_item in application_brief["application_checklist"]:
+                    st.write("• " + checklist_item)
+                st.caption(application_brief["guardrail"])
+            else:
+                st.info("Application brief tersedia setelah lowongan ditemukan.")
+
         preferred_role_for_links = st.selectbox("Jabatan untuk pencarian di job board", candidate_profile["recommended_roles"], key="finder_manual_role")
         manual_links = search_links(preferred_role_for_links, finder_location)
         manual_cols = st.columns(3)
