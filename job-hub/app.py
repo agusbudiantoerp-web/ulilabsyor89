@@ -519,6 +519,9 @@ with tab_cv_jobs:
                     selected_brief_job, candidate_profile,
                     selected_brief_job.get("Skor Prioritas Final"), preferred_track
                 )
+                st.metric("Skor kesiapan aplikasi", f"{application_brief['application_readiness_score']}/100", help="Skor heuristik gabungan kecocokan, bukti persyaratan, dan kualitas listing; bukan peluang diterima.")
+                st.write("**Prioritas aplikasi:** " + application_brief["application_priority"])
+                st.caption(application_brief["readiness_note"])
                 st.write("**Ringkasan CV awal**")
                 st.write(application_brief["cv_summary_draft"])
                 st.write("**Kata kunci yang didukung CV:** " + (", ".join(application_brief["keywords_supported_by_cv"]) or "Belum terdeteksi"))
