@@ -5,9 +5,13 @@ search deep-links; it does not scrape sites that prohibit scraping.
 """
 from urllib.parse import quote_plus
 
+from io import BytesIO
+import re
+
 import pandas as pd
 import requests
 import streamlit as st
+from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
 
@@ -155,10 +159,54 @@ def fit_score(record, keywords):
     return score
 
 
+def extract_cv_text(upload):
+    """Extract text from PDF, DOCX, or TXT without storing the original file."""
+    name = upload.name.lower()
+    raw = upload.getvalue()
+    if name.endswith(".txt"):
+        return raw.decode("utf-8", errors="replace")
+    if name.endswith(".docx"):
+        document = Document(BytesIO(raw))
+        paragraphs = [p.text for p in document.paragraphs if p.text.strip()]
+        for table in document.tables:
+            for row in table.rows:
+                paragraphs.append(" | ".join(cell.text for cell in row.cells))
+        return "\\n".join(paragraphs)
+    if name.endswith(".pdf"):
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(BytesIO(raw))
+            return "\\n".join(page.extract_text() or "" for page in reader.pages)
+        except ImportError:
+            raise ValueError("Pembaca PDF belum terpasang. Tambahkan pypdf ke requirements.txt.")
+    raise ValueError("Format file belum didukung. Gunakan PDF, DOCX, atau TXT.")
+
+
+def call_ai(system_prompt, user_prompt, api_key, model="gpt-4o-mini"):
+    """Optional OpenAI API integration; no key means AI generation is unavailable."""
+    if not api_key:
+        raise ValueError("OPENAI_API_KEY belum diatur di Streamlit Secrets.")
+    response = requests.post(
+        "https://api.openai.com/v1/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={"model": model, "temperature": 0.3,
+              "messages": [{"role": "system", "content": system_prompt},
+                           {"role": "user", "content": user_prompt}]},
+        timeout=60,
+    )
+    response.raise_for_status()
+    return response.json()["choices"][0]["message"]["content"]
+
+
+def keyword_match(text, keywords):
+    lower = text.lower()
+    return [word for word in keywords if word.lower() in lower]
+
+
 def init_state():
     if "job_results" not in st.session_state:
         st.session_state.job_results = pd.DataFrame()
-    if "application_tracker" not in st.session_state:
+    if "cv_text" not in st.session_state:\n        st.session_state.cv_text = ""\n    if "application_tracker" not in st.session_state:
         st.session_state.application_tracker = pd.DataFrame(columns=[
             "Posisi", "Perusahaan", "Lokasi", "Sumber", "Status", "Tanggal Lamar",
             "Kontak/HR", "Tindak Lanjut", "Link",
@@ -187,7 +235,7 @@ with st.sidebar:
     search_button = st.button("🔎 Cari lowongan", type="primary", use_container_width=True)
     st.caption("Data API di-cache 15 menit. Situs yang tidak menyediakan API dibuka melalui pencarian resmi.")
 
-tab_search, tab_tracker, tab_strategy = st.tabs(["🔎 Pencarian peluang", "📌 Application tracker", "🧭 Strategi karier"])
+tab_search, tab_cv, tab_match, tab_letter, tab_interview, tab_tracker, tab_dashboard, tab_strategy = st.tabs(["🔎 Pencarian", "📄 AI CV Analyzer", "🎯 AI Job Matching", "✉️ Cover Letter", "🎤 Interview Prep", "📌 Tracker", "📊 Pipeline Dashboard", "🧭 Strategi"])
 
 with tab_search:
     st.subheader("Pencarian lintas sumber")
