@@ -35,7 +35,7 @@ ROLE_PROFILES = {
     },
     "Investment & Finance (career transition)": {
         "query": "Investment Analyst",
-        "queries": ["Investment Analyst", "Equity Research Analyst", "Investment Operations", "Financial Analyst"],
+        "queries": ["Mining Finance Analyst", "Cost Control Analyst", "Project Controls Analyst", "Investment Operations Analyst", "Junior Equity Research Analyst", "Financial Analyst"],
         "keywords": ["investment", "equity research", "financial analyst", "portfolio", "capital market", "valuation", "corporate finance", "research analyst"],
         "description": "Jalur transisi. Prioritaskan associate/junior analyst, investment operations, dan peran yang menerima kandidat lintas industri.",
     },
@@ -413,13 +413,13 @@ with tab_cv_jobs:
             "Construction & Civil Project Management": construction_weight,
             "Investment & Finance (career transition)": finance_weight,
         }
-        candidate_profile = extract_candidate_profile(finder_cv, preferred_track, preference_weights)
+        candidate_context = {\n            "declared_experience_years": 7,\n            "background_tracks": [\n                "Mining & Operations Leadership",\n                "Construction & Civil Project Management",\n            ],\n            "career_goal": "Membangun karier sebagai investment professional; terbuka pada peran finance yang memanfaatkan pengalaman mining dan konstruksi.",\n        }\n        candidate_profile = extract_candidate_profile(\n            finder_cv, preferred_track, preference_weights, candidate_context\n        )
         st.markdown("**Profil kandidat yang terdeteksi**")
         p1, p2, p3 = st.columns(3)
         p1.metric("Skill/kompetensi terdeteksi", len(candidate_profile["skills"]))
         p2.metric("Estimasi pengalaman terdeteksi", f"{candidate_profile['years_detected']} tahun" if candidate_profile["years_detected"] else "Belum terbaca")
-        p3.metric("Jalur yang dipertimbangkan", len(candidate_profile["tracks"]))
-        st.write("**Jalur dari CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi di atas."))
+        p3.metric("Status transisi finance", candidate_profile["finance_readiness"])
+        st.write("**Jalur yang didukung bukti CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi dan latar belakang yang Anda nyatakan."))\n        st.write("**Latar belakang yang Anda nyatakan:** Mining/operasional dan konstruksi/sipil; sekitar 7 tahun pengalaman yang digunakan sebagai konteks senioritas, bukan sebagai bukti skill CV.")\n        st.info(candidate_profile["transition_note"])\n        if candidate_profile["transferable_skills"]:\n            st.write("**Kompetensi lintas industri yang dapat dijembatani ke finance:** " + ", ".join(candidate_profile["transferable_skills"].values()))
         st.write("**Prioritas pilihan Anda:** " + " · ".join(f"{name} ({weight}/5)" for name, weight in sorted(preference_weights.items(), key=lambda item: item[1], reverse=True)))
         st.write("**Jalur yang dianalisis:** " + " · ".join(candidate_profile["tracks"]))
         if candidate_profile["skills"]:
@@ -468,7 +468,7 @@ with tab_cv_jobs:
             a.metric("Lowongan ditemukan", len(finder_results))
             b.metric("Prioritas tinggi", int((finder_results["Rekomendasi"] == "Prioritas tinggi").sum()))
             c.metric("Sumber terjangkau", finder_results["Sumber"].nunique())
-            st.info("Skor Gabungan memadukan bukti CV (40%), prioritas pribadi (30%), kecocokan jabatan (20%), dan lokasi (10%); ini alat pemeringkatan awal, bukan probabilitas diterima. Periksa kualifikasi wajib, lokasi, gaji, dan status lowongan pada halaman perusahaan.")
+            st.info("Skor Gabungan: bukti kompetensi CV (35%), prioritas pribadi (25%), kecocokan jabatan (20%), senioritas (10%), dan lokasi (10%). Ini alat pemeringkatan, bukan probabilitas diterima. Skill yang belum terbukti di CV bukan berarti Anda tidak memilikinya. Periksa kualifikasi wajib, lokasi, gaji, dan status lowongan pada halaman perusahaan.")
             view = finder_results.copy()
             view.insert(0, "Pilih", False)
             chosen = st.data_editor(
