@@ -55,3 +55,10 @@ The result table links to the source job page (shown as **Buka / Apply**) and se
 - Review every AI-generated claim before using it in an application; the system must not invent qualifications or achievements.
 - The tracker currently lives in Streamlit session state. Export its CSV regularly; durable cross-session storage requires a database integration.
 - Scanned/image-only PDFs require OCR before text analysis.
+
+
+## Career pathway and recommendation quality layer (v2)
+
+The engine now builds a staged career pathway based on the selected priority track. For finance/investment, it distinguishes bridge roles (mining finance/commercial, cost control, project controls), transition roles (FP&A, financial analyst, investment operations), and target roles (junior equity research, investment analyst, research associate). It also generates practical development priorities, while keeping missing CV evidence separate from candidate capability.
+
+Job results include additional review signals: listing data quality, missing description/company/location/link, possible closed-status wording, whether mandatory-requirement language is present, transition context, and a suggested next action. These are review prompts, not automatic rejection rules. Always verify the live posting and eligibility on the employer's site.
