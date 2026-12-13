@@ -11,6 +11,8 @@ import re
 import pandas as pd
 import requests
 import streamlit as st
+
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -378,6 +380,110 @@ with tab_cv:
     if st.session_state.get("cv_ai_review"):
         st.markdown(st.session_state.cv_ai_review)
     st.info("Pemeriksaan lokal bersifat heuristik, bukan skor ATS perusahaan atau jaminan lolos seleksi.")
+
+
+with tab_cv_jobs:
+    st.subheader("CV Job Finder — rekomendasi lowongan berbasis CV")
+    st.caption("Engine menggabungkan bukti keterampilan dari CV, jalur karier pilihan Anda, dan kecocokan jabatan/lokasi. Skor bersifat heuristik dan dapat dijelaskan.")
+    finder_cv = st.session_state.cv_text
+    if not finder_cv.strip():
+        st.warning("Mulai dengan mengunggah CV di tab AI CV Analyzer. Setelah CV terbaca, kembali ke menu ini.")
+    else:
+        preferred_track = st.selectbox(
+            "Preferensi karier Anda",
+            list(ROLE_PROFILES),
+            index=list(ROLE_PROFILES).index(track),
+            key="finder_preferred_track",
+        )
+        finder_location = st.text_input("Lokasi pekerjaan yang diinginkan", value=location, key="finder_location")
+        finder_sources = st.multiselect(
+            "Sumber lowongan yang dicari",
+            ["Jooble", "Remotive", "RemoteOK", "Arbeitnow"],
+            default=["Jooble", "Remotive", "RemoteOK"],
+            key="finder_sources",
+        )
+        candidate_profile = extract_candidate_profile(finder_cv, preferred_track)
+        st.markdown("**Profil kandidat yang terdeteksi**")
+        p1, p2, p3 = st.columns(3)
+        p1.metric("Skill/kompetensi terdeteksi", len(candidate_profile["skills"]))
+        p2.metric("Estimasi pengalaman terdeteksi", f"{candidate_profile['years_detected']} tahun" if candidate_profile["years_detected"] else "Belum terbaca")
+        p3.metric("Jalur yang dipertimbangkan", len(candidate_profile["tracks"]))
+        st.write("**Jalur gabungan:** " + " · ".join(candidate_profile["tracks"]))
+        if candidate_profile["skills"]:
+            st.write("**Kompetensi dari CV:** " + ", ".join(x.replace("_", " ").title() for x in candidate_profile["skills"]))
+        st.write("**Jabatan target yang disarankan:** " + " · ".join(candidate_profile["recommended_roles"][:8]))
+        st.caption("Rekomendasi menggabungkan preferensi Anda dengan bukti CV. Jalur finance tetap ditampilkan sebagai jalur transisi bila kompetensinya muncul di CV atau dipilih.")
+        if st.button("🔎 Cari lowongan berdasarkan CV", type="primary", key="cv_finder_search"):
+            queries = build_search_queries(candidate_profile, preferred_track, max_queries=6)
+            fetchers = {
+                "Jooble": lambda q: fetch_jooble(q, finder_location, jooble_key) if jooble_key else (_ for _ in ()).throw(ValueError("JOOBLE_API_KEY belum diatur.")),
+                "Remotive": lambda q: fetch_remotive(q),
+                "RemoteOK": lambda q: fetch_remoteok(q),
+                "Arbeitnow": lambda q: fetch_arbeitnow(q),
+            }
+            collected, errors = [], []
+            with st.spinner(f"Mencari lowongan dari {len(finder_sources)} sumber dan {len(queries)} variasi jabatan..."):
+                for source in finder_sources:
+                    for search_query in queries:
+                        try:
+                            collected.extend(fetchers[source](search_query))
+                        except Exception as exc:
+                            errors.append(f"{source} · {search_query}: {type(exc).__name__} — {exc}")
+            if collected:
+                unique = pd.DataFrame(collected).drop_duplicates(subset=["Posisi", "Perusahaan", "Link"])
+                ranked = rank_jobs(unique.to_dict("records"), candidate_profile, preferred_track, finder_location)
+                st.session_state.cv_finder_results = pd.DataFrame(ranked)
+                st.session_state.cv_finder_errors = errors
+            else:
+                st.session_state.cv_finder_results = pd.DataFrame()
+                st.session_state.cv_finder_errors = errors
+            st.session_state.cv_finder_queries = queries
+
+        for error in st.session_state.get("cv_finder_errors", [])[:8]:
+            st.warning(error)
+        finder_results = st.session_state.get("cv_finder_results", pd.DataFrame())
+        if not finder_results.empty:
+            a, b, c = st.columns(3)
+            a.metric("Lowongan ditemukan", len(finder_results))
+            b.metric("Prioritas tinggi", int((finder_results["Rekomendasi"] == "Prioritas tinggi").sum()))
+            c.metric("Sumber terjangkau", finder_results["Sumber"].nunique())
+            st.info("Skor CV adalah alat pemeringkatan awal, bukan probabilitas diterima. Periksa kualifikasi wajib, lokasi, gaji, dan status lowongan pada halaman perusahaan.")
+            view = finder_results.copy()
+            view.insert(0, "Pilih", False)
+            chosen = st.data_editor(
+                view, hide_index=True, use_container_width=True,
+                disabled=[col for col in view.columns if col != "Pilih"],
+                column_config={
+                    "Pilih": st.column_config.CheckboxColumn("Pilih"),
+                    "Link": st.column_config.LinkColumn("Halaman Apply", display_text="Buka / Apply"),
+                    "Skor CV": st.column_config.ProgressColumn("Skor CV", min_value=0, max_value=100),
+                },
+                key="cv_finder_editor",
+            )
+            if st.button("➕ Tambahkan lowongan terpilih ke tracker", key="cv_finder_add_tracker"):
+                tracker = st.session_state.application_tracker.copy()
+                added = 0
+                for _, item in chosen[chosen["Pilih"]].iterrows():
+                    duplicate = ((tracker["Posisi"] == item["Posisi"]) & (tracker["Perusahaan"] == item["Perusahaan"])).any() if not tracker.empty else False
+                    if not duplicate:
+                        tracker.loc[len(tracker)] = {
+                            "Posisi": item["Posisi"], "Perusahaan": item["Perusahaan"],
+                            "Lokasi": item["Lokasi"], "Sumber": item["Sumber"],
+                            "Status": "Target", "Tanggal Lamar": "", "Kontak/HR": "",
+                            "Tindak Lanjut": "Direkomendasikan oleh CV Job Finder; periksa halaman lowongan sebelum apply.",
+                            "Link": item["Link"],
+                        }
+                        added += 1
+                st.session_state.application_tracker = tracker
+                st.success(f"{added} lowongan ditambahkan ke tracker.")
+            st.download_button(
+                "⬇️ Unduh hasil rekomendasi CSV",
+                data=finder_results.to_csv(index=False).encode("utf-8-sig"),
+                file_name="cv_job_recommendations.csv", mime="text/csv",
+            )
+        else:
+            st.info("Belum ada hasil. Periksa API key Jooble dan sumber pencarian. Remote job APIs dapat memiliki cakupan geografis yang terbatas.")
+        st.warning("Pengiriman lamaran otomatis lintas LinkedIn/JobStreet/Indeed belum diaktifkan: masing-masing platform memerlukan integrasi resmi dan izin tersendiri. Tombol Buka / Apply membawa Anda ke halaman sumber; pengguna tetap mengonfirmasi pengiriman.")
 
 with tab_match:
     st.subheader("AI Job Matching")
