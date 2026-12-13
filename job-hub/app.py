@@ -171,12 +171,12 @@ def extract_cv_text(upload):
         for table in document.tables:
             for row in table.rows:
                 paragraphs.append(" | ".join(cell.text for cell in row.cells))
-        return "\\n".join(paragraphs)
+        return "\n".join(paragraphs)
     if name.endswith(".pdf"):
         try:
             from pypdf import PdfReader
             reader = PdfReader(BytesIO(raw))
-            return "\\n".join(page.extract_text() or "" for page in reader.pages)
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
         except ImportError:
             raise ValueError("Pembaca PDF belum terpasang. Tambahkan pypdf ke requirements.txt.")
     raise ValueError("Format file belum didukung. Gunakan PDF, DOCX, atau TXT.")
