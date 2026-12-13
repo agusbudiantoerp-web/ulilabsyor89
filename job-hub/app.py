@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning, rank_employer_targets, build_application_brief, assess_career_transition_feasibility, build_recruiter_outreach, build_skill_development_plan
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning, rank_employer_targets, build_application_brief, assess_career_transition_feasibility, build_recruiter_outreach, build_skill_development_plan, build_application_followup_queue
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -213,8 +213,14 @@ def init_state():
     if "application_tracker" not in st.session_state:
         st.session_state.application_tracker = pd.DataFrame(columns=[
             "Posisi", "Perusahaan", "Lokasi", "Sumber", "Status", "Tanggal Lamar",
-            "Kontak/HR", "Tindak Lanjut", "Link",
+            "Kontak/HR", "Tindak Lanjut", "Tanggal Tindak Lanjut", "Prioritas",
+            "Catatan", "Link",
         ])
+    else:
+        tracker_columns = ["Tanggal Tindak Lanjut", "Prioritas", "Catatan"]
+        for column in tracker_columns:
+            if column not in st.session_state.application_tracker.columns:
+                st.session_state.application_tracker[column] = ""
 
 
 init_state()
@@ -320,7 +326,8 @@ with tab_search:
                         "Posisi": item["Posisi"], "Perusahaan": item["Perusahaan"],
                         "Lokasi": item["Lokasi"], "Sumber": item["Sumber"],
                         "Status": "Target", "Tanggal Lamar": "", "Kontak/HR": "",
-                        "Tindak Lanjut": "", "Link": item["Link"],
+                        "Tindak Lanjut": "", "Tanggal Tindak Lanjut": "", "Prioritas": item.get("Prioritas Aplikasi", "Belum ditetapkan"),
+                        "Catatan": "", "Link": item["Link"],
                     }
                     added += 1
             st.session_state.application_tracker = tracker
@@ -725,6 +732,9 @@ with tab_tracker:
                 "Status": st.column_config.SelectboxColumn("Status", options=STATUSES, required=True),
                 "Link": st.column_config.LinkColumn("Link", display_text="Buka"),
                 "Tanggal Lamar": st.column_config.TextColumn("Tanggal Lamar", help="Format YYYY-MM-DD"),
+                "Tanggal Tindak Lanjut": st.column_config.TextColumn("Tanggal Tindak Lanjut", help="Format YYYY-MM-DD"),
+                "Prioritas": st.column_config.SelectboxColumn("Prioritas", options=["Belum ditetapkan", "Tinggi", "Menengah", "Selektif"]),
+
             },
             key="tracker_editor",
         )
@@ -745,10 +755,14 @@ with tab_tracker:
     if upload is not None and st.button("Pulihkan data tracker"):
         try:
             restored = pd.read_csv(upload).fillna("")
-            required = ["Posisi", "Perusahaan", "Lokasi", "Sumber", "Status", "Tanggal Lamar", "Kontak/HR", "Tindak Lanjut", "Link"]
-            if not set(required).issubset(restored.columns):
+            required = ["Posisi", "Perusahaan", "Lokasi", "Sumber", "Status", "Tanggal Lamar", "Kontak/HR", "Tindak Lanjut", "Tanggal Tindak Lanjut", "Prioritas", "Catatan", "Link"]
+            legacy_required = required[:8] + required[-1:]
+            if not set(legacy_required).issubset(restored.columns):
                 st.error("Format CSV tidak sesuai dengan backup Job Hub.")
             else:
+                for column in required:
+                    if column not in restored.columns:
+                        restored[column] = ""
                 st.session_state.application_tracker = restored[required]
                 st.success("Tracker berhasil dipulihkan. Buka ulang tab ini untuk melihat data.")
         except Exception as exc:
@@ -770,7 +784,8 @@ with tab_tracker:
                         "Posisi": manual_title, "Perusahaan": manual_company,
                         "Lokasi": manual_location, "Sumber": "Manual",
                         "Status": manual_status, "Tanggal Lamar": "",
-                        "Kontak/HR": "", "Tindak Lanjut": "", "Link": manual_url,
+                        "Kontak/HR": "", "Tindak Lanjut": "", "Tanggal Tindak Lanjut": "",
+                        "Prioritas": "Belum ditetapkan", "Catatan": "", "Link": manual_url,
                     }
                     st.session_state.application_tracker = current
                     st.success("Lamaran tersimpan di tracker.")
@@ -798,7 +813,14 @@ with tab_dashboard:
             st.metric("Rasio interview terhadap lamaran", f"{interviews / applied * 100:.1f}%")
         st.dataframe(pipeline, hide_index=True, use_container_width=True,
                      column_config={"Link": st.column_config.LinkColumn("Lowongan", display_text="Buka")})
-    st.caption("Dashboard menghitung data tracker aktif. Unduh backup CSV secara berkala karena data belum tersimpan permanen di database.")
+    followups = build_application_followup_queue(pipeline.to_dict("records"))
+    st.markdown("**Follow-up Queue**")
+    if followups:
+        st.dataframe(pd.DataFrame(followups), hide_index=True, use_container_width=True,
+                     column_config={"Link": st.column_config.LinkColumn("Lowongan", display_text="Buka")})
+    else:
+        st.info("Belum ada tindak lanjut aktif. Tambahkan tanggal lamaran atau tanggal follow-up pada tracker.")
+    st.caption("Dashboard menghitung data tracker aktif. Data tetap berada di session state; unduh CSV untuk backup lintas sesi.")
 
 
 with tab_strategy:
