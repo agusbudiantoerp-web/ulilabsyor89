@@ -467,3 +467,149 @@ def rank_candidate_roles(profile, preferred_track=None, priority_weights=None, t
                     + ("; peran jembatan memanfaatkan pengalaman lintas industri" if bridge_bonus else ""),
             })
     return sorted(rows, key=lambda x: (x["score"], x["track"] == preferred_track), reverse=True)[:max(1, top_n)]
+
+
+# --- Evidence quality and job requirement intelligence (v3) ------------------
+_BASE_EXTRACT_PROFILE = extract_candidate_profile
+
+def _term_present(text, term):
+    normalized = _norm(term)
+    if not normalized:
+        return False
+    if " " in normalized or "-" in normalized or "/" in normalized:
+        return re.search(r"(?<![a-z0-9])" + re.escape(normalized) + r"(?![a-z0-9])", text) is not None
+    # Generic words create false positives in CVs (e.g. "analyst" in a job title).
+    generic = {"analyst", "analysis", "manager", "leader", "technical", "senior", "junior"}
+    if normalized in generic:
+        return False
+    return re.search(r"(?<![a-z0-9])" + re.escape(normalized) + r"(?![a-z0-9])", text) is not None
+
+def extract_candidate_profile(cv_text, preferred_track=None, priority_weights=None, candidate_context=None):
+    """Conservative evidence extraction; generic job-title words do not prove a skill."""
+    profile = _BASE_EXTRACT_PROFILE(cv_text, preferred_track, priority_weights, candidate_context)
+    text = _norm(cv_text)
+    detected, evidence = {}, {}
+    for skill, terms in SKILL_TAXONOMY.items():
+        hits = [term for term in terms if _term_present(text, term)]
+        if hits:
+            detected[skill] = min(1.0, 0.40 + 0.12 * len(hits))
+            evidence[skill] = hits[:8]
+    profile["skills"] = detected
+    profile["evidence"] = evidence
+    profile["evidence_strength"] = {
+        skill: ("multiple signals" if len(hits) >= 2 else "single signal")
+        for skill, hits in evidence.items()
+    }
+    profile["inferred_tracks"] = [
+        track for track, required in TRACK_KEYWORDS.items()
+        if len(required & set(detected)) >= 2
+    ]
+    context = dict(candidate_context or {})
+    profile["context_tracks"] = [t for t in context.get("background_tracks", []) if t in ROLE_CATALOG]
+    profile["years_by_track"] = context.get("experience_by_track", {})
+    finance_ready = len(set(detected) & {"finance", "investment", "research"}) >= 2
+    profile["finance_readiness"] = "Evidence detected" if finance_ready else "Career transition"
+    profile["transferable_skills"] = {
+        skill: label for skill, label in TRANSFERABLE_SKILLS.get(
+            "Investment & Finance (career transition)", {}
+        ).items() if skill in detected
+    }
+    if not finance_ready and profile["transferable_skills"]:
+        profile["transition_note"] = "Peran jembatan dapat memanfaatkan bukti CV terkait biaya, pelaporan, komersial, atau pengendalian proyek; kompetensi investasi tetap perlu dibangun."
+    elif finance_ready:
+        profile["transition_note"] = "Ada sinyal istilah finance/investment di CV. Kedalaman kompetensi harus dikonfirmasi melalui contoh pekerjaan dan hasil yang dapat diverifikasi."
+    else:
+        profile["transition_note"] = "Finance/investment adalah jalur transisi. Jangan mengklaim pengalaman profesional investasi yang belum dimiliki; bangun bukti melalui proyek analisis dan peran jembatan."
+    return profile
+
+REQUIREMENT_SKILL_TERMS = {
+    "finance": ["financial statements", "financial analysis", "finance", "accounting", "akuntansi", "laporan keuangan"],
+    "investment": ["investment", "equity research", "valuation", "portfolio", "capital markets", "pasar modal"],
+    "research": ["research", "financial modeling", "financial modelling", "dcf", "analisis"],
+    "cost_control": ["cost control", "budgeting", "cost management", "cost analysis", "opex", "capex"],
+    "reporting": ["reporting", "management report", "kpi", "dashboard", "monthly report"],
+    "project_management": ["project management", "project controls", "project control", "manajemen proyek"],
+    "leadership": ["team leadership", "people management", "memimpin tim", "lead a team"],
+    "safety": ["safety", "hse", "k3", "occupational health"],
+    "contract": ["contract management", "contract", "procurement", "tender"],
+    "engineering": ["civil engineering", "engineering", "technical drawing"],
+}
+
+def analyze_job_requirements(job, profile):
+    """Extract requirement signals and compare them conservatively with CV evidence."""
+    description = str(job.get("Deskripsi", job.get("Description", "")) or "")
+    title = str(job.get("Posisi", "") or "")
+    text = _norm(title + " " + description)
+    cv_skills = set(profile.get("skills", {}))
+    mandatory_markers = ("must have", "must possess", "required", "requirement", "minimum qualification", "wajib", "persyaratan wajib", "minimal")
+    preferred_markers = ("preferred", "nice to have", "advantage", "desirable", "diutamakan", "nilai tambah")
+    mandatory_present = any(marker in text for marker in mandatory_markers)
+    preferred_present = any(marker in text for marker in preferred_markers)
+    required_signals = []
+    preferred_signals = []
+    for skill, terms in REQUIREMENT_SKILL_TERMS.items():
+        if any(_term_present(text, term) for term in terms):
+            # classify based on nearby requirement language; don't assume every mention is mandatory
+            if mandatory_present:
+                required_signals.append(skill)
+            elif preferred_present:
+                preferred_signals.append(skill)
+            else:
+                preferred_signals.append(skill)
+    matched = sorted(set(required_signals) & cv_skills)
+    unverified = sorted(set(required_signals) - cv_skills)
+    preferred_matched = sorted(set(preferred_signals) & cv_skills)
+    # No hard rejection: CV text can omit valid skills and requirements may be ambiguous.
+    if not description.strip():
+        assessment = "Deskripsi tidak tersedia"
+    elif unverified:
+        assessment = "Perlu tinjauan persyaratan"
+    elif required_signals:
+        assessment = "Sinyal persyaratan terdeteksi; verifikasi bukti"
+    else:
+        assessment = "Belum cukup informasi"
+    return {
+        "requirement_assessment": assessment,
+        "mandatory_language_found": mandatory_present,
+        "preferred_language_found": preferred_present,
+        "required_skill_signals": required_signals,
+        "preferred_skill_signals": preferred_signals,
+        "matched_required_evidence": matched,
+        "unverified_required_evidence": unverified,
+        "matched_preferred_evidence": preferred_matched,
+        "requirement_coverage": round(100 * len(matched) / max(1, len(required_signals))) if required_signals else None,
+    }
+
+_SCORE_JOB_V2 = score_job
+
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _SCORE_JOB_V2(job, profile, preferred_track, preferred_location, priority_weights)
+    req = analyze_job_requirements(job, profile)
+    result.update({
+        "Status Persyaratan": req["requirement_assessment"],
+        "Sinyal Skill Wajib": ", ".join(req["required_skill_signals"]) or "-",
+        "Bukti CV untuk Syarat": ", ".join(req["matched_required_evidence"]) or "-",
+        "Syarat Belum Terverifikasi": ", ".join(req["unverified_required_evidence"]) or "-",
+        "Cakupan Bukti Syarat (%)": req["requirement_coverage"] if req["requirement_coverage"] is not None else "N/A",
+        "Skill Preferensi Cocok": ", ".join(req["matched_preferred_evidence"]) or "-",
+    })
+    return result
+
+def build_candidate_action_plan(profile, preferred_track=None, priority_weights=None):
+    """Convert candidate preference and evidence gaps into a practical next-step plan."""
+    strategy = build_career_strategy(profile, preferred_track, priority_weights)
+    if strategy["primary_track"] == "Investment & Finance (career transition)":
+        actions = [
+            {"priority": "P1", "action": "Pelajari keterkaitan laba rugi, neraca, dan arus kas dengan satu perusahaan publik.", "proof": "Catatan rekonsiliasi tiga laporan keuangan."},
+            {"priority": "P1", "action": "Latih analisis rasio, working capital, utang, dan kualitas laba.", "proof": "Workbook analisis historis 3–5 tahun."},
+            {"priority": "P2", "action": "Bangun forecast dan DCF dengan asumsi yang dapat ditelusuri.", "proof": "Model valuasi dengan sensitivitas."},
+            {"priority": "P2", "action": "Tulis investment thesis yang memuat katalis, risiko, valuasi, dan skenario.", "proof": "Investment memo 2–4 halaman."},
+            {"priority": "P3", "action": "Prioritaskan lamaran bridge role sambil mengembangkan portofolio riset.", "proof": "CV terarah dan 1–2 sampel riset."},
+        ]
+    else:
+        actions = [
+            {"priority": "P1", "action": "Petakan pencapaian utama yang relevan dengan jabatan target.", "proof": "Daftar baseline, hasil, periode, dan ruang lingkup."},
+            {"priority": "P2", "action": "Kuantifikasi ukuran tim, produksi/proyek, anggaran, keselamatan, dan produktivitas.", "proof": "Achievement bank yang dapat diverifikasi."},
+            {"priority": "P3", "action": "Sesuaikan CV dan contoh STAR terhadap lowongan prioritas.", "proof": "CV per jalur dan cerita wawancara."},
+        ]
+    return {"strategy": strategy, "actions": actions}
