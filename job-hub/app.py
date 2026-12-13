@@ -413,13 +413,24 @@ with tab_cv_jobs:
             "Construction & Civil Project Management": construction_weight,
             "Investment & Finance (career transition)": finance_weight,
         }
-        candidate_context = {\n            "declared_experience_years": 7,\n            "background_tracks": [\n                "Mining & Operations Leadership",\n                "Construction & Civil Project Management",\n            ],\n            "career_goal": "Membangun karier sebagai investment professional; terbuka pada peran finance yang memanfaatkan pengalaman mining dan konstruksi.",\n        }\n        candidate_profile = extract_candidate_profile(\n            finder_cv, preferred_track, preference_weights, candidate_context\n        )
+        candidate_context = {
+            "declared_experience_years": 7,
+            "background_tracks": [
+                "Mining & Operations Leadership",
+                "Construction & Civil Project Management",
+            ],
+            "career_goal": "Membangun karier sebagai investment professional; terbuka pada peran finance yang memanfaatkan pengalaman mining dan konstruksi.",
+        }\n        candidate_profile = extract_candidate_profile(\n            finder_cv, preferred_track, preference_weights, candidate_context\n        )
         st.markdown("**Profil kandidat yang terdeteksi**")
         p1, p2, p3 = st.columns(3)
         p1.metric("Skill/kompetensi terdeteksi", len(candidate_profile["skills"]))
         p2.metric("Estimasi pengalaman terdeteksi", f"{candidate_profile['years_detected']} tahun" if candidate_profile["years_detected"] else "Belum terbaca")
         p3.metric("Status transisi finance", candidate_profile["finance_readiness"])
-        st.write("**Jalur yang didukung bukti CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi dan latar belakang yang Anda nyatakan."))\n        st.write("**Latar belakang yang Anda nyatakan:** Mining/operasional dan konstruksi/sipil; sekitar 7 tahun pengalaman yang digunakan sebagai konteks senioritas, bukan sebagai bukti skill CV.")\n        st.info(candidate_profile["transition_note"])\n        if candidate_profile["transferable_skills"]:\n            st.write("**Kompetensi lintas industri yang dapat dijembatani ke finance:** " + ", ".join(candidate_profile["transferable_skills"].values()))
+        st.write("**Jalur yang didukung bukti CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi dan latar belakang yang Anda nyatakan."))
+        st.write("**Latar belakang yang Anda nyatakan:** Mining/operasional dan konstruksi/sipil; sekitar 7 tahun pengalaman yang digunakan sebagai konteks senioritas, bukan sebagai bukti skill CV.")
+        st.info(candidate_profile["transition_note"])
+        if candidate_profile["transferable_skills"]:
+            st.write("**Kompetensi lintas industri yang dapat dijembatani ke finance:** " + ", ".join(candidate_profile["transferable_skills"].values()))
         st.write("**Prioritas pilihan Anda:** " + " · ".join(f"{name} ({weight}/5)" for name, weight in sorted(preference_weights.items(), key=lambda item: item[1], reverse=True)))
         st.write("**Jalur yang dianalisis:** " + " · ".join(candidate_profile["tracks"]))
         if candidate_profile["skills"]:
