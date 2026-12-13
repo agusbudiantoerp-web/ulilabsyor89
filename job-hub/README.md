@@ -80,3 +80,21 @@ Requirement terms are classified using nearby sentence context rather than a sin
 ## Explainability and candidate evidence trace
 
 CV-derived skill labels can be expanded to show the exact terms detected and whether each category has a single or multiple text signals. The job-ranking score remains separate from requirement checks: score components rank relevance, while requirement intelligence highlights what should be verified by a human reviewer.
+
+
+## Recommendation engine quality layer (v4)
+
+The latest ranking layer adds:
+
+- Cross-provider duplicate consolidation using normalized job URLs, with a fallback identity from role, employer, and location. When duplicates differ, the record with richer metadata is retained.
+- Posting-date parsing for common ISO and day/month formats, plus transparent age/freshness labels. Unknown dates remain unknown; they are never assumed to be current.
+- A separate listing-data confidence indicator based on title, employer, location, description, link, source, and date availability. This is a data-quality signal, not a judgement about the candidate.
+- A freshness adjustment to the final priority score. Old postings can move down the list; unknown dates are flagged without inventing an age.
+- A decision label that combines final priority, listing confidence, and possible closed-status wording. It prompts verification and never auto-rejects a candidate.
+- Explicit separation between **Skor Relevansi** (candidate/job fit), **Skor Prioritas Final** (fit adjusted for posting freshness), and **Kepercayaan Data** (listing completeness). Missing CV evidence is not treated as proof that a skill is absent.
+
+The engine combines the user's declared track weights with CV evidence. The default priority remains finance/investment 5, mining/operations 4, and construction/civil 3; the weights can be changed in the app. The finance transition pathway is intentionally staged through mining finance/commercial, cost control, project controls, FP&A, financial analysis, and investment operations toward equity research/investment analyst roles. The user's mining and construction background is preserved as transferable experience, not misrepresented as prior investment employment.
+
+## Validation policy
+
+Development is being completed on the feature branch. Full end-to-end validation using the candidate's CV is intentionally deferred until the recommendation engine and UI integration are complete. No production merge or automatic application submission is performed by this branch.
