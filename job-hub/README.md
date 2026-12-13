@@ -100,3 +100,12 @@ The engine combines the user's declared track weights with CV evidence. The defa
 Development is being completed on the feature branch. Full end-to-end validation using the candidate's CV is intentionally deferred until the recommendation engine and UI integration are complete. No production merge or automatic application submission is performed by this branch.
 
 - Seniority fit is evaluated against the relevant career track. Mining and construction tenure supports roles in those fields, but is not incorrectly counted as years of finance/investment employment when assessing a transition into analyst roles.
+
+
+## Semantic matching and application strategy intelligence (v5)
+
+The v5 layer adds deterministic concept-level matching across finance, investment, research, cost control, reporting, commercial, project controls, operations, leadership, safety, mining, and construction. It uses the CV text and extracted evidence separately from the job's title, tags, and description, then exposes concept overlap, unverified concept gaps, and coverage. A small semantic component is blended into the relevance score while the original CV, preference, title, seniority, and location component scores remain visible.
+
+The application-strategy layer translates match quality, listing confidence, requirement evidence, and career-transition distance into practical next actions. It distinguishes finance bridge roles (including mining finance/commercial, cost control, project controls, FP&A, financial analysis, and investment operations) from target roles such as equity research and investment analyst. Missing CV evidence is a clarification prompt, not an automatic rejection. The system does not claim that a recommendation is a probability of being hired and does not submit applications automatically.
+
+The v5 strategy panel is available in CV Job Finder after job results have been collected. It shows the recommended application posture, next action, a short three-step plan, semantic overlap, concept gaps, and transferable evidence. This is deterministic baseline intelligence and does not require an OpenAI API key.
