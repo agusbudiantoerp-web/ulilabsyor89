@@ -100,7 +100,7 @@ TRANSFERABLE_SKILLS = {
 GENERIC_TITLE_WORDS = {"manager", "analyst", "associate", "superintendent", "project", "senior", "junior"}
 
 def _norm(value):
-    return re.sub(r"\\s+", " ", str(value or "").lower()).strip()
+    return re.sub(r"\s+", " ", str(value or "").lower()).strip()
 
 def _tokens(value):
     return {word for word in re.findall(r"[a-z0-9]+", _norm(value)) if len(word) > 2}
@@ -120,8 +120,8 @@ def _track_for_text(value):
 
 def _experience_years(text):
     patterns = [
-        r"(\\d{1,2})\\s*\\+?\\s*(?:years? of experience|years? experience|tahun pengalaman)",
-        r"(?:experience|pengalaman kerja|pengalaman)\\D{0,35}(\\d{1,2})\\s*\\+?\\s*(?:years?|tahun)",
+        r"(\d{1,2})\s*\+?\s*(?:years? of experience|years? experience|tahun pengalaman)",
+        r"(?:experience|pengalaman kerja|pengalaman)\D{0,35}(\d{1,2})\s*\+?\s*(?:years?|tahun)",
     ]
     values = []
     for pattern in patterns:
