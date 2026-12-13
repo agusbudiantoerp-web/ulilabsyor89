@@ -512,11 +512,12 @@ with tab_cv_jobs:
             st.warning(error)
         finder_results = st.session_state.get("cv_finder_results", pd.DataFrame())
         if not finder_results.empty:
-            a, b, c = st.columns(3)
-            a.metric("Lowongan ditemukan", len(finder_results))
+            a, b, c, d = st.columns(4)
+            a.metric("Lowongan unik", len(finder_results))
             b.metric("Prioritas tinggi", int((finder_results["Rekomendasi"] == "Prioritas tinggi").sum()))
             c.metric("Sumber terjangkau", finder_results["Sumber"].nunique())
-            st.info("Skor Gabungan: bukti kompetensi CV (35%), prioritas pribadi (25%), kecocokan jabatan (20%), senioritas (10%), dan lokasi (10%). Ini alat pemeringkatan, bukan probabilitas diterima. Skill yang belum terbukti di CV bukan berarti Anda tidak memilikinya. Periksa kualifikasi wajib, lokasi, gaji, dan status lowongan pada halaman perusahaan.")
+            d.metric("Data cukup kuat", int((finder_results["Kepercayaan Data (%)"] >= 65).sum()))
+            st.info("Engine menggabungkan bukti CV (35%), prioritas pribadi Anda (25%), kecocokan jabatan (20%), senioritas (10%), dan lokasi (10%). Skor Prioritas Final juga memperhitungkan kebaruan listing; Kepercayaan Data menilai kelengkapan informasi lowongan. Skor bukan probabilitas diterima. Skill yang belum terbukti di CV bukan berarti Anda tidak memilikinya.")
             st.caption("Lapisan requirement intelligence memisahkan sinyal persyaratan dan preferensi, bukti CV yang cocok, serta syarat yang belum terverifikasi. Tidak ada auto-rejection.")
             view = finder_results.copy()
             view.insert(0, "Pilih", False)
@@ -526,7 +527,9 @@ with tab_cv_jobs:
                 column_config={
                     "Pilih": st.column_config.CheckboxColumn("Pilih"),
                     "Link": st.column_config.LinkColumn("Halaman Apply", display_text="Buka / Apply"),
-                    "Skor Gabungan": st.column_config.ProgressColumn("Skor Gabungan", min_value=0, max_value=100),
+                    "Skor Prioritas Final": st.column_config.ProgressColumn("Skor Prioritas Final", min_value=0, max_value=100),
+                    "Skor Relevansi": st.column_config.ProgressColumn("Skor Relevansi", min_value=0, max_value=100),
+                    "Kepercayaan Data (%)": st.column_config.ProgressColumn("Kepercayaan Data", min_value=0, max_value=100),
                 },
                 key="cv_finder_editor",
             )
