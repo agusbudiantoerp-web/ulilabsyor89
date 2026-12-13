@@ -1282,6 +1282,25 @@ def build_application_brief(job, profile, relevance_score=None, preferred_track=
         summary = "Kandidat dengan latar belakang konstruksi/sipil; sesuaikan ringkasan dengan proyek, pengendalian waktu/biaya/mutu, kontrak, dan koordinasi lapangan yang benar-benar tercantum di CV."
     else:
         summary = "Ringkasan perlu disusun setelah tugas utama dan bukti pengalaman pada CV dikonfirmasi."
+    score = max(0, min(100, int(relevance_score or 0)))
+    confidence = int(assess_job_quality(job).get("data_confidence", 0))
+    coverage = requirements["requirement_coverage"]
+    readiness = round(0.55 * score + 0.25 * (coverage if coverage is not None else 50) + 0.20 * confidence)
+    if confidence < 45:
+        priority = "Validasi listing dahulu"
+        readiness_note = "Informasi lowongan belum cukup kuat; jangan mengirim lamaran sebelum verifikasi."
+    elif requirements["unverified_required_evidence"]:
+        priority = "Klarifikasi syarat wajib"
+        readiness_note = "Ada syarat wajib yang belum terlihat di CV. Konfirmasi apakah Anda memiliki bukti lain sebelum memutuskan."
+    elif readiness >= 72:
+        priority = "Prioritas aplikasi tinggi"
+        readiness_note = "Kecocokan awal dan informasi listing relatif mendukung; tetap periksa sumber resmi dan sesuaikan CV."
+    elif readiness >= 52:
+        priority = "Prioritas aplikasi menengah"
+        readiness_note = "Peluang layak ditelaah; perkuat bukti kompetensi dan sesuaikan narasi sebelum apply."
+    else:
+        priority = "Prioritas aplikasi selektif"
+        readiness_note = "Kecocokan awal terbatas; apply hanya bila ada bukti relevan tambahan atau alasan strategis."
     return {
         "target_role": role,
         "target_company": company,
@@ -1290,7 +1309,10 @@ def build_application_brief(job, profile, relevance_score=None, preferred_track=
         "keywords_supported_by_cv": matched_terms,
         "concepts_to_address": gaps[:8],
         "required_evidence_to_clarify": requirements["unverified_required_evidence"],
-        "requirement_coverage": requirements["requirement_coverage"],
+        "requirement_coverage": coverage,
+        "application_readiness_score": readiness,
+        "application_priority": priority,
+        "readiness_note": readiness_note,
         "application_checklist": [
             "Validasi lowongan dan halaman karier perusahaan masih aktif.",
             "Sesuaikan headline dan ringkasan CV dengan tugas posisi.",
@@ -1336,4 +1358,7 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
     result["CV Keywords Didukung"] = ", ".join(brief["keywords_supported_by_cv"]) or "-"
     result["Gap untuk Dijawab"] = ", ".join(brief["concepts_to_address"]) or "-"
     result["Persyaratan Wajib untuk Klarifikasi"] = ", ".join(brief["required_evidence_to_clarify"]) or "-"
+    result["Skor Kesiapan Aplikasi"] = brief["application_readiness_score"]
+    result["Prioritas Aplikasi"] = brief["application_priority"]
+    result["Catatan Kesiapan"] = brief["readiness_note"]
     return result
