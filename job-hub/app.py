@@ -413,6 +413,11 @@ with tab_cv_jobs:
             st.write("**Kompetensi dari CV:** " + ", ".join(x.replace("_", " ").title() for x in candidate_profile["skills"]))
         st.write("**Jabatan target yang disarankan:** " + " · ".join(candidate_profile["recommended_roles"][:8]))
         st.caption("Rekomendasi menggabungkan preferensi Anda dengan bukti CV. Jalur finance tetap ditampilkan sebagai jalur transisi bila kompetensinya muncul di CV atau dipilih.")
+        preferred_role_for_links = st.selectbox("Jabatan untuk pencarian di job board", candidate_profile["recommended_roles"], key="finder_manual_role")
+        manual_links = search_links(preferred_role_for_links, finder_location)
+        manual_cols = st.columns(3)
+        for link_index, (board_name, board_url) in enumerate(manual_links.items()):
+            manual_cols[link_index % 3].link_button(board_name, board_url, use_container_width=True)
         if st.button("🔎 Cari lowongan berdasarkan CV", type="primary", key="cv_finder_search"):
             queries = build_search_queries(candidate_profile, preferred_track, max_queries=6)
             fetchers = {
@@ -424,6 +429,9 @@ with tab_cv_jobs:
             collected, errors = [], []
             with st.spinner(f"Mencari lowongan dari {len(finder_sources)} sumber dan {len(queries)} variasi jabatan..."):
                 for source in finder_sources:
+                    if source == "Jooble" and not jooble_key:
+                        errors.append("Jooble: lewati pencarian karena JOOBLE_API_KEY belum diatur.")
+                        continue
                     for search_query in queries:
                         try:
                             collected.extend(fetchers[source](search_query))
