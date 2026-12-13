@@ -1107,6 +1107,9 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
         result["Skor Gabungan"] = blended
     result.update(strategy)
     final_score = int(result.get("Skor Prioritas Final", result.get("Skor Gabungan", 0)))
+    confidence = int(result.get("Kepercayaan Data (%)", 0))
+    result["Rekomendasi"] = ("Prioritas tinggi" if final_score >= 68 and confidence >= 45 else "Tinjau" if final_score >= 42 else "Rendah")
+    result["Tindakan Disarankan"] = _decision_label(final_score, confidence, result.get("Status Persyaratan", ""), result.get("Potensi Sudah Ditutup") == "Periksa segera")
     result["Strategi Melamar"] = assess_application_strategy(job, profile, final_score)["Strategi Melamar"]
     return result
 
