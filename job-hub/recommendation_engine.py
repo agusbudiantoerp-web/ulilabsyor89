@@ -1362,3 +1362,151 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
     result["Prioritas Aplikasi"] = brief["application_priority"]
     result["Catatan Kesiapan"] = brief["readiness_note"]
     return result
+
+
+# --- Career transition feasibility, outreach and development loop (v8) ------
+# Scores are evidence/readiness indicators for planning, never hiring odds.
+FINANCE_BRIDGE_ROLE_TERMS = (
+    "mining finance analyst", "mining commercial analyst", "cost control analyst",
+    "project controls analyst", "fp&a analyst", "financial analyst",
+    "investment operations analyst", "commercial analyst"
+)
+FINANCE_TARGET_ROLE_TERMS = (
+    "junior equity research analyst", "equity research analyst",
+    "investment analyst", "research associate", "investment associate"
+)
+
+def _track_experience_years(profile, track):
+    context = profile.get("candidate_context", {}) or {}
+    years_map = profile.get("years_by_track") or context.get("experience_by_track", {}) or {}
+    aliases = {
+        "Mining & Operations Leadership": ("Mining & Operations", "Mining", "Mining & Operations Leadership"),
+        "Construction & Civil Project Management": ("Construction & Civil", "Construction", "Construction & Civil Project Management"),
+        "Investment & Finance (career transition)": ("Investment & Finance", "Finance", "Investment"),
+    }
+    for key in aliases.get(track, (track,)):
+        value = years_map.get(key)
+        if isinstance(value, (int, float)) and 0 <= value <= 50:
+            return float(value)
+    return None
+
+def assess_career_transition_feasibility(job, profile, relevance_score=None,
+                                         preferred_track=None, priority_weights=None):
+    """Classify immediate/bridge/target fit using track-specific evidence and gaps."""
+    title = str(job.get("Posisi", "") or "")
+    text = _norm(" ".join((title, str(job.get("Tags", "") or ""),
+                           str(job.get("Deskripsi", job.get("Description", "")) or ""))))
+    semantic = semantic_job_match(job, profile)
+    requirements = analyze_job_requirements(job, profile)
+    track = semantic.get("semantic_track") or _track_for_text(title) or preferred_track
+    years = _track_experience_years(profile, track) if track else None
+    finance_bridge = any(term in text for term in FINANCE_BRIDGE_ROLE_TERMS)
+    finance_target = any(term in text for term in FINANCE_TARGET_ROLE_TERMS)
+    if track == "Investment & Finance (career transition)":
+        if finance_bridge:
+            stage, label = "Bridge", "Jalur jembatan finance"
+        elif finance_target:
+            stage, label = "Target", "Target finance/investment"
+        else:
+            stage, label = "Transition", "Transisi finance"
+        track_years = _track_experience_years(profile, track)
+        seniority_note = (
+            "Pengalaman mining/konstruksi tidak dihitung sebagai masa kerja finance."
+            if track_years is None or track_years == 0 else
+            f"Pengalaman finance yang terdeteksi/tercatat: {track_years:g} tahun; validasi berdasarkan CV."
+        )
+    else:
+        stage, label = "Core", "Kecocokan jalur pengalaman inti"
+        seniority_note = (
+            f"Sinyal pengalaman pada jalur ini: {years:g} tahun."
+            if years is not None else
+            "Lama pengalaman khusus jalur ini belum terverifikasi dari profil."
+        )
+    score = int(relevance_score if relevance_score is not None else 0)
+    coverage = requirements.get("requirement_coverage")
+    coverage_value = float(coverage) if isinstance(coverage, (int, float)) else 50.0
+    overlap = len(semantic.get("semantic_overlap", []))
+    gaps = len(semantic.get("semantic_gaps", []))
+    evidence_factor = min(100, overlap * 18) if overlap else 20
+    readiness = round(max(0, min(100, 0.45 * score + 0.30 * coverage_value + 0.25 * evidence_factor)))
+    if stage == "Target" and readiness < 55:
+        action = "Target jangka menengah; bangun bukti teknis sebelum menjadikannya lamaran utama."
+    elif stage == "Bridge":
+        action = "Prioritaskan bila persyaratan wajib dapat dibuktikan; peran ini menghubungkan pengalaman industri dengan finance."
+    elif stage == "Core":
+        action = "Jalur paling dekat dengan pengalaman industri; sesuaikan level dan lingkup tanggung jawab."
+    else:
+        action = "Periksa kedalaman skill dan senioritas; gunakan sebagai peluang transisi selektif."
+    return {
+        "transition_stage": stage, "transition_label": label,
+        "transition_readiness_score": readiness,
+        "semantic_evidence_count": overlap, "unverified_concept_count": gaps,
+        "track_specific_experience_years": years,
+        "mandatory_evidence_to_verify": requirements.get("unverified_required_evidence", []),
+        "seniority_context": seniority_note, "recommended_action": action,
+        "interpretation": "Skor kesiapan berbasis bukti dan kedekatan jalur; bukan probabilitas dipanggil atau diterima."
+    }
+
+def build_recruiter_outreach(job, profile, channel="LinkedIn", language="Bahasa Indonesia"):
+    """Draft candidate-controlled outreach; never invent a recruiter identity/contact."""
+    role = str(job.get("Posisi", "") or "posisi yang tersedia").strip()
+    company = str(job.get("Perusahaan", "") or "perusahaan").strip()
+    semantic = semantic_job_match(job, profile)
+    supported = [x.replace("_", " ") for x in semantic.get("semantic_overlap", [])]
+    if semantic.get("semantic_track") == "Investment & Finance (career transition)":
+        value = "Saya memiliki latar belakang operasional mining dan konstruksi, dan sedang membangun kompetensi finance/investment secara terstruktur."
+    elif semantic.get("semantic_track") == "Mining & Operations Leadership":
+        value = "Saya memiliki pengalaman di lingkungan mining dan operasional; saya ingin memahami kebutuhan posisi ini dan kesesuaian ruang lingkupnya."
+    else:
+        value = "Saya memiliki pengalaman di lingkungan konstruksi/sipil dan pengelolaan pekerjaan lapangan; saya ingin memahami kebutuhan posisi ini."
+    evidence_line = ("Kompetensi yang relevan dan dapat saya jelaskan lebih lanjut: " + ", ".join(supported[:4]) + ".") if supported else "Saya dapat menjelaskan pengalaman dan bukti kerja yang relevan apabila dibutuhkan."
+    if language == "English":
+        body = (f"Hello, I noticed the {role} opportunity at {company}. {value} "
+                f"{evidence_line} Would you be open to sharing the key priorities and required qualifications for this role? "
+                "I would be glad to provide my CV for your consideration. Thank you.")
+        greeting = "Hello,"
+    else:
+        body = (f"Halo, saya melihat informasi lowongan {role} di {company}. {value} "
+                f"{evidence_line} Apabila berkenan, saya ingin mengetahui prioritas utama dan persyaratan penting untuk posisi tersebut. "
+                "Saya siap mengirimkan CV untuk dipertimbangkan. Terima kasih.")
+        greeting = "Halo,"
+    return {
+        "channel": channel, "subject": f"Ketertarikan pada posisi {role} — {company}",
+        "greeting": greeting, "message": body,
+        "personalization_prompts": [
+            "Ganti sapaan dengan nama hanya jika nama recruiter benar-benar diketahui.",
+            "Sebutkan satu alasan spesifik tertarik pada perusahaan setelah memeriksa sumber resmi.",
+            "Lampirkan CV hanya setelah meninjau dan memastikan semua klaim akurat."
+        ],
+        "privacy_note": "Tidak ada nama, email, atau akun recruiter yang dibuat atau dicari secara otomatis."
+    }
+
+def build_skill_development_plan(jobs, profile, preferred_track=None, horizon_days=90):
+    """Convert recurring job-market gaps into a practical evidence-producing plan."""
+    gap_counts, examples = {}, {}
+    for job in jobs or []:
+        semantic = semantic_job_match(job, profile)
+        for gap in semantic.get("semantic_gaps", []):
+            gap_counts[gap] = gap_counts.get(gap, 0) + 1
+            examples.setdefault(gap, str(job.get("Posisi", "") or "Lowongan terkait"))
+    ranked_gaps = sorted(gap_counts, key=lambda x: (-gap_counts[x], x))[:8]
+    finance = preferred_track == "Investment & Finance (career transition)"
+    if finance:
+        milestones = [
+            {"periode": "Hari 1–30", "fokus": "Hubungan tiga laporan keuangan: laba rugi, neraca, arus kas; rekonsiliasi perubahan kas dan modal kerja.", "artefak": "Satu workbook rekonsiliasi tiga laporan dari laporan publik emiten."},
+            {"periode": "Hari 31–60", "fokus": "Analisis historis 3–5 tahun: pertumbuhan, margin, leverage, cash conversion, kualitas laba, dan risiko industri.", "artefak": "Laporan analisis perusahaan 3–5 halaman dengan sumber data."},
+            {"periode": "Hari 61–90", "fokus": "Forecast terintegrasi, valuasi dasar, skenario, dan investment thesis.", "artefak": "Model forecast/valuasi sederhana dan memo tesis investasi dengan asumsi terbuka."}
+        ]
+    else:
+        milestones = [
+            {"periode": "Hari 1–30", "fokus": "Pilih dua gap paling sering muncul dan petakan terhadap pengalaman aktual.", "artefak": "Matriks kompetensi dan dua studi kasus berbasis bukti."},
+            {"periode": "Hari 31–60", "fokus": "Perdalam metode, tools, standar, atau sertifikasi yang benar-benar diminta lowongan sasaran.", "artefak": "Satu contoh kerja terstruktur dan catatan pembelajaran."},
+            {"periode": "Hari 61–90", "fokus": "Uji kesiapan melalui mock interview dan lamaran terarah.", "artefak": "Portofolio bukti, CV terarah, dan evaluasi respons lamaran."}
+        ]
+    return {
+        "priority_gaps": [{"skill": x, "job_mentions": gap_counts[x], "example_role": examples[x]} for x in ranked_gaps],
+        "milestones": milestones,
+        "horizon_days": horizon_days,
+        "principle": "Prioritas gap didasarkan pada lowongan yang benar-benar ditemukan; frekuensi bukan ukuran mutlak pentingnya skill. Jangan mengklaim kompetensi sebelum memiliki bukti."
+    }
+
