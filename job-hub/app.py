@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning, rank_employer_targets, build_application_brief, assess_career_transition_feasibility, build_recruiter_outreach, build_skill_development_plan, build_application_followup_queue
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning, rank_employer_targets, build_application_brief, assess_career_transition_feasibility, build_recruiter_outreach, build_skill_development_plan, build_application_followup_queue, build_interview_competency_pack
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -565,6 +565,16 @@ with tab_cv_jobs:
                     st.dataframe(pd.DataFrame(learning_plan["priority_gaps"]), hide_index=True, use_container_width=True)
                 st.dataframe(pd.DataFrame(learning_plan["milestones"]), hide_index=True, use_container_width=True)
                 st.caption(learning_plan["principle"])
+
+                interview_pack = build_interview_competency_pack(selected_brief_job, candidate_profile)
+                st.markdown("**Interview Intelligence — pertanyaan berbasis posisi**")
+                for item in interview_pack["questions"]:
+                    with st.expander(item["area"] + ": " + item["question"]):
+                        st.write("**Bukti jawaban yang perlu disiapkan:** " + item["evidence"])
+                st.write("**Kerangka STAR**")
+                for step in interview_pack["answer_framework"]:
+                    st.write("• " + step)
+                st.caption(interview_pack["guardrail"])
             else:
                 st.info("Application brief tersedia setelah lowongan ditemukan.")
 
