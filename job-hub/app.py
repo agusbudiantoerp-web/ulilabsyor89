@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -414,7 +414,8 @@ with tab_cv_jobs:
             "Investment & Finance (career transition)": finance_weight,
         }
         candidate_context = {
-            "declared_experience_years": 7,
+            "declared_experience_years": 14,
+            "experience_by_track": {"Mining & Operations": 7, "Construction & Civil": 7},
             "background_tracks": [
                 "Mining & Operations Leadership",
                 "Construction & Civil Project Management",
@@ -431,7 +432,7 @@ with tab_cv_jobs:
         p3.metric("Status transisi finance", candidate_profile["finance_readiness"])
         st.caption("Dasar estimasi senioritas: " + candidate_profile["years_source"] + ". Konteks profil dipisahkan dari bukti keterampilan yang benar-benar terbaca di CV.")
         st.write("**Jalur yang didukung bukti CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi dan latar belakang yang Anda nyatakan."))
-        st.write("**Latar belakang yang Anda nyatakan:** Mining/operasional dan konstruksi/sipil; sekitar 7 tahun pengalaman yang digunakan sebagai konteks senioritas, bukan sebagai bukti skill CV.")
+        st.write("**Latar belakang yang Anda nyatakan:** sekitar 7 tahun mining/operasional dan 7 tahun konstruksi/sipil (sekitar 14 tahun gabungan). Angka ini konteks pengalaman, bukan bukti otomatis atas setiap skill.")
         st.info(candidate_profile["transition_note"])
         if candidate_profile["transferable_skills"]:
             st.write("**Kompetensi lintas industri yang dapat dijembatani ke finance:** " + ", ".join(candidate_profile["transferable_skills"].values()))
@@ -449,7 +450,8 @@ with tab_cv_jobs:
         } for item in ranked_roles[:12]])
         st.dataframe(role_table, hide_index=True, use_container_width=True)
         st.caption("Peringkat jabatan menggabungkan bukti CV, prioritas jalur pilihan, dan nilai transferabilitas untuk peran jembatan. Skor bukan peluang diterima.")
-        career_strategy = build_career_strategy(candidate_profile, preferred_track, preference_weights)
+        action_plan = build_candidate_action_plan(candidate_profile, preferred_track, preference_weights)
+        career_strategy = action_plan["strategy"]
         st.markdown("**Peta transisi dan pengembangan karier**")
         st.write("**Status jalur:** " + career_strategy["readiness"])
         st.write(career_strategy["rationale"])
@@ -462,6 +464,8 @@ with tab_cv_jobs:
         if career_strategy["skill_gaps"]:
             st.caption("Area yang belum terdeteksi dari CV (bukan berarti tidak dimiliki): " + ", ".join(career_strategy["skill_gaps"]))
         st.caption(career_strategy["guardrail"])
+        st.markdown("**Rencana aksi pengembangan kompetensi**")
+        st.dataframe(pd.DataFrame(action_plan["actions"]), hide_index=True, use_container_width=True)
         st.caption("Rekomendasi menggabungkan preferensi Anda dengan bukti CV. Jalur finance tetap ditampilkan sebagai jalur transisi bila kompetensinya muncul di CV atau dipilih.")
         preferred_role_for_links = st.selectbox("Jabatan untuk pencarian di job board", candidate_profile["recommended_roles"], key="finder_manual_role")
         manual_links = search_links(preferred_role_for_links, finder_location)
@@ -506,6 +510,7 @@ with tab_cv_jobs:
             b.metric("Prioritas tinggi", int((finder_results["Rekomendasi"] == "Prioritas tinggi").sum()))
             c.metric("Sumber terjangkau", finder_results["Sumber"].nunique())
             st.info("Skor Gabungan: bukti kompetensi CV (35%), prioritas pribadi (25%), kecocokan jabatan (20%), senioritas (10%), dan lokasi (10%). Ini alat pemeringkatan, bukan probabilitas diterima. Skill yang belum terbukti di CV bukan berarti Anda tidak memilikinya. Periksa kualifikasi wajib, lokasi, gaji, dan status lowongan pada halaman perusahaan.")
+            st.caption("Lapisan requirement intelligence memisahkan sinyal persyaratan dan preferensi, bukti CV yang cocok, serta syarat yang belum terverifikasi. Tidak ada auto-rejection.")
             view = finder_results.copy()
             view.insert(0, "Pilih", False)
             chosen = st.data_editor(
