@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning, rank_employer_targets, build_application_brief
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning, rank_employer_targets, build_application_brief, assess_career_transition_feasibility, build_recruiter_outreach, build_skill_development_plan
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -531,6 +531,33 @@ with tab_cv_jobs:
                 for checklist_item in application_brief["application_checklist"]:
                     st.write("• " + checklist_item)
                 st.caption(application_brief["guardrail"])
+
+                transition = assess_career_transition_feasibility(
+                    selected_brief_job, candidate_profile,
+                    selected_brief_job.get("Skor Prioritas Final", selected_brief_job.get("Skor Gabungan", 0)),
+                    preferred_track, preference_weights
+                )
+                st.markdown("**Career Transition Feasibility**")
+                st.write(f"**Klasifikasi:** {transition['transition_label']} · **Kesiapan:** {transition['transition_readiness_score']}/100")
+                st.caption(transition["seniority_context"] + " " + transition["interpretation"])
+                st.write(transition["recommended_action"])
+                if transition["mandatory_evidence_to_verify"]:
+                    st.warning("Syarat wajib untuk diverifikasi: " + ", ".join(transition["mandatory_evidence_to_verify"]))
+
+                outreach = build_recruiter_outreach(selected_brief_job, candidate_profile)
+                st.markdown("**Recruiter Outreach Draft**")
+                st.caption("Template dapat disalin dan disesuaikan; sistem tidak mengarang identitas atau kontak recruiter.")
+                st.text_area("Pesan pendek untuk recruiter", value=outreach["message"], height=150, key="jobhub_outreach_message")
+                st.caption("Sebelum dikirim: " + " ".join(outreach["personalization_prompts"]))
+
+                learning_plan = build_skill_development_plan(
+                    brief_source.to_dict("records"), candidate_profile, preferred_track, 90
+                )
+                st.markdown("**Career Development Feedback Loop — 30/60/90 hari**")
+                if learning_plan["priority_gaps"]:
+                    st.dataframe(pd.DataFrame(learning_plan["priority_gaps"]), hide_index=True, use_container_width=True)
+                st.dataframe(pd.DataFrame(learning_plan["milestones"]), hide_index=True, use_container_width=True)
+                st.caption(learning_plan["principle"])
             else:
                 st.info("Application brief tersedia setelah lowongan ditemukan.")
 
