@@ -971,3 +971,154 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
     closed = result.get("Potensi Sudah Ditutup") == "Periksa segera"
     result["Tindakan Disarankan"] = _decision_label(final_score, quality["data_confidence"], req_status, closed)
     return result
+
+
+# --- Semantic matching and application strategy layer (v5) ------------------
+# Deterministic concept mapping provides a transparent baseline when no LLM key
+# is configured. It complements, but does not replace, human review or AI review.
+SEMANTIC_CONCEPTS = {
+    "finance": ("finance", "financial", "keuangan", "accounting", "akuntansi", "financial statement", "laporan keuangan", "budgeting", "forecasting", "fp&a"),
+    "investment": ("investment", "investasi", "equity", "valuation", "valuasi", "portfolio", "saham", "capital markets", "pasar modal"),
+    "research": ("research", "riset", "analysis", "analisis", "financial modeling", "modeling", "dcf", "company analysis", "industry analysis"),
+    "cost_control": ("cost control", "cost analysis", "budget", "budgeting", "opex", "capex", "biaya", "cost reduction", "cost management"),
+    "reporting": ("reporting", "laporan", "dashboard", "kpi", "performance report", "management report"),
+    "commercial": ("commercial", "komersial", "procurement", "tender", "contract evaluation", "business case", "vendor"),
+    "project_management": ("project management", "project control", "manajemen proyek", "schedule control", "progress control"),
+    "operations": ("operations", "operasional", "operasi", "production", "produksi", "site operations"),
+    "leadership": ("leadership", "memimpin", "team management", "people management", "kepala produksi", "supervisor"),
+    "safety": ("safety", "k3", "hse", "ohs", "keselamatan"),
+    "construction": ("construction", "konstruksi", "civil", "sipil", "infrastruktur"),
+    "mining": ("mining", "tambang", "coal", "batubara", "open pit"),
+}
+
+FINANCE_BRIDGE_ROLES = {
+    "Mining Finance Analyst", "Mining Commercial Analyst", "Cost Control Analyst",
+    "Project Controls Analyst", "FP&A Analyst", "Financial Analyst",
+    "Investment Operations Analyst", "Corporate Finance Analyst",
+}
+FINANCE_TARGET_ROLES = {
+    "Junior Equity Research Analyst", "Investment Analyst", "Research Associate",
+    "Investment Associate",
+}
+
+def _concept_hits(text, concept):
+    normalized = _norm(text)
+    return [term for term in SEMANTIC_CONCEPTS.get(concept, ()) if _term_present(normalized, term)]
+
+def semantic_job_match(job, profile):
+    """Explain concept-level overlap using CV text evidence and job context."""
+    cv_text = str(profile.get("profile_text", "") or "")
+    job_text = " ".join(str(job.get(key, "") or "") for key in
+                        ("Posisi", "Tags", "Deskripsi", "Description"))
+    cv_skills = set(profile.get("skills", {}))
+    job_concepts = []
+    for concept in SEMANTIC_CONCEPTS:
+        if _concept_hits(job_text, concept):
+            job_concepts.append(concept)
+    # CV concepts require either extracted skill evidence or a phrase actually in CV text.
+    cv_concepts = {
+        concept for concept in SEMANTIC_CONCEPTS
+        if concept in cv_skills or _concept_hits(cv_text, concept)
+    }
+    overlap = sorted(set(job_concepts) & cv_concepts)
+    gaps = sorted(set(job_concepts) - cv_concepts)
+    coverage = round(100 * len(overlap) / max(1, len(job_concepts))) if job_concepts else None
+    track = _track_for_text(str(job.get("Posisi", "")) + " " + str(job.get("Tags", "")))
+    role = str(job.get("Posisi", "") or "").strip()
+    bridge = role in FINANCE_BRIDGE_ROLES
+    target = role in FINANCE_TARGET_ROLES
+    transferable = sorted(set(profile.get("transferable_skills", {})) & set(job_concepts))
+    return {
+        "semantic_job_concepts": job_concepts,
+        "semantic_cv_concepts": sorted(cv_concepts),
+        "semantic_overlap": overlap,
+        "semantic_gaps": gaps,
+        "semantic_coverage": coverage,
+        "semantic_track": track,
+        "is_finance_bridge_role": bridge,
+        "is_finance_target_role": target,
+        "transferable_overlap": transferable,
+    }
+
+def assess_application_strategy(job, profile, relevance_score=None):
+    """Turn fit, transition distance, requirements and data quality into an action plan."""
+    semantic = semantic_job_match(job, profile)
+    score = int(relevance_score if relevance_score is not None else 0)
+    confidence = int(assess_job_quality(job)["data_confidence"])
+    req = analyze_job_requirements(job, profile)
+    track = semantic["semantic_track"] or _track_for_text(str(job.get("Posisi", "")))
+    finance_track = track == "Investment & Finance (career transition)"
+    finance_evidence = set(profile.get("skills", {})) & {"finance", "investment", "research"}
+    bridge = semantic["is_finance_bridge_role"]
+    target = semantic["is_finance_target_role"]
+    unverified = req["unverified_required_evidence"]
+    if confidence < 45:
+        label = "Verifikasi data sebelum melamar"
+        action = "Cari halaman resmi perusahaan dan pastikan posisi masih dibuka."
+        steps = "1) Validasi lowongan; 2) cek persyaratan; 3) baru sesuaikan CV."
+    elif finance_track and target and len(finance_evidence) < 2:
+        label = "Target jangka menengah"
+        action = "Bangun bukti analisis laporan keuangan, valuasi, dan investment thesis; tetap boleh melamar secara selektif."
+        steps = "1) Buat satu equity research sample; 2) lengkapi financial modelling; 3) cari referral atau peran jembatan."
+    elif finance_track and (bridge or semantic["transferable_overlap"]):
+        label = "Jalur transisi yang realistis"
+        action = "Prioritaskan jika pengalaman cost, reporting, commercial, atau project control relevan dengan uraian kerja."
+        steps = "1) Sorot pencapaian operasional/biaya; 2) hubungkan dengan dampak finansial; 3) siapkan contoh analisis."
+    elif score >= 68 and confidence >= 60:
+        label = "Layak diprioritaskan"
+        action = "Sesuaikan CV pada bukti yang paling relevan dan tinjau persyaratan wajib."
+        steps = "1) Sesuaikan ringkasan; 2) siapkan 2–3 bukti pencapaian; 3) kirim setelah verifikasi."
+    elif score >= 45:
+        label = "Pertimbangkan setelah telaah"
+        action = "Periksa kecocokan tugas, senioritas, lokasi, dan syarat wajib sebelum menginvestasikan waktu."
+        steps = "1) Baca deskripsi lengkap; 2) jawab gap yang bisa dibuktikan; 3) putuskan apply/skip."
+    else:
+        label = "Prioritas rendah saat ini"
+        action = "Simpan hanya jika ada alasan strategis atau informasi tambahan yang meningkatkan kecocokan."
+        steps = "1) Identifikasi gap utama; 2) cek kemungkinan transfer skill; 3) alihkan waktu ke peluang lebih kuat."
+    if unverified:
+        action += " Syarat yang belum terbukti di CV perlu diklarifikasi, bukan dianggap otomatis tidak dimiliki."
+    return {
+        "Strategi Melamar": label,
+        "Tindakan Berikutnya": action,
+        "Rencana Aksi": steps,
+        "Konsep Relevan": ", ".join(x.replace("_", " ").title() for x in semantic["semantic_overlap"]) or "-",
+        "Gap Konsep": ", ".join(x.replace("_", " ").title() for x in semantic["semantic_gaps"][:6]) or "-",
+        "Cakupan Semantik (%)": semantic["semantic_coverage"] if semantic["semantic_coverage"] is not None else "N/A",
+        "Peran Jembatan Finance": "Ya" if bridge else ("Target finance" if target else "Tidak"),
+        "Bukti Transferable": ", ".join(x.replace("_", " ").title() for x in semantic["transferable_overlap"]) or "-",
+    }
+
+_SCORE_JOB_V5_BASE = score_job
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _SCORE_JOB_V5_BASE(job, profile, preferred_track, preferred_location, priority_weights)
+    semantic = semantic_job_match(job, profile)
+    strategy = assess_application_strategy(job, profile, result.get("Skor Prioritas Final", result.get("Skor Gabungan", 0)))
+    coverage = semantic["semantic_coverage"]
+    # Blend a small, explainable concept-overlap signal into relevance; preserve the
+    # original evidence/preference/title/seniority/location component columns.
+    if coverage is not None:
+        prior = int(result.get("Skor Relevansi", result.get("Skor Gabungan", 0)))
+        blended = round(0.90 * prior + 0.10 * coverage)
+        result["Skor Relevansi"] = blended
+        age = result.get("Umur Lowongan (hari)")
+        penalty = min(12, 4 + (int(age) - 60) // 15) if isinstance(age, (int, float)) and age > 60 else (3 if isinstance(age, (int, float)) and age > 30 else (8 if isinstance(age, (int, float)) and age < -1 else 0))
+        result["Skor Prioritas Final"] = max(0, min(100, blended - penalty))
+        result["Skor Gabungan"] = blended
+    result.update(strategy)
+    final_score = int(result.get("Skor Prioritas Final", result.get("Skor Gabungan", 0)))
+    result["Strategi Melamar"] = assess_application_strategy(job, profile, final_score)["Strategi Melamar"]
+    return result
+
+_RANK_JOBS_V5_BASE = rank_jobs
+def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    ranked = []
+    for job in jobs:
+        row = dict(job)
+        row.update(score_job(row, profile, preferred_track, preferred_location, priority_weights))
+        ranked.append(row)
+    return sorted(ranked, key=lambda row: (
+        row.get("Skor Prioritas Final", row.get("Skor Gabungan", 0)),
+        row.get("Kepercayaan Data (%)", 0),
+        row.get("Skor Relevansi", 0),
+    ), reverse=True)
