@@ -927,7 +927,9 @@ def _track_specific_years(profile, track):
         value = years_map.get(key)
         if isinstance(value, (int, float)) and 0 < value <= 50:
             return value
-    # Total experience is only a fallback when there is no track-specific history.
+    # Do not carry total mining/construction tenure into a finance transition.
+    if track in aliases:
+        return None
     return profile.get("years_detected")
 
 
