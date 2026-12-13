@@ -421,7 +421,9 @@ with tab_cv_jobs:
             ],
             "career_goal": "Membangun karier sebagai investment professional; terbuka pada peran finance yang memanfaatkan pengalaman mining dan konstruksi.",
         }
-        candidate_profile = extract_candidate_profile(\n            finder_cv, preferred_track, preference_weights, candidate_context\n        )
+        candidate_profile = extract_candidate_profile(
+            finder_cv, preferred_track, preference_weights, candidate_context
+        )
         st.markdown("**Profil kandidat yang terdeteksi**")
         p1, p2, p3 = st.columns(3)
         p1.metric("Skill/kompetensi terdeteksi", len(candidate_profile["skills"]))
