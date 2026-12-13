@@ -1112,13 +1112,6 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
 
 _RANK_JOBS_V5_BASE = rank_jobs
 def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
-    ranked = []
-    for job in jobs:
-        row = dict(job)
-        row.update(score_job(row, profile, preferred_track, preferred_location, priority_weights))
-        ranked.append(row)
-    return sorted(ranked, key=lambda row: (
-        row.get("Skor Prioritas Final", row.get("Skor Gabungan", 0)),
-        row.get("Kepercayaan Data (%)", 0),
-        row.get("Skor Relevansi", 0),
-    ), reverse=True)
+    # Preserve v4 cross-provider deduplication; its function resolves the latest
+    # score_job at runtime, so each unique posting receives the v5 strategy layer.
+    return _RANK_JOBS_V5_BASE(jobs, profile, preferred_track, preferred_location, priority_weights)
