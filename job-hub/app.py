@@ -1,6 +1,7 @@
-"""Job Hub - agregator lowongan & proyek freelance (Streamlit).
-Pemilik repo: Agus Budianto
-Sumber data memakai API/feeds resmi + deep-link ke situs yang melarang scraping.
+"""Job Hub — Personal Career & Job Acquisition Platform.
+Focus: high-fit roles in mining/operations and construction, plus a clearly
+labelled finance/investment transition track. Uses official/public APIs and
+search deep-links; it does not scrape sites that prohibit scraping.
 """
 from urllib.parse import quote_plus
 
@@ -8,10 +9,31 @@ import pandas as pd
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Job Hub", page_icon="💼", layout="wide")
-TIMEOUT = 15
-HEADERS = {"User-Agent": "JobHub-Streamlit/1.0"}
+st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
 
+TIMEOUT = 18
+HEADERS = {"User-Agent": "JobHub-CareerAssistant/2.0"}
+STATUSES = ["Target", "Applied", "HR Screening", "Interview", "Technical Test", "Offer", "Rejected", "Withdrawn"]
+ROLE_PROFILES = {
+    "Mining & Operations Leadership": {
+        "query": "Mining Manager",
+        "queries": ["Mining Manager", "Production Manager Mining", "Mine Superintendent", "Operations Manager Mining"],
+        "keywords": ["mining", "mine", "production", "pit", "coal", "operations", "plant", "superintendent", "site manager", "fleet", "hauling"],
+        "description": "Jalur dengan kecocokan pengalaman paling kuat: produksi, operasi tambang, dan kepemimpinan lapangan.",
+    },
+    "Construction & Civil Project Management": {
+        "query": "Construction Project Manager",
+        "queries": ["Construction Project Manager", "Civil Project Manager", "Construction Manager", "Site Manager"],
+        "keywords": ["construction", "civil", "project manager", "site manager", "engineering", "contract", "project control", "infrastructure", "quantity surveyor"],
+        "description": "Memanfaatkan pengalaman konstruksi/sipil dan koordinasi pelaksanaan proyek.",
+    },
+    "Investment & Finance (career transition)": {
+        "query": "Investment Analyst",
+        "queries": ["Investment Analyst", "Equity Research Analyst", "Investment Operations", "Financial Analyst"],
+        "keywords": ["investment", "equity research", "financial analyst", "portfolio", "capital market", "valuation", "corporate finance", "research analyst"],
+        "description": "Jalur transisi. Prioritaskan associate/junior analyst, investment operations, dan peran yang menerima kandidat lintas industri.",
+    },
+}
 
 def secret(name: str) -> str:
     try:
@@ -20,153 +42,320 @@ def secret(name: str) -> str:
         return ""
 
 
-def row(source, title, company, location, url, date="", salary="", tags=""):
-    return {"Sumber": source, "Posisi": title, "Perusahaan": company, "Lokasi": location,
-            "Gaji/Budget": salary, "Tanggal": date, "Tags": tags, "Link": url}
+def make_row(source, title, company, location, url, date="", salary="", tags=""):
+    return {
+        "Sumber": source, "Posisi": title or "Tidak disebutkan",
+        "Perusahaan": company or "Tidak disebutkan", "Lokasi": location or "Tidak disebutkan",
+        "Gaji/Budget": salary or "Tidak dicantumkan", "Tanggal": date or "",
+        "Tags": tags or "", "Link": url or "",
+    }
 
 
-# ---------- Konektor API resmi / publik ----------
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_remotive(q):
-    r = requests.get("https://remotive.com/api/remote-jobs", params={"search": q}, headers=HEADERS, timeout=TIMEOUT)
-    r.raise_for_status()
-    return [row("Remotive", j["title"], j["company_name"], j.get("candidate_required_location", "Remote"),
-                j["url"], j.get("publication_date", "")[:10], j.get("salary", ""), ", ".join(j.get("tags", [])[:5]))
-            for j in r.json().get("jobs", [])]
+    response = requests.get(
+        "https://remotive.com/api/remote-jobs", params={"search": q},
+        headers=HEADERS, timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    jobs = response.json().get("jobs", [])
+    return [make_row("Remotive", j.get("title"), j.get("company_name"),
+        j.get("candidate_required_location", "Remote"), j.get("url"),
+        (j.get("publication_date") or "")[:10], j.get("salary"),
+        ", ".join(j.get("tags", [])[:6])) for j in jobs]
 
 
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_remoteok(q):
-    r = requests.get("https://remoteok.com/api", headers=HEADERS, timeout=TIMEOUT)
-    r.raise_for_status()
-    ql, out = q.lower(), []
-    for j in r.json()[1:]:
-        blob = f"{j.get('position','')} {' '.join(j.get('tags', []))} {j.get('company','')}".lower()
-        if not ql or any(w in blob for w in ql.split()):
-            sal = f"${j['salary_min']:,}-${j['salary_max']:,}" if j.get("salary_min") else ""
-            out.append(row("RemoteOK", j.get("position", ""), j.get("company", ""), j.get("location") or "Remote",
-                           j.get("url", ""), (j.get("date") or "")[:10], sal, ", ".join(j.get("tags", [])[:5])))
-    return out
+    response = requests.get("https://remoteok.com/api", headers=HEADERS, timeout=TIMEOUT)
+    response.raise_for_status()
+    terms = [w for w in q.lower().split() if len(w) > 2]
+    output = []
+    for job in response.json()[1:]:
+        blob = f"{job.get('position', '')} {' '.join(job.get('tags', []))} {job.get('company', '')}".lower()
+        if not terms or any(term in blob for term in terms):
+            low, high = job.get("salary_min"), job.get("salary_max")
+            salary = f"${low:,}-${high:,}" if low and high else ""
+            output.append(make_row("RemoteOK", job.get("position"), job.get("company"),
+                job.get("location") or "Remote", job.get("url"),
+                (job.get("date") or "")[:10], salary, ", ".join(job.get("tags", [])[:6])))
+    return output
 
 
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_arbeitnow(q):
-    r = requests.get("https://www.arbeitnow.com/api/job-board-api", headers=HEADERS, timeout=TIMEOUT)
-    r.raise_for_status()
-    ql, out = q.lower(), []
-    for j in r.json().get("data", []):
-        blob = f"{j.get('title','')} {' '.join(j.get('tags', []))} {j.get('company_name','')}".lower()
-        if not ql or any(w in blob for w in ql.split()):
-            out.append(row("Arbeitnow", j["title"], j["company_name"], j.get("location", ""), j["url"],
-                           "", "", ", ".join(j.get("tags", [])[:5])))
-    return out
+    response = requests.get("https://www.arbeitnow.com/api/job-board-api",
+                            headers=HEADERS, timeout=TIMEOUT)
+    response.raise_for_status()
+    terms = [w for w in q.lower().split() if len(w) > 2]
+    output = []
+    for job in response.json().get("data", []):
+        blob = f"{job.get('title', '')} {' '.join(job.get('tags', []))} {job.get('company_name', '')}".lower()
+        if not terms or any(term in blob for term in terms):
+            output.append(make_row("Arbeitnow", job.get("title"), job.get("company_name"),
+                job.get("location"), job.get("url"), "", "",
+                ", ".join(job.get("tags", [])[:6])))
+    return output
 
 
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_jooble(q, loc, key):
-    r = requests.post(f"https://jooble.org/api/{key}", json={"keywords": q, "location": loc},
-                      headers=HEADERS, timeout=TIMEOUT)
-    r.raise_for_status()
-    return [row("Jooble", j["title"], j.get("company", ""), j.get("location", ""), j["link"],
-                (j.get("updated") or "")[:10], j.get("salary", ""), j.get("type", ""))
-            for j in r.json().get("jobs", [])]
+    response = requests.post(
+        f"https://jooble.org/api/{key}",
+        json={"keywords": q, "location": loc}, headers=HEADERS, timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    return [make_row("Jooble", j.get("title"), j.get("company"), j.get("location"),
+        j.get("link"), (j.get("updated") or "")[:10], j.get("salary"), j.get("type"))
+        for j in response.json().get("jobs", [])]
 
 
 @st.cache_data(ttl=900, show_spinner=False)
 def fetch_freelancer(q, token):
-    h = dict(HEADERS)
+    headers = dict(HEADERS)
     if token:
-        h["freelancer-oauth-v1"] = token
-    r = requests.get("https://www.freelancer.com/api/projects/0.1/projects/active/",
-                     params={"query": q, "limit": 30, "compact": "true", "job_details": "true"},
-                     headers=h, timeout=TIMEOUT)
-    r.raise_for_status()
-    out = []
-    for p in r.json().get("result", {}).get("projects", []):
-        b = p.get("budget", {}) or {}
-        cur = (p.get("currency") or {}).get("sign", "$")
-        sal = f"{cur}{b.get('minimum','?')}-{cur}{b.get('maximum','?')}"
-        out.append(row("Freelancer", p.get("title", ""), "Client", "Remote",
-                       f"https://www.freelancer.com/projects/{p.get('seo_url','')}", "", sal,
-                       ", ".join(j["name"] for j in p.get("jobs", [])[:5])))
-    return out
+        headers["freelancer-oauth-v1"] = token
+    response = requests.get(
+        "https://www.freelancer.com/api/projects/0.1/projects/active/",
+        params={"query": q, "limit": 30, "compact": "true", "job_details": "true"},
+        headers=headers, timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    output = []
+    for project in response.json().get("result", {}).get("projects", []):
+        budget = project.get("budget", {}) or {}
+        currency = (project.get("currency") or {}).get("sign", "$")
+        salary = f"{currency}{budget.get('minimum', '?')}-{currency}{budget.get('maximum', '?')}"
+        output.append(make_row("Freelancer", project.get("title"), "Client", "Remote",
+            f"https://www.freelancer.com/projects/{project.get('seo_url', '')}", "", salary,
+            ", ".join(x.get("name", "") for x in project.get("jobs", [])[:6])))
+    return output
 
 
-# ---------- Deep link (situs tanpa API publik / melarang scraping) ----------
-def deep_links(q, loc):
-    k, l = quote_plus(q), quote_plus(loc)
+def search_links(q, loc):
+    keyword, place = quote_plus(q), quote_plus(loc)
     return {
-        "LinkedIn": f"https://www.linkedin.com/jobs/search/?keywords={k}&location={l}",
-        "JobStreet": f"https://id.jobstreet.com/id/{quote_plus(q.replace(' ', '-'))}-jobs" + (f"/in-{quote_plus(loc.replace(' ', '-'))}" if loc else ""),
-        "Indeed": f"https://id.indeed.com/jobs?q={k}&l={l}",
-        "Glints": f"https://glints.com/id/opportunities/jobs/explore?keyword={k}",
-        "Kalibrr": f"https://www.kalibrr.com/job-board/te/{quote_plus(q)}",
-        "Upwork": f"https://www.upwork.com/nx/search/jobs/?q={k}&sort=recency",
-        "Fiverr": f"https://www.fiverr.com/search/gigs?query={k}",
-        "Google Jobs": f"https://www.google.com/search?q={k}+lowongan+{l}&ibp=htl;jobs",
+        "LinkedIn": f"https://www.linkedin.com/jobs/search/?keywords={keyword}&location={place}",
+        "JobStreet": f"https://id.jobstreet.com/id/jobs?keywords={keyword}&where={place}",
+        "Indeed": f"https://id.indeed.com/jobs?q={keyword}&l={place}",
+        "Glints": f"https://glints.com/id/opportunities/jobs/explore?keyword={keyword}",
+        "Kalibrr": f"https://www.kalibrr.com/job-board/te/{keyword}",
+        "Google Jobs": f"https://www.google.com/search?q={keyword}+lowongan+{place}&ibp=htl;jobs",
     }
 
 
-# ---------- UI ----------
+def fit_score(record, keywords):
+    title = str(record.get("Posisi", "")).lower()
+    tags = str(record.get("Tags", "")).lower()
+    company = str(record.get("Perusahaan", "")).lower()
+    title_hits = [word for word in keywords if word in title]
+    tag_hits = [word for word in keywords if word in tags]
+    company_hits = [word for word in keywords if word in company]
+    score = min(100, len(set(title_hits)) * 18 + len(set(tag_hits)) * 8 + len(set(company_hits)) * 3)
+    return score
+
+
+def init_state():
+    if "job_results" not in st.session_state:
+        st.session_state.job_results = pd.DataFrame()
+    if "application_tracker" not in st.session_state:
+        st.session_state.application_tracker = pd.DataFrame(columns=[
+            "Posisi", "Perusahaan", "Lokasi", "Sumber", "Status", "Tanggal Lamar",
+            "Kontak/HR", "Tindak Lanjut", "Link",
+        ])
+
+
+init_state()
 st.title("💼 Job Hub")
-st.caption("Cari lowongan kerja & proyek freelance dari banyak sumber dalam satu tempat.")
+st.caption("Personal Career & Job Acquisition Platform · Agus Budianto")
+st.markdown("Temukan peluang yang relevan, prioritaskan lamaran, dan pantau proses rekrutmen dalam satu workspace.")
 
 with st.sidebar:
-    st.header("Pencarian")
-    query = st.text_input("Kata kunci", "python developer")
-    location = st.text_input("Lokasi (opsional)", "Indonesia")
+    st.header("🎯 Target karier")
+    track = st.selectbox("Jalur karier", list(ROLE_PROFILES), index=0)
+    profile = ROLE_PROFILES[track]
+    st.caption(profile["description"])
+    query = st.text_input("Kata kunci lowongan", value=profile["query"])
+    location = st.text_input("Lokasi", value="Indonesia")
     sources = st.multiselect(
         "Sumber API", ["Remotive", "RemoteOK", "Arbeitnow", "Jooble", "Freelancer"],
-        default=["Remotive", "RemoteOK", "Freelancer"])
-    jooble_key = st.text_input("Jooble API key", secret("JOOBLE_API_KEY"), type="password")
-    fl_token = st.text_input("Freelancer OAuth token (opsional)", secret("FREELANCER_OAUTH_TOKEN"), type="password")
-    go = st.button("🔍 Cari", type="primary", use_container_width=True)
+        default=["Jooble", "Remotive", "RemoteOK"],
+        help="Jooble paling relevan untuk pencarian lokal jika API key sudah diisi.",
+    )
+    jooble_key = st.text_input("Jooble API key", value=secret("JOOBLE_API_KEY"), type="password")
+    fl_token = st.text_input("Freelancer OAuth token (opsional)", value=secret("FREELANCER_OAUTH_TOKEN"), type="password")
+    search_button = st.button("🔎 Cari lowongan", type="primary", use_container_width=True)
+    st.caption("Data API di-cache 15 menit. Situs yang tidak menyediakan API dibuka melalui pencarian resmi.")
 
-st.subheader("🔗 Buka langsung di situs lain")
-st.caption("LinkedIn, JobStreet, Indeed & Upwork tidak menyediakan API pencarian publik dan melarang scraping, "
-           "jadi tombol ini membuka hasil pencarian resmi mereka dengan kata kunci Anda.")
-links = deep_links(query, location)
-cols = st.columns(4)
-for i, (name, url) in enumerate(links.items()):
-    cols[i % 4].link_button(name, url, use_container_width=True)
+tab_search, tab_tracker, tab_strategy = st.tabs(["🔎 Pencarian peluang", "📌 Application tracker", "🧭 Strategi karier"])
 
-st.divider()
-if go:
-    results, errors = [], []
-    jobs = {
-        "Remotive": lambda: fetch_remotive(query),
-        "RemoteOK": lambda: fetch_remoteok(query),
-        "Arbeitnow": lambda: fetch_arbeitnow(query),
-        "Jooble": lambda: fetch_jooble(query, location, jooble_key) if jooble_key else (_ for _ in ()).throw(ValueError("API key kosong")),
-        "Freelancer": lambda: fetch_freelancer(query, fl_token),
-    }
-    with st.spinner("Mengambil data..."):
-        for s in sources:
-            try:
-                results += jobs[s]()
-            except Exception as e:
-                errors.append(f"{s}: {e}")
-    st.session_state["df"] = pd.DataFrame(results)
-    for e in errors:
-        st.warning(e)
+with tab_search:
+    st.subheader("Pencarian lintas sumber")
+    st.write(f"**Target saat ini:** {track}")
+    st.caption("Untuk mempercepat hasil, cari satu jabatan spesifik terlebih dahulu. Ulangi dengan kata kunci jabatan terkait.")
+    link_cols = st.columns(3)
+    for index, (name, url) in enumerate(search_links(query, location).items()):
+        link_cols[index % 3].link_button(name, url, use_container_width=True)
 
-df = st.session_state.get("df")
-if df is not None:
-    if df.empty:
-        st.info("Tidak ada hasil. Coba kata kunci lain atau tambah sumber.")
+    if search_button:
+        collected, errors = [], []
+        fetchers = {
+            "Remotive": lambda: fetch_remotive(query),
+            "RemoteOK": lambda: fetch_remoteok(query),
+            "Arbeitnow": lambda: fetch_arbeitnow(query),
+            "Jooble": lambda: fetch_jooble(query, location, jooble_key) if jooble_key else (_ for _ in ()).throw(ValueError("Tambahkan Jooble API key di Secrets atau sidebar.")),
+            "Freelancer": lambda: fetch_freelancer(query, fl_token),
+        }
+        with st.spinner("Mengambil lowongan dari sumber yang dipilih..."):
+            for source in sources:
+                try:
+                    collected.extend(fetchers[source]())
+                except Exception as exc:
+                    errors.append(f"{source}: {type(exc).__name__} — {exc}")
+        if collected:
+            results = pd.DataFrame(collected).drop_duplicates(subset=["Posisi", "Perusahaan", "Link"])
+            results["Skor kecocokan"] = results.apply(lambda item: fit_score(item, profile["keywords"]), axis=1)
+            results["Prioritas"] = results["Skor kecocokan"].apply(
+                lambda score: "Tinggi" if score >= 35 else ("Perlu ditinjau" if score >= 15 else "Rendah"))
+            st.session_state.job_results = results.sort_values(
+                ["Skor kecocokan", "Tanggal"], ascending=[False, False]).reset_index(drop=True)
+        else:
+            st.session_state.job_results = pd.DataFrame()
+        st.session_state.search_errors = errors
+
+    for error in st.session_state.get("search_errors", []):
+        st.warning(error)
+
+    results = st.session_state.job_results
+    if not results.empty:
+        high = int((results["Prioritas"] == "Tinggi").sum())
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Lowongan ditemukan", len(results))
+        m2.metric("Prioritas tinggi", high)
+        m3.metric("Sumber aktif", results["Sumber"].nunique())
+        st.info("Skor adalah penyaringan kata kunci awal, bukan penilaian HRD atau jaminan lolos seleksi. Baca persyaratan asli sebelum melamar.")
+        f1, f2 = st.columns([2, 1])
+        phrase = f1.text_input("Filter posisi/perusahaan/tags", key="result_filter")
+        priority = f2.multiselect("Prioritas", ["Tinggi", "Perlu ditinjau", "Rendah"],
+                                  default=["Tinggi", "Perlu ditinjau"])
+        filtered = results[results["Prioritas"].isin(priority)].copy()
+        if phrase:
+            mask = filtered[["Posisi", "Perusahaan", "Tags", "Lokasi"]].astype(str).apply(
+                lambda column: column.str.contains(phrase, case=False, na=False)).any(axis=1)
+            filtered = filtered[mask]
+        st.caption(f"{len(filtered)} lowongan setelah filter")
+        display = filtered.copy()
+        display.insert(0, "Pilih", False)
+        edited = st.data_editor(
+            display, hide_index=True, use_container_width=True,
+            disabled=[column for column in display.columns if column != "Pilih"],
+            column_config={
+                "Pilih": st.column_config.CheckboxColumn("Tambah ke tracker"),
+                "Link": st.column_config.LinkColumn("Buka lowongan", display_text="Buka"),
+                "Skor kecocokan": st.column_config.ProgressColumn("Skor kecocokan", min_value=0, max_value=100),
+            },
+            key="job_results_editor",
+        )
+        if st.button("➕ Tambahkan pilihan ke tracker", type="primary"):
+            selected = edited[edited["Pilih"]]
+            tracker = st.session_state.application_tracker.copy()
+            added = 0
+            for _, item in selected.iterrows():
+                duplicate = ((tracker["Posisi"] == item["Posisi"]) &
+                             (tracker["Perusahaan"] == item["Perusahaan"])).any() if not tracker.empty else False
+                if not duplicate:
+                    tracker.loc[len(tracker)] = {
+                        "Posisi": item["Posisi"], "Perusahaan": item["Perusahaan"],
+                        "Lokasi": item["Lokasi"], "Sumber": item["Sumber"],
+                        "Status": "Target", "Tanggal Lamar": "", "Kontak/HR": "",
+                        "Tindak Lanjut": "", "Link": item["Link"],
+                    }
+                    added += 1
+            st.session_state.application_tracker = tracker
+            st.success(f"{added} lowongan baru ditambahkan ke tracker.")
     else:
-        c1, c2 = st.columns([3, 1])
-        text_filter = c1.text_input("Filter hasil (judul / perusahaan / tags)")
-        src_filter = c2.multiselect("Sumber", sorted(df["Sumber"].unique()), default=sorted(df["Sumber"].unique()))
-        view = df[df["Sumber"].isin(src_filter)]
-        if text_filter:
-            m = view[["Posisi", "Perusahaan", "Tags"]].astype(str).apply(
-                lambda c: c.str.contains(text_filter, case=False)).any(axis=1)
-            view = view[m]
-        st.write(f"**{len(view)}** hasil")
-        st.dataframe(view, use_container_width=True, hide_index=True,
-                     column_config={"Link": st.column_config.LinkColumn("Link", display_text="Buka")})
-        st.download_button("⬇️ Unduh CSV", view.to_csv(index=False).encode("utf-8"),
-                           "lowongan.csv", "text/csv")
-else:
-    st.info("Isi kata kunci di sidebar lalu klik **Cari**.")
+        st.info("Pilih jalur karier, sesuaikan kata kunci, lalu klik **Cari lowongan**. Untuk lowongan Indonesia, aktifkan Jooble dengan API key.")
+
+with tab_tracker:
+    st.subheader("Pantau setiap lamaran")
+    st.caption("Tracker ini tersimpan selama sesi aplikasi. Unduh CSV secara berkala sebagai backup, lalu unggah kembali saat sesi baru.")
+    tracker = st.session_state.application_tracker.copy()
+    if tracker.empty:
+        st.info("Belum ada lowongan. Tambahkan dari tab Pencarian peluang atau masukkan lamaran secara manual.")
+    else:
+        edited_tracker = st.data_editor(
+            tracker, hide_index=True, use_container_width=True, num_rows="dynamic",
+            column_config={
+                "Status": st.column_config.SelectboxColumn("Status", options=STATUSES, required=True),
+                "Link": st.column_config.LinkColumn("Link", display_text="Buka"),
+                "Tanggal Lamar": st.column_config.TextColumn("Tanggal Lamar", help="Format YYYY-MM-DD"),
+            },
+            key="tracker_editor",
+        )
+        st.session_state.application_tracker = edited_tracker
+        counts = edited_tracker["Status"].value_counts()
+        cols = st.columns(4)
+        cols[0].metric("Target", int(counts.get("Target", 0)))
+        cols[1].metric("Sudah melamar", int(counts.get("Applied", 0)))
+        cols[2].metric("Interview", int(counts.get("Interview", 0)))
+        cols[3].metric("Offer", int(counts.get("Offer", 0)))
+    st.download_button(
+        "⬇️ Backup tracker CSV",
+        data=st.session_state.application_tracker.to_csv(index=False).encode("utf-8-sig"),
+        file_name="job_hub_application_tracker.csv", mime="text/csv",
+        use_container_width=True,
+    )
+    upload = st.file_uploader("Pulihkan tracker dari CSV", type=["csv"], key="tracker_upload")
+    if upload is not None and st.button("Pulihkan data tracker"):
+        try:
+            restored = pd.read_csv(upload).fillna("")
+            required = ["Posisi", "Perusahaan", "Lokasi", "Sumber", "Status", "Tanggal Lamar", "Kontak/HR", "Tindak Lanjut", "Link"]
+            if not set(required).issubset(restored.columns):
+                st.error("Format CSV tidak sesuai dengan backup Job Hub.")
+            else:
+                st.session_state.application_tracker = restored[required]
+                st.success("Tracker berhasil dipulihkan. Buka ulang tab ini untuk melihat data.")
+        except Exception as exc:
+            st.error(f"File tidak dapat dibaca: {exc}")
+    with st.expander("Tambah lamaran secara manual"):
+        with st.form("manual_application"):
+            manual_title = st.text_input("Nama posisi")
+            manual_company = st.text_input("Perusahaan")
+            manual_location = st.text_input("Lokasi")
+            manual_url = st.text_input("URL lowongan")
+            manual_status = st.selectbox("Status awal", STATUSES)
+            submitted = st.form_submit_button("Simpan lamaran")
+            if submitted:
+                if not manual_title.strip() or not manual_company.strip():
+                    st.error("Nama posisi dan perusahaan wajib diisi.")
+                else:
+                    current = st.session_state.application_tracker.copy()
+                    current.loc[len(current)] = {
+                        "Posisi": manual_title, "Perusahaan": manual_company,
+                        "Lokasi": manual_location, "Sumber": "Manual",
+                        "Status": manual_status, "Tanggal Lamar": "",
+                        "Kontak/HR": "", "Tindak Lanjut": "", "Link": manual_url,
+                    }
+                    st.session_state.application_tracker = current
+                    st.success("Lamaran tersimpan di tracker.")
+
+with tab_strategy:
+    st.subheader("Rencana pencarian yang terarah")
+    st.markdown("""
+**Dua jalur pencarian yang realistis**
+
+- **Jalur utama — mining/operasional dan konstruksi:** manfaatkan rekam jejak kepemimpinan produksi, operasi lapangan, dan pengalaman proyek. Ini jalur dengan bukti pengalaman paling kuat.
+- **Jalur transisi — finance/investment:** targetkan posisi yang relevan dengan kemampuan yang sedang dibangun, seperti investment operations, junior research analyst, atau financial analyst. Jangan mengklaim pengalaman investasi profesional yang belum dimiliki.
+
+**Rutinitas harian yang disarankan**
+1. Cari 2–3 variasi jabatan, bukan hanya satu kata kunci.
+2. Tinjau persyaratan wajib, lokasi, senioritas, dan kompensasi sebelum melamar.
+3. Prioritaskan 3–5 lamaran berkualitas; sesuaikan CV untuk setiap kelompok jabatan.
+4. Catat setiap lamaran, nama HR/recruiter, tanggal, dan tindak lanjut.
+5. Evaluasi respons setiap akhir minggu: lamaran, screening, interview, dan penawaran.
+""")
+    st.markdown("**Kata kunci alternatif**")
+    st.write("Mining: Production Manager · Mine Superintendent · Mining Operations Manager · Plant Manager · Site Manager")
+    st.write("Construction: Construction Manager · Civil Project Manager · Project Manager · Project Control Manager")
+    st.write("Finance: Junior Equity Research Analyst · Investment Operations Analyst · Financial Analyst · Investment Associate")
+    st.warning("Aplikasi ini membantu pencarian dan pengelolaan lamaran. Ketersediaan lowongan bergantung pada API/situs sumber; tidak ada jaminan perekrutan atau pengiriman lamaran otomatis.")
