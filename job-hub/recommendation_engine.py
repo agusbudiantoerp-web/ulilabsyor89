@@ -138,10 +138,15 @@ def extract_candidate_profile(cv_text, preferred_track=None, priority_weights=No
             evidence[skill] = hits[:6]
 
     years = _experience_years(text)
+    context = dict(candidate_context or {})
+    declared_years = context.get("declared_experience_years")
+    if years is None and isinstance(declared_years, int) and 0 < declared_years <= 50:
+        years = declared_years
     inferred_tracks = [
         track for track, required in TRACK_KEYWORDS.items()
         if len(required & set(detected)) >= 2
     ]
+    context_tracks = [track for track in context.get("background_tracks", []) if track in ROLE_CATALOG]
     weights = dict(priority_weights or {})
     for track in ROLE_CATALOG:
         weights[track] = max(1, min(5, int(weights.get(track, 1))))
@@ -154,11 +159,10 @@ def extract_candidate_profile(cv_text, preferred_track=None, priority_weights=No
         reverse=True,
     )
     tracks = list(dict.fromkeys(
-        ([preferred_track] if preferred_track in ROLE_CATALOG else []) + inferred_tracks + ordered_tracks
+        ([preferred_track] if preferred_track in ROLE_CATALOG else []) + inferred_tracks + context_tracks + ordered_tracks
     ))
     roles = list(dict.fromkeys(role for track in tracks for role in ROLE_CATALOG[track]))
 
-    context = dict(candidate_context or {})
     transferable = {
         skill: label for skill, label in TRANSFERABLE_SKILLS.get(
             "Investment & Finance (career transition)", {}
@@ -178,6 +182,8 @@ def extract_candidate_profile(cv_text, preferred_track=None, priority_weights=No
         "years_detected": years,
         "tracks": tracks,
         "inferred_tracks": inferred_tracks,
+        "context_tracks": context_tracks,
+        "years_source": "CV" if _experience_years(text) is not None else ("profil kandidat" if years is not None else "belum terdeteksi"),
         "priority_weights": weights,
         "recommended_roles": roles[:24],
         "transferable_skills": transferable,
