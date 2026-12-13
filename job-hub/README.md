@@ -118,3 +118,10 @@ The v6 layer generates three distinct positioning variants for finance/investmen
 The engine also provides achievement-bullet templates with mandatory placeholders for actual scope, period, baseline, result, and supporting evidence. These are not factual claims until the candidate supplies and verifies the details. A 6–12 month finance development roadmap produces tangible artifacts: three-statement reconciliation, historical financial analysis, integrated forecast/DCF, investment thesis, and a targeted bridge-role application portfolio.
 
 The user's explicit track weights and CV evidence remain separate inputs. Missing information is shown as a clarification task, never silently invented. Full CV-based validation remains deferred until the engine and UI layers are complete.
+
+
+## Recruiter intelligence and application targeting (v7)
+
+The v7 layer adds employer opportunity scoring based only on employers present in retrieved job listings. It assesses detected sector relevance, the user's explicit track preference, and listing information completeness; it does not claim employer prestige, recruiter intent, compensation, or hiring probability. Employer aggregation reports observed openings and role tracks.
+
+The Application Brief Builder prepares a role-specific CV summary draft, CV-supported keywords, concepts to address, unverified mandatory requirements, and a pre-application checklist. Draft wording is guarded: candidates must verify every claim and must not add unsupported achievements, credentials, or skills. The layer does not scrape private recruiter data or automate submissions.
