@@ -62,3 +62,11 @@ The result table links to the source job page (shown as **Buka / Apply**) and se
 The engine now builds a staged career pathway based on the selected priority track. For finance/investment, it distinguishes bridge roles (mining finance/commercial, cost control, project controls), transition roles (FP&A, financial analyst, investment operations), and target roles (junior equity research, investment analyst, research associate). It also generates practical development priorities, while keeping missing CV evidence separate from candidate capability.
 
 Job results include additional review signals: listing data quality, missing description/company/location/link, possible closed-status wording, whether mandatory-requirement language is present, transition context, and a suggested next action. These are review prompts, not automatic rejection rules. Always verify the live posting and eligibility on the employer's site.
+
+
+## Evidence quality and requirement intelligence (v3)
+
+- Skill extraction uses conservative phrase/word boundaries and suppresses generic words such as "analyst" or "manager" as standalone proof of a capability.
+- Candidate background and experience by industry are kept distinct from CV-derived skills. The current candidate context records approximately seven years in mining/operations and seven years in construction/civil (about fourteen combined), without treating those years as proof of finance expertise.
+- Job-description intelligence separates requirement-language signals, preferred-skill signals, CV-supported evidence, and requirements not evidenced in the CV. Missing evidence is a prompt for human review, never an automatic rejection.
+- A candidate action plan turns the finance transition into tangible portfolio evidence: three-statement understanding, historical financial analysis, forecast/DCF, investment thesis, and targeted bridge-role applications.
