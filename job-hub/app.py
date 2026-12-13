@@ -402,13 +402,24 @@ with tab_cv_jobs:
             default=["Jooble", "Remotive", "RemoteOK"],
             key="finder_sources",
         )
-        candidate_profile = extract_candidate_profile(finder_cv, preferred_track)
+        st.markdown("**Bobot preferensi karier Anda**")
+        st.caption("Atur prioritas pribadi. Bobot 5 berarti sangat diprioritaskan; 1 berarti prioritas rendah. Engine tetap memeriksa bukti keterampilan pada CV.")
+        w1, w2, w3 = st.columns(3)
+        mining_weight = w1.slider("Mining / Operasional", 1, 5, 5, key="pref_mining")
+        construction_weight = w2.slider("Konstruksi / Sipil", 1, 5, 4, key="pref_construction")
+        finance_weight = w3.slider("Finance / Investment", 1, 5, 3, key="pref_finance")
+        preference_weights = {
+            "Mining & Operations Leadership": mining_weight,
+            "Construction & Civil Project Management": construction_weight,
+            "Investment & Finance (career transition)": finance_weight,
+        }
+        candidate_profile = extract_candidate_profile(finder_cv, preferred_track, preference_weights)
         st.markdown("**Profil kandidat yang terdeteksi**")
         p1, p2, p3 = st.columns(3)
         p1.metric("Skill/kompetensi terdeteksi", len(candidate_profile["skills"]))
         p2.metric("Estimasi pengalaman terdeteksi", f"{candidate_profile['years_detected']} tahun" if candidate_profile["years_detected"] else "Belum terbaca")
         p3.metric("Jalur yang dipertimbangkan", len(candidate_profile["tracks"]))
-        st.write("**Jalur gabungan:** " + " · ".join(candidate_profile["tracks"]))
+        st.write("**Jalur dari CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi di atas."))\n        st.write("**Prioritas pilihan Anda:** " + " · ".join(f"{name} ({weight}/5)" for name, weight in sorted(preference_weights.items(), key=lambda item: item[1], reverse=True)))\n        st.write("**Jalur yang dianalisis:** " + " · ".join(candidate_profile["tracks"]))
         if candidate_profile["skills"]:
             st.write("**Kompetensi dari CV:** " + ", ".join(x.replace("_", " ").title() for x in candidate_profile["skills"]))
         st.write("**Jabatan target yang disarankan:** " + " · ".join(candidate_profile["recommended_roles"][:8]))
@@ -419,7 +430,7 @@ with tab_cv_jobs:
         for link_index, (board_name, board_url) in enumerate(manual_links.items()):
             manual_cols[link_index % 3].link_button(board_name, board_url, use_container_width=True)
         if st.button("🔎 Cari lowongan berdasarkan CV", type="primary", key="cv_finder_search"):
-            queries = build_search_queries(candidate_profile, preferred_track, max_queries=6)
+            queries = build_search_queries(candidate_profile, preferred_track, max_queries=8, priority_weights=preference_weights)
             fetchers = {
                 "Jooble": lambda q: fetch_jooble(q, finder_location, jooble_key) if jooble_key else (_ for _ in ()).throw(ValueError("JOOBLE_API_KEY belum diatur.")),
                 "Remotive": lambda q: fetch_remotive(q),
@@ -439,7 +450,7 @@ with tab_cv_jobs:
                             errors.append(f"{source} · {search_query}: {type(exc).__name__} — {exc}")
             if collected:
                 unique = pd.DataFrame(collected).drop_duplicates(subset=["Posisi", "Perusahaan", "Link"])
-                ranked = rank_jobs(unique.to_dict("records"), candidate_profile, preferred_track, finder_location)
+                ranked = rank_jobs(unique.to_dict("records"), candidate_profile, preferred_track, finder_location, preference_weights)
                 st.session_state.cv_finder_results = pd.DataFrame(ranked)
                 st.session_state.cv_finder_errors = errors
             else:
@@ -455,7 +466,7 @@ with tab_cv_jobs:
             a.metric("Lowongan ditemukan", len(finder_results))
             b.metric("Prioritas tinggi", int((finder_results["Rekomendasi"] == "Prioritas tinggi").sum()))
             c.metric("Sumber terjangkau", finder_results["Sumber"].nunique())
-            st.info("Skor CV adalah alat pemeringkatan awal, bukan probabilitas diterima. Periksa kualifikasi wajib, lokasi, gaji, dan status lowongan pada halaman perusahaan.")
+            st.info("Skor Gabungan memadukan bukti CV (40%), prioritas pribadi (30%), kecocokan jabatan (20%), dan lokasi (10%); ini alat pemeringkatan awal, bukan probabilitas diterima. Periksa kualifikasi wajib, lokasi, gaji, dan status lowongan pada halaman perusahaan.")
             view = finder_results.copy()
             view.insert(0, "Pilih", False)
             chosen = st.data_editor(
@@ -464,7 +475,7 @@ with tab_cv_jobs:
                 column_config={
                     "Pilih": st.column_config.CheckboxColumn("Pilih"),
                     "Link": st.column_config.LinkColumn("Halaman Apply", display_text="Buka / Apply"),
-                    "Skor CV": st.column_config.ProgressColumn("Skor CV", min_value=0, max_value=100),
+                    "Skor Gabungan": st.column_config.ProgressColumn("Skor Gabungan", min_value=0, max_value=100),
                 },
                 key="cv_finder_editor",
             )
