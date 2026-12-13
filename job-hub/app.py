@@ -239,7 +239,7 @@ with st.sidebar:
     search_button = st.button("🔎 Cari lowongan", type="primary", use_container_width=True)
     st.caption("Data API di-cache 15 menit. Situs yang tidak menyediakan API dibuka melalui pencarian resmi.")
 
-tab_search, tab_cv, tab_match, tab_letter, tab_interview, tab_tracker, tab_dashboard, tab_strategy = st.tabs(["🔎 Pencarian", "📄 AI CV Analyzer", "🎯 AI Job Matching", "✉️ Cover Letter", "🎤 Interview Prep", "📌 Tracker", "📊 Pipeline Dashboard", "🧭 Strategi"])
+tab_search, tab_cv, tab_cv_jobs, tab_match, tab_letter, tab_interview, tab_tracker, tab_dashboard, tab_strategy = st.tabs(["🔎 Pencarian", "📄 AI CV Analyzer", "🧠 CV Job Finder", "🎯 AI Job Matching", "✉️ Cover Letter", "🎤 Interview Prep", "📌 Tracker", "📊 Pipeline Dashboard", "🧭 Strategi"])
 
 with tab_search:
     st.subheader("Pencarian lintas sumber")
