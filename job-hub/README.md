@@ -125,3 +125,8 @@ The user's explicit track weights and CV evidence remain separate inputs. Missin
 The v7 layer adds employer opportunity scoring based only on employers present in retrieved job listings. It assesses detected sector relevance, the user's explicit track preference, and listing information completeness; it does not claim employer prestige, recruiter intent, compensation, or hiring probability. Employer aggregation reports observed openings and role tracks.
 
 The Application Brief Builder prepares a role-specific CV summary draft, CV-supported keywords, concepts to address, unverified mandatory requirements, and a pre-application checklist. Draft wording is guarded: candidates must verify every claim and must not add unsupported achievements, credentials, or skills. The layer does not scrape private recruiter data or automate submissions.
+
+
+### Application readiness scoring
+
+Each selected listing receives an application-readiness score and an action tier: validate the listing, clarify mandatory requirements, high, medium, or selective application priority. The score combines job relevance, available requirement coverage, and listing-data confidence. It is a workflow prioritization aid, not a probability of interview or hiring.
