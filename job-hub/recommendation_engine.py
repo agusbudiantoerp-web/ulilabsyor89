@@ -733,3 +733,186 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
         ),
     })
     return result
+
+
+# --- Recommendation quality, freshness and decision layer (v4) --------------
+from datetime import date, datetime
+from urllib.parse import urlparse
+
+def _parse_posting_date(value):
+    """Parse common provider date formats without treating unknown dates as fresh."""
+    if value is None or str(value).strip() == "":
+        return None
+    raw = str(value).strip()
+    candidates = [raw[:10], raw]
+    for candidate in candidates:
+        try:
+            return datetime.fromisoformat(candidate.replace("Z", "+00:00")).date()
+        except (TypeError, ValueError):
+            pass
+    for fmt in ("%d-%m-%Y", "%d/%m/%Y", "%m/%d/%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(raw[:10], fmt).date()
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def job_identity(job):
+    """Stable-ish duplicate key across providers; URL wins when available."""
+    url = str(job.get("Link", "") or "").strip().lower()
+    if url:
+        parsed = urlparse(url)
+        canonical = (parsed.netloc.replace("www.", "") + parsed.path.rstrip("/")).split("?")[0]
+        if canonical:
+            return canonical
+    return "|".join(_norm(job.get(key, "")) for key in ("Posisi", "Perusahaan", "Lokasi"))
+
+
+def assess_job_quality(job, today=None):
+    """Return explainable listing freshness, completeness and source-confidence signals."""
+    today = today or date.today()
+    flags = []
+    title = str(job.get("Posisi", "") or "").strip()
+    company = str(job.get("Perusahaan", "") or "").strip()
+    location = str(job.get("Lokasi", "") or "").strip()
+    description = str(job.get("Deskripsi", job.get("Description", "")) or "").strip()
+    link = str(job.get("Link", "") or "").strip()
+    source = str(job.get("Sumber", "") or "").strip()
+    if not title or title.lower() == "tidak disebutkan":
+        flags.append("Judul tidak tersedia")
+    if not company or company.lower() == "tidak disebutkan":
+        flags.append("Perusahaan tidak tersedia")
+    if not location or location.lower() == "tidak disebutkan":
+        flags.append("Lokasi tidak tersedia")
+    if not description:
+        flags.append("Deskripsi tidak tersedia")
+    if not link:
+        flags.append("Tautan tidak tersedia")
+    posted = _parse_posting_date(job.get("Tanggal", ""))
+    age_days = (today - posted).days if posted else None
+    if age_days is not None and age_days < -1:
+        flags.append("Tanggal publikasi berada di masa depan; perlu verifikasi")
+    elif age_days is not None and age_days > 60:
+        flags.append("Lowongan berusia lebih dari 60 hari")
+    elif age_days is None:
+        flags.append("Tanggal publikasi tidak terbaca")
+    if not source:
+        flags.append("Sumber tidak diketahui")
+    # Neutral source handling: no provider is assumed to be an employer-verified listing.
+    confidence = 100
+    confidence -= 12 if not company or company.lower() == "tidak disebutkan" else 0
+    confidence -= 10 if not location or location.lower() == "tidak disebutkan" else 0
+    confidence -= 18 if not description else 0
+    confidence -= 15 if not link else 0
+    confidence -= 10 if not source else 0
+    confidence -= 8 if age_days is None else 0
+    if age_days is not None and age_days > 60:
+        confidence -= min(25, 10 + (age_days - 60) // 3)
+    if age_days is not None and age_days < -1:
+        confidence -= 20
+    confidence = max(0, min(100, confidence))
+    freshness = (
+        "Tanggal tidak diketahui" if age_days is None else
+        "Tanggal perlu diverifikasi" if age_days < -1 else
+        "Baru (0–14 hari)" if age_days <= 14 else
+        "Cukup baru (15–30 hari)" if age_days <= 30 else
+        "Lama (31–60 hari)" if age_days <= 60 else "Sangat lama (>60 hari)"
+    )
+    return {
+        "job_age_days": age_days,
+        "freshness_label": freshness,
+        "data_confidence": confidence,
+        "quality_flags": flags,
+        "identity_key": job_identity(job),
+    }
+
+
+def _decision_label(score, confidence, requirement_status, possibly_closed):
+    if possibly_closed:
+        return "Verifikasi status terlebih dahulu"
+    if confidence < 45:
+        return "Data terlalu lemah — verifikasi"
+    if score >= 72 and requirement_status != "Syarat disebut wajib; bukti CV belum terdeteksi":
+        return "Prioritas A — tinjau dan siapkan lamaran"
+    if score >= 55:
+        return "Prioritas B — telaah persyaratan"
+    if score >= 38:
+        return "Prioritas C — pertimbangkan"
+    return "Prioritas rendah"
+
+
+_SCORE_JOB_V4_BASE = score_job
+
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _SCORE_JOB_V4_BASE(job, profile, preferred_track, preferred_location, priority_weights)
+    quality = assess_job_quality(job)
+    base = int(result.get("Skor Gabungan", 0))
+    # Relevance remains dominant. Data quality adjusts confidence, not candidate capability.
+    age = quality["job_age_days"]
+    freshness_penalty = 0
+    if age is not None:
+        if age > 60:
+            freshness_penalty = min(12, 4 + (age - 60) // 15)
+        elif age > 30:
+            freshness_penalty = 3
+        elif age < -1:
+            freshness_penalty = 8
+    completeness_penalty = min(8, max(0, 5 - len([x for x in quality["quality_flags"] if x not in {
+        "Tanggal publikasi tidak terbaca", "Lowongan berusia lebih dari 60 hari",
+        "Tanggal publikasi berada di masa depan; perlu verifikasi"
+    }])) * 0)  # Missing data is shown separately; avoid double-penalizing relevance.
+    final_score = max(0, min(100, base - freshness_penalty - completeness_penalty))
+    quality_flags = quality["quality_flags"]
+    title_desc = _norm(str(job.get("Posisi", "")) + " " + str(job.get("Deskripsi", job.get("Description", ""))))
+    closed_terms = ("expired", "closed", "no longer accepting", "lowongan ditutup", "sudah ditutup", "position has been filled")
+    possibly_closed = any(term in title_desc for term in closed_terms)
+    req_status = result.get("Status Persyaratan", "")
+    result.update({
+        "Skor Relevansi": base,
+        "Skor Prioritas Final": final_score,
+        "Umur Lowongan (hari)": age if age is not None else "Tidak diketahui",
+        "Kebaruan Lowongan": quality["freshness_label"],
+        "Kepercayaan Data (%)": quality["data_confidence"],
+        "Catatan Kualitas": "; ".join(quality_flags) if quality_flags else "Informasi listing relatif lengkap; tetap verifikasi sumber asli.",
+        "Tindakan Disarankan": _decision_label(final_score, quality["data_confidence"], req_status, possibly_closed),
+        "Potensi Sudah Ditutup": "Periksa segera" if possibly_closed else "Tidak terdeteksi dari teks",
+        "_identity_key": quality["identity_key"],
+    })
+    # Preserve existing human-readable recommendation field for older UI consumers.
+    result["Rekomendasi"] = (
+        "Prioritas tinggi" if final_score >= 68 and quality["data_confidence"] >= 45 else
+        "Tinjau" if final_score >= 42 else "Rendah"
+    )
+    return result
+
+
+def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    """Rank deduplicated jobs by fit, explicit preferences and listing reliability."""
+    best_by_identity = {}
+    for raw in jobs:
+        item = dict(raw)
+        key = job_identity(item)
+        current = best_by_identity.get(key)
+        if current is None:
+            best_by_identity[key] = item
+            continue
+        # Prefer the record with the richer description and more complete metadata.
+        def completeness(row):
+            return sum(bool(str(row.get(field, "") or "").strip()) for field in
+                       ("Deskripsi", "Description", "Perusahaan", "Lokasi", "Tanggal", "Link"))
+        if completeness(item) > completeness(current):
+            best_by_identity[key] = item
+    ranked = []
+    for item in best_by_identity.values():
+        row = dict(item)
+        row.update(score_job(row, profile, preferred_track, preferred_location, priority_weights))
+        ranked.append(row)
+    ranked.sort(key=lambda row: (
+        row.get("Skor Prioritas Final", row.get("Skor Gabungan", 0)),
+        row.get("Kepercayaan Data (%)", 0),
+        row.get("Skor Gabungan", 0),
+    ), reverse=True)
+    for row in ranked:
+        row.pop("_identity_key", None)
+    return ranked
