@@ -36,13 +36,13 @@ FREELANCER_OAUTH_TOKEN = "optional-token"
 2. PDF, DOCX, and TXT CV text extraction.
 3. CV structure and keyword review plus optional AI critique.
 4. **CV Job Finder:** extracts skill evidence, infers relevant career tracks, combines them with the user's explicit career preference, generates role-specific search queries, ranks results, and explains matched skills and potential gaps.
-5. AI comparison of a CV against a pasted job description.
+5. **Dual-input recommendation engine:** combines CV evidence with explicit user priorities across mining/operations, construction/civil, and investment/finance. User-adjustable track weights control the personal-preference component.
 6. AI cover letter drafts and interview practice packs.
 7. Application tracker with CSV backup/restore and recruitment pipeline dashboard.
 
 ## CV Job Finder scoring
 
-The recommendation engine uses an explainable heuristic combining job-title similarity, overlap between CV evidence and role skills, evidence strength, location fit, and the user's selected career track. It is a prioritization score, not an ATS score, hiring probability, or guarantee. Review the full job description and mandatory requirements before applying.
+The recommendation engine deliberately keeps two inputs distinct: (1) evidence in the CV, including detected skill groups and experience indicators, and (2) the candidate's explicit career priorities, adjustable with 1–5 weights for mining/operations, construction/civil, and finance/investment. The combined score currently weights CV fit 40%, personal priority 30%, job-title fit 20%, and location fit 10%. Each result exposes component scores, matched CV skills, potential gaps, and its recommended career track. It is a prioritization heuristic, not an ATS score, hiring probability, or guarantee. Review the full job description and mandatory requirements before applying.
 
 ## Apply workflow and boundaries
 
