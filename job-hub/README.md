@@ -144,3 +144,10 @@ The 30/60/90-day development loop aggregates recurring skill gaps from retrieved
 ## Application portfolio and follow-up queue (v9)
 
 The application tracker now includes candidate-controlled priority, notes, and a follow-up date. Its dashboard derives a follow-up queue (overdue, due today, due soon, unscheduled, and scheduled) from those fields and the application date. The seven-day follow-up date is explicitly an estimate only when a candidate has entered an application date; candidates can override it. Terminal outcomes are excluded from the active queue. Legacy CSV backups remain importable, and missing new columns are added during restore. The tracker remains session-state based: it is not persistent database storage and no email/DM reminders are sent.
+
+
+## Interview intelligence and follow-up date correction (v10)
+
+The selected-job brief now includes role-specific interview prompts, evidence checks, and a STAR answer framework. Finance transition prompts cover the links among the three financial statements, transferable industry experience, and an honest entry-level investment-analysis approach. The system never fabricates candidate stories, metrics, qualifications, or professional investment experience.
+
+Follow-up queue date handling prioritizes a candidate-entered follow-up date. If none is entered, it estimates seven days after the application date. The estimate is labelled and can be replaced by the candidate; it is not an automatic reminder or an instruction to contact a recruiter.
