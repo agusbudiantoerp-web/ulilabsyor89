@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -440,6 +440,19 @@ with tab_cv_jobs:
         if candidate_profile["skills"]:
             st.write("**Kompetensi dari CV:** " + ", ".join(x.replace("_", " ").title() for x in candidate_profile["skills"]))
         st.write("**Jabatan target yang disarankan:** " + " · ".join(candidate_profile["recommended_roles"][:8]))
+        career_strategy = build_career_strategy(candidate_profile, preferred_track, preference_weights)
+        st.markdown("**Peta transisi dan pengembangan karier**")
+        st.write("**Status jalur:** " + career_strategy["readiness"])
+        st.write(career_strategy["rationale"])
+        for stage in career_strategy["pathway"]:
+            with st.expander(f'{stage["stage"]} — {", ".join(stage["roles"])}'):
+                st.write(stage["purpose"])
+        st.write("**Fokus pengembangan:**")
+        for item in career_strategy["development_priorities"]:
+            st.write("• " + item)
+        if career_strategy["skill_gaps"]:
+            st.caption("Area yang belum terdeteksi dari CV (bukan berarti tidak dimiliki): " + ", ".join(career_strategy["skill_gaps"]))
+        st.caption(career_strategy["guardrail"])
         st.caption("Rekomendasi menggabungkan preferensi Anda dengan bukti CV. Jalur finance tetap ditampilkan sebagai jalur transisi bila kompetensinya muncul di CV atau dipilih.")
         preferred_role_for_links = st.selectbox("Jabatan untuk pencarian di job board", candidate_profile["recommended_roles"], key="finder_manual_role")
         manual_links = search_links(preferred_role_for_links, finder_location)
