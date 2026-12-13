@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -439,7 +439,16 @@ with tab_cv_jobs:
         st.write("**Jalur yang dianalisis:** " + " · ".join(candidate_profile["tracks"]))
         if candidate_profile["skills"]:
             st.write("**Kompetensi dari CV:** " + ", ".join(x.replace("_", " ").title() for x in candidate_profile["skills"]))
-        st.write("**Jabatan target yang disarankan:** " + " · ".join(candidate_profile["recommended_roles"][:8]))
+        ranked_roles = rank_candidate_roles(candidate_profile, preferred_track, preference_weights, top_n=24)
+        candidate_profile["recommended_roles"] = [item["role"] for item in ranked_roles]
+        st.write("**Jabatan target yang disarankan (peringkat engine):**")
+        role_table = pd.DataFrame([{
+            "Jabatan": item["role"], "Jalur": item["track"],
+            "Skor prioritas": item["score"], "Bukti CV": ", ".join(item["matched_skills"]) or "Belum terbaca",
+            "Skill belum terverifikasi": ", ".join(item["unverified_skills"]) or "-"
+        } for item in ranked_roles[:12]])
+        st.dataframe(role_table, hide_index=True, use_container_width=True)
+        st.caption("Peringkat jabatan menggabungkan bukti CV, prioritas jalur pilihan, dan nilai transferabilitas untuk peran jembatan. Skor bukan peluang diterima.")
         career_strategy = build_career_strategy(candidate_profile, preferred_track, preference_weights)
         st.markdown("**Peta transisi dan pengembangan karier**")
         st.write("**Status jalur:** " + career_strategy["readiness"])
