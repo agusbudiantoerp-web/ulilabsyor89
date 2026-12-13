@@ -858,11 +858,8 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
             freshness_penalty = 3
         elif age < -1:
             freshness_penalty = 8
-    completeness_penalty = min(8, max(0, 5 - len([x for x in quality["quality_flags"] if x not in {
-        "Tanggal publikasi tidak terbaca", "Lowongan berusia lebih dari 60 hari",
-        "Tanggal publikasi berada di masa depan; perlu verifikasi"
-    }])) * 0)  # Missing data is shown separately; avoid double-penalizing relevance.
-    final_score = max(0, min(100, base - freshness_penalty - completeness_penalty))
+    # Missing metadata lowers the separate confidence indicator, not the candidate-fit score.
+    final_score = max(0, min(100, base - freshness_penalty))
     quality_flags = quality["quality_flags"]
     title_desc = _norm(str(job.get("Posisi", "")) + " " + str(job.get("Deskripsi", job.get("Description", ""))))
     closed_terms = ("expired", "closed", "no longer accepting", "lowongan ditutup", "sudah ditutup", "position has been filled")
