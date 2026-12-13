@@ -1510,3 +1510,46 @@ def build_skill_development_plan(jobs, profile, preferred_track=None, horizon_da
         "principle": "Prioritas gap didasarkan pada lowongan yang benar-benar ditemukan; frekuensi bukan ukuran mutlak pentingnya skill. Jangan mengklaim kompetensi sebelum memiliki bukti."
     }
 
+
+
+# --- Application portfolio and follow-up prioritization (v9) ----------------
+from datetime import date, timedelta
+
+def build_application_followup_queue(rows, today=None):
+    """Prioritize a candidate's own tracker; never sends messages automatically."""
+    today = today or date.today()
+    terminal = {"offer", "rejected", "withdrawn"}
+    output = []
+    for row in rows or []:
+        status = str(row.get("Status", "Target") or "Target").strip()
+        if status.lower() in terminal:
+            continue
+        applied_raw = str(row.get("Tanggal Lamar", "") or "").strip()
+        follow_raw = str(row.get("Tanggal Tindak Lanjut", "") or "").strip()
+        due = None
+        source = "Belum dijadwalkan"
+        for raw, label in ((follow_raw, "Tanggal tindak lanjut kandidat"), (applied_raw, "Estimasi 7 hari setelah melamar")):
+            if raw:
+                try:
+                    parsed = date.fromisoformat(raw[:10])
+                    due = parsed if label.startswith("Tanggal") else parsed + timedelta(days=7)
+                    source = label
+                    break
+                except ValueError:
+                    continue
+        if due is None and status.lower() in {"applied", "hr screening", "interview", "technical test"}:
+            urgency = "Jadwalkan tindak lanjut"
+            days = None
+        elif due is None:
+            urgency, days = "Lengkapi tanggal / rencana", None
+        else:
+            days = (due - today).days
+            urgency = "Terlambat" if days < 0 else ("Hari ini" if days == 0 else ("Dalam 3 hari" if days <= 3 else "Terjadwal"))
+        output.append({
+            "Posisi": row.get("Posisi", ""), "Perusahaan": row.get("Perusahaan", ""),
+            "Status": status, "Tanggal Tindak Lanjut": due.isoformat() if due else "",
+            "Prioritas Follow-up": urgency, "Dasar Jadwal": source,
+            "Link": row.get("Link", "")
+        })
+    order = {"Terlambat": 0, "Hari ini": 1, "Dalam 3 hari": 2, "Jadwalkan tindak lanjut": 3, "Lengkapi tanggal / rencana": 4, "Terjadwal": 5}
+    return sorted(output, key=lambda x: (order.get(x["Prioritas Follow-up"], 9), x["Tanggal Tindak Lanjut"] or "9999-99-99"))
