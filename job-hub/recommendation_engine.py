@@ -1,9 +1,12 @@
-"""Explainable dual-input career recommendation engine.
+"""Dual-input career recommendation engine for Job Hub.
 
-The engine combines (1) evidence found in a candidate CV and (2) the
-candidate's explicit career priorities. Scores rank opportunities; they are
-not hiring probabilities. No credential or experience is inferred as fact
-unless supported by the CV text.
+Inputs:
+1) CV evidence (skills, experience signals, and transferable capabilities).
+2) Explicit candidate priorities (preferred track and adjustable track weights).
+
+The score is an explainable shortlist priority, never a hiring probability.
+Missing CV evidence is labelled as unverified, not as proof that a candidate
+does not possess a skill.
 """
 import re
 
@@ -19,9 +22,10 @@ ROLE_CATALOG = {
         "Project Construction Manager", "Civil Superintendent",
     ],
     "Investment & Finance (career transition)": [
-        "Investment Operations Analyst", "Junior Equity Research Analyst",
-        "Financial Analyst", "Investment Analyst", "Corporate Finance Analyst",
-        "Research Associate", "Investment Associate",
+        "Mining Finance Analyst", "Mining Commercial Analyst", "Cost Control Analyst",
+        "Project Controls Analyst", "FP&A Analyst", "Investment Operations Analyst",
+        "Junior Equity Research Analyst", "Financial Analyst", "Investment Analyst",
+        "Corporate Finance Analyst", "Research Associate", "Investment Associate",
     ],
 }
 
@@ -38,10 +42,11 @@ SKILL_TAXONOMY = {
     "construction": ["construction", "konstruksi", "civil", "sipil", "infrastruktur"],
     "project_management": ["project management", "project manager", "manajemen proyek", "project control"],
     "engineering": ["engineering", "technical", "teknis", "drawing", "design"],
-    "finance": ["finance", "financial", "keuangan", "accounting", "akuntansi"],
+    "finance": ["finance", "financial", "keuangan", "accounting", "akuntansi", "fp&a"],
     "investment": ["investment", "investasi", "equity", "valuation", "portfolio", "saham"],
     "research": ["research", "analyst", "analysis", "analisis", "financial modeling", "dcf"],
     "reporting": ["reporting", "laporan", "dashboard", "kpi", "performance"],
+    "commercial": ["commercial", "komersial", "procurement", "tender", "business case"],
 }
 
 ROLE_SKILLS = {
@@ -62,6 +67,11 @@ ROLE_SKILLS = {
     "Infrastructure Manager": {"construction", "project_management", "leadership", "contract", "cost_control"},
     "Project Construction Manager": {"construction", "project_management", "leadership", "contract", "cost_control"},
     "Civil Superintendent": {"construction", "engineering", "leadership", "safety", "project_management"},
+    "Mining Finance Analyst": {"mining", "finance", "cost_control", "reporting"},
+    "Mining Commercial Analyst": {"mining", "commercial", "cost_control", "contract", "reporting"},
+    "Cost Control Analyst": {"cost_control", "reporting", "finance", "project_management"},
+    "Project Controls Analyst": {"project_management", "reporting", "cost_control", "finance"},
+    "FP&A Analyst": {"finance", "cost_control", "reporting", "research"},
     "Investment Operations Analyst": {"finance", "investment", "reporting", "research"},
     "Junior Equity Research Analyst": {"finance", "investment", "research", "reporting"},
     "Financial Analyst": {"finance", "research", "reporting", "cost_control"},
@@ -74,24 +84,29 @@ ROLE_SKILLS = {
 TRACK_KEYWORDS = {
     "Mining & Operations Leadership": {"mining", "production", "operations", "safety", "fleet_hauling", "plant"},
     "Construction & Civil Project Management": {"construction", "project_management", "engineering", "contract"},
-    "Investment & Finance (career transition)": {"finance", "investment", "research", "reporting"},
+    "Investment & Finance (career transition)": {"finance", "investment", "research", "reporting", "commercial"},
 }
 
-TRACK_ALIASES = {
-    "mining": "Mining & Operations Leadership",
-    "tambang": "Mining & Operations Leadership",
-    "construction": "Construction & Civil Project Management",
-    "civil": "Construction & Civil Project Management",
-    "finance": "Investment & Finance (career transition)",
-    "investment": "Investment & Finance (career transition)",
+TRANSFERABLE_SKILLS = {
+    "Investment & Finance (career transition)": {
+        "cost_control": "cost analysis and budgeting",
+        "reporting": "management reporting and KPI analysis",
+        "commercial": "commercial and contract evaluation",
+        "project_management": "project economics and control",
+        "leadership": "stakeholder and team management",
+    }
 }
+
+GENERIC_TITLE_WORDS = {"manager", "analyst", "associate", "superintendent", "project", "senior", "junior"}
 
 def _norm(value):
-    return re.sub(r"\s+", " ", str(value or "").lower()).strip()
+    return re.sub(r"\\s+", " ", str(value or "").lower()).strip()
+
+def _tokens(value):
+    return {word for word in re.findall(r"[a-z0-9]+", _norm(value)) if len(word) > 2}
 
 def _track_for_text(value):
     text = _norm(value)
-    # Explicit role-title evidence is stronger than broad keyword counts.
     for track, roles in ROLE_CATALOG.items():
         for role in roles:
             if _norm(role) in text:
@@ -103,7 +118,17 @@ def _track_for_text(value):
             hits.append((score, track))
     return max(hits, default=(0, None))[1]
 
-def extract_candidate_profile(cv_text, preferred_track=None, priority_weights=None):
+def _experience_years(text):
+    patterns = [
+        r"(\\d{1,2})\\s*\\+?\\s*(?:years? of experience|years? experience|tahun pengalaman)",
+        r"(?:experience|pengalaman kerja|pengalaman)\\D{0,35}(\\d{1,2})\\s*\\+?\\s*(?:years?|tahun)",
+    ]
+    values = []
+    for pattern in patterns:
+        values.extend(int(match) for match in re.findall(pattern, text))
+    return max(values) if values else None
+
+def extract_candidate_profile(cv_text, preferred_track=None, priority_weights=None, candidate_context=None):
     text = _norm(cv_text)
     detected, evidence = {}, {}
     for skill, terms in SKILL_TAXONOMY.items():
@@ -112,46 +137,80 @@ def extract_candidate_profile(cv_text, preferred_track=None, priority_weights=No
             detected[skill] = min(1.0, 0.35 + 0.15 * len(hits))
             evidence[skill] = hits[:6]
 
-    year_matches = [int(m.group(1)) for m in re.finditer(r"(\d{1,2})\s*\+?\s*(?:years?|tahun)", text)]
-    seniority_years = max(year_matches) if year_matches else None
-
-    inferred_tracks = []
-    for track, required in TRACK_KEYWORDS.items():
-        if len(required & set(detected)) >= (2 if "Investment" in track else 2):
-            inferred_tracks.append(track)
-
+    years = _experience_years(text)
+    inferred_tracks = [
+        track for track, required in TRACK_KEYWORDS.items()
+        if len(required & set(detected)) >= 2
+    ]
     weights = dict(priority_weights or {})
-    if preferred_track in ROLE_CATALOG and preferred_track not in weights:
-        weights[preferred_track] = 5
     for track in ROLE_CATALOG:
-        weights.setdefault(track, 1)
-    ordered_tracks = sorted(ROLE_CATALOG, key=lambda t: (weights.get(t, 1), t in inferred_tracks), reverse=True)
-    tracks = list(dict.fromkeys(([preferred_track] if preferred_track in ROLE_CATALOG else []) + inferred_tracks + ordered_tracks))
-    roles = []
-    for track in tracks:
-        roles.extend(ROLE_CATALOG[track])
-    roles = list(dict.fromkeys(roles))
+        weights[track] = max(1, min(5, int(weights.get(track, 1))))
+    if preferred_track in ROLE_CATALOG:
+        weights[preferred_track] = max(weights.get(preferred_track, 1), 1)
+
+    ordered_tracks = sorted(
+        ROLE_CATALOG,
+        key=lambda track: (weights.get(track, 1), track in inferred_tracks),
+        reverse=True,
+    )
+    tracks = list(dict.fromkeys(
+        ([preferred_track] if preferred_track in ROLE_CATALOG else []) + inferred_tracks + ordered_tracks
+    ))
+    roles = list(dict.fromkeys(role for track in tracks for role in ROLE_CATALOG[track]))
+
+    context = dict(candidate_context or {})
+    transferable = {
+        skill: label for skill, label in TRANSFERABLE_SKILLS.get(
+            "Investment & Finance (career transition)", {}
+        ).items() if skill in detected
+    }
+    finance_ready = len(set(detected) & {"finance", "investment", "research"}) >= 2
+    if not finance_ready and transferable:
+        transition_note = "Peluang jembatan: gunakan pengalaman cost, reporting, komersial, atau project control untuk masuk ke fungsi finance."
+    elif finance_ready:
+        transition_note = "CV menunjukkan sebagian bukti kompetensi finance/investment; validasi kedalaman analisis dan hasil kerja."
+    else:
+        transition_note = "Finance/investment adalah jalur transisi; bukti teknis finance masih perlu diperkuat."
 
     return {
-        "skills": detected, "evidence": evidence, "years_detected": seniority_years,
-        "tracks": tracks, "inferred_tracks": inferred_tracks,
-        "priority_weights": weights, "recommended_roles": roles[:20],
+        "skills": detected,
+        "evidence": evidence,
+        "years_detected": years,
+        "tracks": tracks,
+        "inferred_tracks": inferred_tracks,
+        "priority_weights": weights,
+        "recommended_roles": roles[:24],
+        "transferable_skills": transferable,
+        "finance_readiness": "Evidence detected" if finance_ready else "Career transition",
+        "transition_note": transition_note,
+        "candidate_context": context,
         "profile_text": text[:16000],
     }
 
 def build_search_queries(profile, preferred_track=None, max_queries=8, priority_weights=None):
     weights = dict(priority_weights or profile.get("priority_weights", {}))
-    tracks = sorted(ROLE_CATALOG, key=lambda t: weights.get(t, 1), reverse=True)
+    ranked_tracks = sorted(ROLE_CATALOG, key=lambda track: weights.get(track, 1), reverse=True)
     roles = []
     if preferred_track in ROLE_CATALOG:
-        roles.extend(ROLE_CATALOG[preferred_track][:3])
-    for track in tracks:
-        roles.extend(ROLE_CATALOG[track][:3])
-    roles.extend(profile.get("recommended_roles", []))
+        roles.extend(ROLE_CATALOG[preferred_track])
+    for track in ranked_tracks:
+        roles.extend(ROLE_CATALOG[track])
     return list(dict.fromkeys(roles))[:max_queries]
 
-def score_job(job, profile, preferred_track=None, preferred_location="Indonesia",
-              priority_weights=None):
+def _seniority_fit(title, years):
+    tokens = _tokens(title)
+    if any(word in tokens for word in {"director", "vp", "chief", "head"}):
+        return 55 if years is None or years < 10 else 90
+    if any(word in tokens for word in {"manager", "superintendent", "lead"}):
+        return 85 if years is None else (100 if years >= 5 else 55)
+    if any(word in tokens for word in {"senior", "principal"}):
+        return 85 if years is None else (95 if years >= 5 else 60)
+    if any(word in tokens for word in {"junior", "graduate", "intern", "entry"}):
+        return 75 if years is None else (65 if years >= 5 else 95)
+    # Analyst/associate roles can be valid transition points for experienced career changers.
+    return 85 if years is not None else 70
+
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
     title = _norm(job.get("Posisi", ""))
     tags = _norm(job.get("Tags", ""))
     description = _norm(job.get("Deskripsi", job.get("Description", "")))
@@ -161,26 +220,23 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
     cv_skills = set(profile.get("skills", {}))
     weights = dict(priority_weights or profile.get("priority_weights", {}))
 
-    detected_track = _track_for_text(job_text)
-    title_role = max(
-        (len(set(_norm(role).split()) & set(title.split())) / max(1, len(set(_norm(role).split())))
-         for role in ROLE_CATALOG.get(detected_track, [])), default=0.0
-    ) if detected_track else 0.0
-    title_role = max(title_role, max(
-        (len(set(_norm(role).split()) & set(title.split())) / max(1, len(set(_norm(role).split())))
-         for role in profile.get("recommended_roles", [])), default=0.0
-    ))
-
-    role_skills = set()
+    detected_track = _track_for_text(" ".join([title, tags]))
+    title_tokens = _tokens(title)
     candidate_roles = ROLE_CATALOG.get(detected_track, []) if detected_track else profile.get("recommended_roles", [])
-    generic = {"manager", "analyst", "associate", "superintendent", "project"}
+    title_role = max((
+        len(title_tokens & (_tokens(role) - GENERIC_TITLE_WORDS)) /
+        max(1, len(_tokens(role) - GENERIC_TITLE_WORDS))
+        for role in candidate_roles
+    ), default=0.0)
+    if detected_track is None:
+        detected_track = _track_for_text(job_text)
+
     role_matches = []
     for role in candidate_roles:
-        tokens = {token for token in _norm(role).split() if len(token) > 3 and token not in generic}
-        if _norm(role) in title or (tokens and len(tokens & set(title.split())) / len(tokens) >= 0.5):
+        role_tokens = _tokens(role) - GENERIC_TITLE_WORDS
+        if _norm(role) in title or (role_tokens and len(role_tokens & title_tokens) / len(role_tokens) >= 0.5):
             role_matches.append(role)
-    for role in role_matches:
-        role_skills.update(ROLE_SKILLS.get(role, set()))
+    role_skills = set().union(*(ROLE_SKILLS.get(role, set()) for role in role_matches)) if role_matches else set()
     if not role_skills and detected_track:
         role_skills = set(TRACK_KEYWORDS[detected_track])
     if not role_skills:
@@ -192,52 +248,73 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
     cv_fit = 0.70 * skill_fit + 0.30 * evidence_fit
 
     track = detected_track or preferred_track
-    priority = max(1, min(5, int(weights.get(track, 1)))) if track else 1
-    preference_fit = (priority - 1) / 4
+    preference_weight = max(1, min(5, int(weights.get(track, 1)))) if track else 1
+    preference_fit = (preference_weight - 1) / 4
     if preferred_track and track == preferred_track:
-        preference_fit = min(1.0, preference_fit + 0.15)
+        preference_fit = min(1.0, preference_fit + 0.10)
 
-    loc = _norm(preferred_location)
-    location_fit = 1.0 if loc and (loc in location or location in loc) else (
-        0.75 if any(x in location for x in ["indonesia", "remote", "jakarta"]) else 0.35
-    )
+    location_preference = _norm(preferred_location)
+    if not location or location in {"tidak disebutkan", "not specified"}:
+        location_fit = 0.55
+    elif location_preference and (location_preference in location or location in location_preference):
+        location_fit = 1.0
+    elif any(term in location for term in {"indonesia", "remote", "jakarta"}):
+        location_fit = 0.75
+    else:
+        location_fit = 0.30
+
+    seniority_fit = _seniority_fit(title, profile.get("years_detected"))
     title_fit = min(1.0, title_role)
-    score = round(100 * (0.40 * cv_fit + 0.30 * preference_fit + 0.20 * title_fit + 0.10 * location_fit))
+    score = round(100 * (
+        0.35 * cv_fit + 0.25 * preference_fit + 0.20 * title_fit +
+        0.10 * (seniority_fit / 100) + 0.10 * location_fit
+    ))
 
     gaps = sorted(role_skills - cv_skills)
-    matched_labels = [s.replace("_", " ").title() for s in matched]
+    matched_labels = [skill.replace("_", " ").title() for skill in matched]
+    gap_labels = [skill.replace("_", " ").title() for skill in gaps]
     reasons = []
     if detected_track:
         reasons.append("kelompok jabatan: " + detected_track)
     if matched_labels:
-        reasons.append("bukti CV cocok: " + ", ".join(matched_labels[:5]))
+        reasons.append("kompetensi CV terkait: " + ", ".join(matched_labels[:5]))
     if preferred_track and track == preferred_track:
-        reasons.append("sesuai jalur pilihan utama Anda")
-    if location_fit >= 0.75:
-        reasons.append("lokasi sesuai/berpotensi sesuai")
+        reasons.append("sesuai jalur pilihan utama")
+    if preference_weight >= 4:
+        reasons.append("jalur ini mendapat prioritas tinggi dari kandidat")
+    if seniority_fit >= 85:
+        reasons.append("level jabatan tampak sejalan dengan sinyal senioritas")
     if not reasons:
-        reasons.append("kecocokan awal terbatas; baca syarat wajib")
-    if "Investment & Finance" in (track or "") and len(cv_skills & {"finance", "investment", "research"}) < 2:
-        reasons.append("jalur transisi: validasi persyaratan entry-level dan bukti kemampuan finance")
+        reasons.append("kecocokan awal terbatas; tinjau persyaratan wajib")
 
+    if track == "Investment & Finance (career transition)":
+        finance_evidence = cv_skills & {"finance", "investment", "research"}
+        if len(finance_evidence) < 2:
+            reasons.append("jalur transisi; pertimbangkan peran jembatan cost control, commercial, project controls, atau finance operations")
+
+    if not description.strip():
+        reasons.append("deskripsi lowongan tidak tersedia; skor skill masih berbasis judul/tag")
+
+    development = gap_labels[:5]
     return {
         "Skor Gabungan": score,
         "Skor CV": round(cv_fit * 100),
         "Skor Preferensi": round(preference_fit * 100),
         "Skor Jabatan": round(title_fit * 100),
+        "Skor Senioritas": seniority_fit,
         "Skor Lokasi": round(location_fit * 100),
         "Jalur Rekomendasi": track or "Perlu ditinjau manual",
         "Alasan rekomendasi": "; ".join(reasons),
         "Skill terdeteksi": ", ".join(matched_labels) if matched_labels else "-",
-        "Potensi gap": ", ".join(s.replace("_", " ") for s in gaps[:8]) if gaps else "-",
+        "Belum terbukti di CV": ", ".join(gap_labels) if gap_labels else "-",
+        "Prioritas pengembangan": ", ".join(development) if development else "-",
         "Rekomendasi": "Prioritas tinggi" if score >= 68 else ("Tinjau" if score >= 45 else "Rendah"),
     }
 
-def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia",
-              priority_weights=None):
+def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
     ranked = []
     for item in jobs:
         row = dict(item)
         row.update(score_job(row, profile, preferred_track, preferred_location, priority_weights))
         ranked.append(row)
-    return sorted(ranked, key=lambda x: x["Skor Gabungan"], reverse=True)
+    return sorted(ranked, key=lambda item: item["Skor Gabungan"], reverse=True)
