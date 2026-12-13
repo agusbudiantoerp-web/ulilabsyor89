@@ -98,3 +98,5 @@ The engine combines the user's declared track weights with CV evidence. The defa
 ## Validation policy
 
 Development is being completed on the feature branch. Full end-to-end validation using the candidate's CV is intentionally deferred until the recommendation engine and UI integration are complete. No production merge or automatic application submission is performed by this branch.
+
+- Seniority fit is evaluated against the relevant career track. Mining and construction tenure supports roles in those fields, but is not incorrectly counted as years of finance/investment employment when assessing a transition into analyst roles.
