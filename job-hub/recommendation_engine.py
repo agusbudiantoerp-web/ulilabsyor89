@@ -325,3 +325,107 @@ def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia
         row.update(score_job(row, profile, preferred_track, preferred_location, priority_weights))
         ranked.append(row)
     return sorted(ranked, key=lambda item: item["Skor Gabungan"], reverse=True)
+
+
+# --- Career strategy and evidence-quality layer (v2) -------------------------
+CAREER_PATHWAYS = {
+    "Investment & Finance (career transition)": [
+        {"stage": "Bridge", "roles": ["Mining Finance Analyst", "Mining Commercial Analyst", "Cost Control Analyst", "Project Controls Analyst"], "purpose": "Memanfaatkan pemahaman operasi, biaya, kontrak, proyek, dan KPI sebagai pintu masuk ke fungsi keuangan."},
+        {"stage": "Transition", "roles": ["FP&A Analyst", "Financial Analyst", "Investment Operations Analyst"], "purpose": "Memperkuat budgeting, forecasting, financial statements, reconciliation, reporting, dan analisis bisnis."},
+        {"stage": "Target", "roles": ["Junior Equity Research Analyst", "Investment Analyst", "Research Associate"], "purpose": "Membangun kemampuan analisis emiten, laporan keuangan, valuasi, investment thesis, dan komunikasi riset."},
+    ],
+    "Mining & Operations Leadership": [
+        {"stage": "Core", "roles": ["Production Manager", "Mine Superintendent", "Mining Operations Manager"], "purpose": "Mengoptimalkan pengalaman produksi, keselamatan, produktivitas, biaya, dan kepemimpinan."},
+        {"stage": "Leadership", "roles": ["Mining Manager", "Operations Manager", "Site Manager"], "purpose": "Memperluas tanggung jawab ke strategi site, anggaran, kontrak, people, dan kinerja bisnis."},
+    ],
+    "Construction & Civil Project Management": [
+        {"stage": "Core", "roles": ["Civil Project Manager", "Construction Manager", "Project Control Manager"], "purpose": "Menggunakan pengalaman sipil, pelaksanaan proyek, pengendalian biaya, mutu, waktu, dan kontrak."},
+        {"stage": "Leadership", "roles": ["Project Director", "Infrastructure Manager", "Site Manager"], "purpose": "Mengembangkan kendali portofolio proyek, komersial, risiko, dan stakeholder."},
+    ],
+}
+
+def build_career_strategy(profile, preferred_track=None, priority_weights=None):
+    """Create a staged, explainable career path from candidate evidence and preferences."""
+    weights = dict(priority_weights or profile.get("priority_weights", {}))
+    ranked = sorted(ROLE_CATALOG, key=lambda t: weights.get(t, 1), reverse=True)
+    primary = preferred_track if preferred_track in ROLE_CATALOG else ranked[0]
+    pathways = CAREER_PATHWAYS.get(primary, CAREER_PATHWAYS["Mining & Operations Leadership"])
+    skills = set(profile.get("skills", {}))
+    if primary == "Investment & Finance (career transition)":
+        bridge = ["cost_control", "reporting", "commercial", "project_management"]
+        gaps = [x for x in ["finance", "research", "investment"] if x not in skills]
+        bridge_evidence = [x for x in bridge if x in skills]
+        focus = [
+            "Memahami hubungan laba rugi, neraca, dan arus kas.",
+            "Mempelajari analisis rasio, working capital, debt, dan kualitas laba.",
+            "Membangun model Excel: historical financials, forecast, dan DCF.",
+            "Menulis satu investment memo berbasis laporan keuangan emiten.",
+        ]
+        if bridge_evidence:
+            rationale = "Bukti CV yang dapat dialihkan: " + ", ".join(x.replace("_", " ") for x in bridge_evidence) + "."
+        else:
+            rationale = "Belum ada bukti skill jembatan yang cukup terbaca; gunakan pengalaman kerja yang benar-benar dapat diverifikasi saat CV ditinjau."
+        readiness = "Bridge-role first" if len(gaps) >= 2 else "Direct analyst roles can be explored"
+    else:
+        gaps = sorted(set().union(*(ROLE_SKILLS.get(role, set()) for role in pathways[0]["roles"])) - skills)
+        focus = ["Kuantifikasi pencapaian dengan baseline dan hasil.", "Tampilkan ukuran tim, skala operasi/proyek, biaya, keselamatan, dan produktivitas bila dapat diverifikasi.", "Sesuaikan CV dengan persyaratan wajib tiap lowongan."]
+        rationale = "Jalur ini memanfaatkan rekam jejak industri yang relevan; pastikan skala tanggung jawab dan pencapaian terukur tercantum."
+        readiness = "Experience-led pathway"
+    return {
+        "primary_track": primary,
+        "secondary_tracks": [t for t in ranked if t != primary],
+        "pathway": pathways,
+        "readiness": readiness,
+        "rationale": rationale,
+        "skill_gaps": gaps,
+        "development_priorities": focus,
+        "guardrail": "Ini peta strategi, bukan klaim kualifikasi. Semua pengalaman, angka, sertifikasi, dan kompetensi harus dapat dibuktikan.",
+    }
+
+# Preserve the original scoring implementation and add a quality/eligibility layer.
+_score_job_base = score_job
+
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _score_job_base(job, profile, preferred_track, preferred_location, priority_weights)
+    description = str(job.get("Deskripsi", job.get("Description", "")) or "")
+    title = str(job.get("Posisi", "") or "")
+    company = str(job.get("Perusahaan", "") or "")
+    location = str(job.get("Lokasi", "") or "")
+    source = str(job.get("Sumber", "") or "")
+    text = _norm(" ".join([title, description]))
+    quality_flags = []
+    if not description.strip():
+        quality_flags.append("Deskripsi tidak tersedia")
+    if not company.strip():
+        quality_flags.append("Perusahaan tidak tercantum")
+    if not location.strip():
+        quality_flags.append("Lokasi belum jelas")
+    if not job.get("Link"):
+        quality_flags.append("Tautan lowongan tidak tersedia")
+    stale_terms = ["expired", "closed", "no longer accepting", "lowongan ditutup", "sudah ditutup"]
+    possibly_closed = any(term in text for term in stale_terms)
+    mandatory_terms = ["must have", "required", "minimum", "mandatory", "wajib", "minimal"]
+    has_requirements = any(term in text for term in mandatory_terms)
+    track = result.get("Jalur Rekomendasi", "")
+    cv_skills = set(profile.get("skills", {}))
+    if track == "Investment & Finance (career transition)":
+        bridge = sorted(cv_skills & {"cost_control", "reporting", "commercial", "project_management"})
+        if bridge:
+            transition_fit = "Transferable evidence: " + ", ".join(bridge)
+        else:
+            transition_fit = "Transition role: verify relevant experience manually"
+    else:
+        transition_fit = "Direct industry alignment"
+    result.update({
+        "Kualitas Data Lowongan": "Perlu verifikasi" if quality_flags else "Informasi dasar tersedia",
+        "Catatan Kualitas": "; ".join(quality_flags) if quality_flags else "Periksa status dan persyaratan pada situs perusahaan.",
+        "Potensi Sudah Ditutup": "Periksa segera" if possibly_closed else "Tidak terdeteksi dari teks",
+        "Persyaratan Wajib Terdeteksi": "Ada kata kunci persyaratan" if has_requirements else "Belum terbaca / tidak tersedia",
+        "Konteks Transisi": transition_fit,
+        "Tindakan Disarankan": (
+            "Jangan prioritaskan sebelum status lowongan dikonfirmasi" if possibly_closed else
+            "Verifikasi persyaratan wajib dan kompensasi" if quality_flags or not has_requirements else
+            "Tinjau CV terhadap persyaratan wajib, lalu pertimbangkan melamar"
+        ),
+    })
+    return result
