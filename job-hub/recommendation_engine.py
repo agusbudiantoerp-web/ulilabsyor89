@@ -913,3 +913,59 @@ def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia
     for row in ranked:
         row.pop("_identity_key", None)
     return ranked
+
+
+def _track_specific_years(profile, track):
+    """Use experience from the relevant industry; never transfer mining years into finance."""
+    years_map = profile.get("years_by_track") or profile.get("candidate_context", {}).get("experience_by_track", {})
+    aliases = {
+        "Mining & Operations Leadership": ("Mining & Operations", "Mining", "Operations"),
+        "Construction & Civil Project Management": ("Construction & Civil", "Construction", "Civil"),
+        "Investment & Finance (career transition)": ("Investment & Finance", "Finance", "Investment"),
+    }
+    for key in aliases.get(track, (track,)):
+        value = years_map.get(key)
+        if isinstance(value, (int, float)) and 0 < value <= 50:
+            return value
+    # Total experience is only a fallback when there is no track-specific history.
+    return profile.get("years_detected")
+
+
+_SCORE_JOB_V4_PRE_TRACK = score_job
+
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _SCORE_JOB_V4_PRE_TRACK(job, profile, preferred_track, preferred_location, priority_weights)
+    track = result.get("Jalur Rekomendasi")
+    relevant_years = _track_specific_years(profile, track)
+    title = str(job.get("Posisi", "") or "")
+    old_seniority = int(result.get("Skor Senioritas", 70))
+    corrected_seniority = _seniority_fit(title, relevant_years)
+    if corrected_seniority != old_seniority:
+        old_base = int(result.get("Skor Gabungan", 0))
+        corrected_base = round(old_base + 0.10 * (corrected_seniority - old_seniority))
+        result["Skor Senioritas"] = corrected_seniority
+        result["Skor Gabungan"] = corrected_base
+    return result
+
+
+# Rebind the quality-aware scorer to the track-specific seniority correction.
+_SCORE_JOB_V4_QUALITY = score_job
+
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _SCORE_JOB_V4_QUALITY(job, profile, preferred_track, preferred_location, priority_weights)
+    # Recalculate freshness adjustment after the seniority correction.
+    quality = assess_job_quality(job)
+    age = quality["job_age_days"]
+    penalty = min(12, 4 + (age - 60) // 15) if age is not None and age > 60 else (3 if age is not None and age > 30 else (8 if age is not None and age < -1 else 0))
+    base = int(result.get("Skor Gabungan", 0))
+    final_score = max(0, min(100, base - penalty))
+    result["Skor Relevansi"] = base
+    result["Skor Prioritas Final"] = final_score
+    result["Rekomendasi"] = (
+        "Prioritas tinggi" if final_score >= 68 and quality["data_confidence"] >= 45 else
+        "Tinjau" if final_score >= 42 else "Rendah"
+    )
+    req_status = result.get("Status Persyaratan", "")
+    closed = result.get("Potensi Sudah Ditutup") == "Periksa segera"
+    result["Tindakan Disarankan"] = _decision_label(final_score, quality["data_confidence"], req_status, closed)
+    return result
