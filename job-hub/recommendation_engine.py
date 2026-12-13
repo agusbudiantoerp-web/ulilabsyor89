@@ -429,3 +429,41 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
         ),
     })
     return result
+
+
+def rank_candidate_roles(profile, preferred_track=None, priority_weights=None, top_n=20):
+    """Rank target roles using candidate evidence, explicit track preference and transferable fit."""
+    weights = dict(priority_weights or profile.get("priority_weights", {}))
+    skills = set(profile.get("skills", {}))
+    years = profile.get("years_detected")
+    rows = []
+    for track, roles in ROLE_CATALOG.items():
+        track_weight = max(1, min(5, int(weights.get(track, 1))))
+        preference = (track_weight - 1) / 4
+        if track == preferred_track:
+            preference = min(1.0, preference + 0.10)
+        for role in roles:
+            required = ROLE_SKILLS.get(role, set())
+            matched = sorted(skills & required)
+            missing = sorted(required - skills)
+            coverage = len(matched) / max(1, len(required))
+            # A bridge role can value operational/commercial evidence without pretending it is finance expertise.
+            bridge_bonus = 0.12 if track == "Investment & Finance (career transition)" and role in {
+                "Mining Finance Analyst", "Mining Commercial Analyst", "Cost Control Analyst",
+                "Project Controls Analyst", "FP&A Analyst"
+            } and skills & {"mining", "cost_control", "commercial", "project_management", "reporting"} else 0.0
+            score = round(100 * (0.55 * coverage + 0.35 * preference + bridge_bonus))
+            if years is not None and years >= 5 and any(x in role.lower() for x in ["manager", "superintendent"]):
+                score = min(100, score + 5)
+            if preferred_track == "Investment & Finance (career transition)" and track != preferred_track:
+                # Keep the user's established experience tracks visible, but don't let them crowd out finance targets.
+                score = max(0, score - 5)
+            rows.append({
+                "role": role, "track": track, "score": min(100, score),
+                "matched_skills": matched, "unverified_skills": missing,
+                "preference_weight": track_weight,
+                "reason": "Bukti CV: " + (", ".join(matched) if matched else "belum cukup terbaca")
+                    + f"; prioritas jalur {track_weight}/5"
+                    + ("; peran jembatan memanfaatkan pengalaman lintas industri" if bridge_bonus else ""),
+            })
+    return sorted(rows, key=lambda x: (x["score"], x["track"] == preferred_track), reverse=True)[:max(1, top_n)]
