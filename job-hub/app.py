@@ -419,7 +419,8 @@ with tab_cv_jobs:
         p1.metric("Skill/kompetensi terdeteksi", len(candidate_profile["skills"]))
         p2.metric("Estimasi pengalaman terdeteksi", f"{candidate_profile['years_detected']} tahun" if candidate_profile["years_detected"] else "Belum terbaca")
         p3.metric("Jalur yang dipertimbangkan", len(candidate_profile["tracks"]))
-        st.write("**Jalur dari CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi di atas."))\n        st.write("**Prioritas pilihan Anda:** " + " · ".join(f"{name} ({weight}/5)" for name, weight in sorted(preference_weights.items(), key=lambda item: item[1], reverse=True)))\n        st.write("**Jalur yang dianalisis:** " + " · ".join(candidate_profile["tracks"]))
+        st.write("**Jalur dari CV:** " + (" · ".join(candidate_profile["inferred_tracks"]) if candidate_profile["inferred_tracks"] else "Belum cukup bukti spesifik; gunakan bobot preferensi di atas."))
+        st.write("**Prioritas pilihan Anda:** " + " · ".join(f"{name} ({weight}/5)" for name, weight in sorted(preference_weights.items(), key=lambda item: item[1], reverse=True)))\n        st.write("**Jalur yang dianalisis:** " + " · ".join(candidate_profile["tracks"]))
         if candidate_profile["skills"]:
             st.write("**Kompetensi dari CV:** " + ", ".join(x.replace("_", " ").title() for x in candidate_profile["skills"]))
         st.write("**Jabatan target yang disarankan:** " + " · ".join(candidate_profile["recommended_roles"][:8]))
