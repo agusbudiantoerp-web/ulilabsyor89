@@ -206,7 +206,9 @@ def keyword_match(text, keywords):
 def init_state():
     if "job_results" not in st.session_state:
         st.session_state.job_results = pd.DataFrame()
-    if "cv_text" not in st.session_state:\n        st.session_state.cv_text = ""\n    if "application_tracker" not in st.session_state:
+    if "cv_text" not in st.session_state:
+        st.session_state.cv_text = ""
+    if "application_tracker" not in st.session_state:
         st.session_state.application_tracker = pd.DataFrame(columns=[
             "Posisi", "Perusahaan", "Lokasi", "Sumber", "Status", "Tanggal Lamar",
             "Kontak/HR", "Tindak Lanjut", "Link",
@@ -324,6 +326,123 @@ with tab_search:
     else:
         st.info("Pilih jalur karier, sesuaikan kata kunci, lalu klik **Cari lowongan**. Untuk lowongan Indonesia, aktifkan Jooble dengan API key.")
 
+
+with tab_cv:
+    st.subheader("AI CV Analyzer")
+    st.caption("Unggah CV, periksa hasil ekstraksi, lalu evaluasi relevansi dan kualitasnya.")
+    cv_file = st.file_uploader("Unggah CV (PDF, DOCX, TXT)", type=["pdf", "docx", "txt"], key="cv_upload")
+    if cv_file is not None:
+        try:
+            extracted = extract_cv_text(cv_file)
+            if extracted.strip():
+                st.session_state.cv_text = extracted[:30000]
+                st.success(f"CV terbaca: {len(extracted):,} karakter.")
+            else:
+                st.warning("Teks tidak ditemukan. PDF hasil scan memerlukan OCR terlebih dahulu.")
+        except Exception as exc:
+            st.error(f"Gagal membaca CV: {exc}")
+    cv_text = st.text_area("Teks CV (dapat diedit)", value=st.session_state.cv_text, height=230, key="cv_text_input")
+    st.session_state.cv_text = cv_text
+    cv_track = st.selectbox("Target evaluasi", list(ROLE_PROFILES), key="cv_target")
+    if st.button("Analisis struktur dan kata kunci CV", type="primary", key="cv_analyze"):
+        if not cv_text.strip():
+            st.warning("Unggah CV atau tempel teks terlebih dahulu.")
+        else:
+            sections = {
+                "Kontak": bool(re.search(r"@|\+?\d[\d\s-]{7,}", cv_text)),
+                "Ringkasan profesional": any(x in cv_text.lower() for x in ["professional summary", "profil", "summary", "objective"]),
+                "Pengalaman kerja": any(x in cv_text.lower() for x in ["experience", "pengalaman", "employment"]),
+                "Pendidikan": any(x in cv_text.lower() for x in ["education", "pendidikan", "university", "universitas"]),
+                "Keterampilan": any(x in cv_text.lower() for x in ["skills", "keahlian", "competencies", "kompetensi"]),
+                "Pencapaian terukur": bool(re.search(r"\b\d+\s?%|\b\d+[,.]?\d*\s?(million|billion|juta|miliar|ton|km|proyek)", cv_text.lower())),
+            }
+            matched = keyword_match(cv_text, ROLE_PROFILES[cv_track]["keywords"])
+            st.session_state.cv_analysis = {"sections": sections, "matched": matched, "track": cv_track}
+    analysis_result = st.session_state.get("cv_analysis")
+    if analysis_result:
+        st.metric("Kata kunci relevan", f"{len(analysis_result['matched'])} / {len(ROLE_PROFILES[analysis_result['track']]['keywords'])}")
+        for section, present in analysis_result["sections"].items():
+            st.write(("✅ " if present else "⚠️ ") + section)
+        st.write("**Kata kunci terdeteksi:** " + (", ".join(analysis_result["matched"]) or "Belum ditemukan"))
+    if st.button("Minta evaluasi AI mendalam", key="cv_ai_review"):
+        if not cv_text.strip():
+            st.warning("Isi CV terlebih dahulu.")
+        else:
+            try:
+                st.session_state.cv_ai_review = call_ai(
+                    "Anda konsultan rekrutmen senior. Evaluasi CV secara spesifik dan konstruktif: positioning, kekuatan, kelemahan, keyword gap, dan lima perbaikan prioritas. Jangan mengarang fakta atau pencapaian.",
+                    f"Target: {cv_track}. Konteks kandidat: sekitar 7 tahun mining termasuk kepala produksi dan sekitar 7 tahun konstruksi/sipil.\nCV:\n{cv_text[:25000]}",
+                    secret("OPENAI_API_KEY"))
+            except Exception as exc:
+                st.error(f"Evaluasi AI belum tersedia: {exc}")
+    if st.session_state.get("cv_ai_review"):
+        st.markdown(st.session_state.cv_ai_review)
+    st.info("Pemeriksaan lokal bersifat heuristik, bukan skor ATS perusahaan atau jaminan lolos seleksi.")
+
+with tab_match:
+    st.subheader("AI Job Matching")
+    st.caption("Bandingkan CV dengan persyaratan lowongan dan identifikasi gap yang perlu ditangani.")
+    jd = st.text_area("Job description / requirements", height=220, key="match_jd")
+    match_cv = st.text_area("CV / ringkasan pengalaman", value=st.session_state.cv_text, height=170, key="match_cv_text")
+    if st.button("Jalankan AI Job Matching", type="primary", key="match_run"):
+        if not jd.strip() or not match_cv.strip():
+            st.warning("Isi job description dan CV terlebih dahulu.")
+        else:
+            try:
+                st.session_state.match_ai_result = call_ai(
+                    "Anda analis talent acquisition. Bandingkan CV dan lowongan. Pisahkan syarat wajib/preferensi, bukti pengalaman yang relevan, gap nyata, pertanyaan klarifikasi, serta rekomendasi APPLY / CONSIDER / LOW PRIORITY. Jangan menyamakan kata kunci dengan kompetensi dan jangan mengarang pengalaman.",
+                    f"JOB DESCRIPTION:\n{jd[:16000]}\n\nCV:\n{match_cv[:16000]}",
+                    secret("OPENAI_API_KEY"))
+            except Exception as exc:
+                st.error(f"AI matching belum tersedia: {exc}")
+    if st.session_state.get("match_ai_result"):
+        st.markdown(st.session_state.match_ai_result)
+
+with tab_letter:
+    st.subheader("AI Cover Letter Generator")
+    with st.form("cover_letter_form"):
+        role = st.text_input("Posisi", placeholder="Production Manager")
+        company = st.text_input("Perusahaan")
+        language = st.selectbox("Bahasa", ["Bahasa Indonesia", "English"])
+        tone = st.selectbox("Gaya", ["Profesional dan ringkas", "Senior dan berorientasi hasil", "Formal"])
+        letter_cv = st.text_area("CV / pencapaian relevan", value=st.session_state.cv_text, height=150)
+        letter_jd = st.text_area("Deskripsi lowongan", height=130)
+        letter_submit = st.form_submit_button("Buat cover letter", type="primary")
+    if letter_submit:
+        if not role.strip() or not company.strip() or not letter_cv.strip():
+            st.warning("Posisi, perusahaan, dan CV wajib diisi.")
+        else:
+            try:
+                st.session_state.generated_letter = call_ai(
+                    "Tulis surat lamaran yang spesifik, ringkas, faktual, dan siap diedit. Jangan mengarang angka, sertifikasi, pencapaian, atau kontak. Gunakan placeholder bila data tidak tersedia.",
+                    f"Bahasa: {language}. Gaya: {tone}. Posisi: {role}. Perusahaan: {company}.\nCV:\n{letter_cv[:14000]}\nLowongan:\n{letter_jd[:10000]}\nMaksimal 300 kata.",
+                    secret("OPENAI_API_KEY"))
+            except Exception as exc:
+                st.error(f"Cover letter belum tersedia: {exc}")
+    if st.session_state.get("generated_letter"):
+        st.text_area("Draf cover letter", value=st.session_state.generated_letter, height=300)
+        st.download_button("Unduh draf TXT", st.session_state.generated_letter.encode("utf-8"), "cover_letter.txt", "text/plain")
+
+with tab_interview:
+    st.subheader("Interview Preparation")
+    prep_role = st.text_input("Posisi wawancara", value="Production Manager / Mining Operations Manager")
+    prep_company = st.text_input("Perusahaan (opsional)", key="interview_company")
+    prep_jd = st.text_area("Fokus / deskripsi lowongan", height=130, key="interview_jd")
+    prep_lang = st.selectbox("Bahasa latihan", ["Bahasa Indonesia", "English"], key="interview_language")
+    if st.button("Buat paket latihan wawancara", type="primary"):
+        try:
+            st.session_state.interview_pack = call_ai(
+                "Anda hiring manager dan interview coach di mining, konstruksi, dan finance. Buat 10 pertanyaan realistis, alasan pertanyaan, kerangka jawaban STAR, serta pertanyaan balik kandidat. Jangan mengarang jawaban faktual kandidat.",
+                f"Bahasa: {prep_lang}. Posisi: {prep_role}. Perusahaan: {prep_company}.\nLowongan:\n{prep_jd[:10000]}\nKandidat memiliki sekitar 7 tahun pengalaman mining termasuk kepala produksi dan sekitar 7 tahun konstruksi/sipil.",
+                secret("OPENAI_API_KEY"))
+        except Exception as exc:
+            st.error(f"Paket AI belum tersedia: {exc}")
+    if st.session_state.get("interview_pack"):
+        st.markdown(st.session_state.interview_pack)
+    with st.expander("Pertanyaan latihan dasar"):
+        st.markdown("1. Ceritakan pengalaman memimpin tim lapangan.\n2. Bagaimana menjaga keselamatan dan target produksi?\n3. Ceritakan target yang tidak tercapai dan tindakan koreksi.\n4. Bagaimana mengendalikan biaya, produktivitas, dan kualitas?\n5. Ceritakan keputusan sulit yang pernah Anda ambil.")
+
+
 with tab_tracker:
     st.subheader("Pantau setiap lamaran")
     st.caption("Tracker ini tersimpan selama sesi aplikasi. Unduh CSV secara berkala sebagai backup, lalu unggah kembali saat sesi baru.")
@@ -386,6 +505,32 @@ with tab_tracker:
                     }
                     st.session_state.application_tracker = current
                     st.success("Lamaran tersimpan di tracker.")
+
+
+with tab_dashboard:
+    st.subheader("Recruitment Pipeline Dashboard")
+    pipeline = st.session_state.application_tracker.copy()
+    if pipeline.empty:
+        st.info("Tambahkan lowongan ke tracker untuk melihat pipeline.")
+    else:
+        counts = pipeline["Status"].value_counts()
+        total = len(pipeline)
+        applied = int(pipeline["Status"].isin(["Applied", "HR Screening", "Interview", "Technical Test", "Offer", "Rejected", "Withdrawn"]).sum())
+        interviews = int(pipeline["Status"].isin(["Interview", "Technical Test", "Offer"]).sum())
+        offers = int((pipeline["Status"] == "Offer").sum())
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Total peluang", total)
+        k2.metric("Lamaran terkirim", applied)
+        k3.metric("Interview / tes", interviews)
+        k4.metric("Offer", offers)
+        funnel = pd.DataFrame({"Tahap": STATUSES, "Jumlah": [int(counts.get(s, 0)) for s in STATUSES]})
+        st.bar_chart(funnel.set_index("Tahap"))
+        if applied:
+            st.metric("Rasio interview terhadap lamaran", f"{interviews / applied * 100:.1f}%")
+        st.dataframe(pipeline, hide_index=True, use_container_width=True,
+                     column_config={"Link": st.column_config.LinkColumn("Lowongan", display_text="Buka")})
+    st.caption("Dashboard menghitung data tracker aktif. Unduh backup CSV secara berkala karena data belum tersimpan permanen di database.")
+
 
 with tab_strategy:
     st.subheader("Rencana pencarian yang terarah")
