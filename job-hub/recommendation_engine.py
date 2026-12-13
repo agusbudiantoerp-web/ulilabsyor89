@@ -1214,3 +1214,126 @@ def build_career_positioning(profile, preferred_track=None, priority_weights=Non
         "evidence_policy": "Semua angka, capaian, nilai proyek, ukuran tim, sertifikasi, dan dampak finansial wajib diisi dari bukti kandidat; placeholder tidak boleh dipublikasikan sebagai fakta.",
         "background_tracks": background,
     }
+
+
+# --- Recruiter intelligence and application targeting layer (v7) ------------
+# This layer ranks the opportunity represented by a real job listing; it does
+# not invent employer reputation, hiring intent, salary, or recruiter contacts.
+EMPLOYER_SECTOR_SIGNALS = {
+    "investment_finance": ("investment", "asset management", "fund", "securities", "brokerage", "capital", "equity research", "portfolio", "bank", "financial"),
+    "mining_resources": ("mining", "mine", "coal", "gold", "nickel", "mineral", "resources", "tambang", "batubara"),
+    "construction_infrastructure": ("construction", "civil", "infrastructure", "engineering", "contractor", "konstruksi", "sipil"),
+    "energy_industrials": ("energy", "power", "oil", "gas", "industrial", "manufacturing", "utilities"),
+}
+
+def assess_employer_opportunity(job, profile, preferred_track=None, priority_weights=None):
+    """Assess sector relevance and listing evidence, not employer prestige."""
+    company = str(job.get("Perusahaan", "") or "").strip()
+    title = str(job.get("Posisi", "") or "").strip()
+    description = str(job.get("Deskripsi", job.get("Description", "")) or "")
+    text = _norm(" ".join((company, title, description, str(job.get("Tags", "") or ""))))
+    detected_sectors = [sector for sector, terms in EMPLOYER_SECTOR_SIGNALS.items()
+                        if any(_term_present(text, term) for term in terms)]
+    track = _track_for_text(title + " " + description)
+    selected_track = preferred_track or profile.get("preferred_track")
+    weights = priority_weights or profile.get("priority_weights", {})
+    preference = int(weights.get(track, 1)) if track else 1
+    sector_fit = 85 if (
+        (selected_track == "Investment & Finance (career transition)" and "investment_finance" in detected_sectors) or
+        (selected_track == "Mining & Operations Leadership" and "mining_resources" in detected_sectors) or
+        (selected_track == "Construction & Civil Project Management" and "construction_infrastructure" in detected_sectors)
+    ) else (65 if detected_sectors else 35)
+    quality = assess_job_quality(job)
+    completeness = int(quality.get("data_confidence", 0))
+    # Candidate preference contributes but cannot override weak listing evidence.
+    score = round(0.65 * sector_fit + 0.20 * (preference / 5 * 100) + 0.15 * completeness)
+    if not company or company.lower() in ("tidak disebutkan", "unknown", "n/a"):
+        score = min(score, 45)
+    return {
+        "Employer Opportunity Score": max(0, min(100, score)),
+        "Sektor Terdeteksi": ", ".join(x.replace("_", " ").title() for x in detected_sectors) or "Belum teridentifikasi",
+        "Jalur Lowongan": track or "Belum terklasifikasi",
+        "Kualitas Informasi Perusahaan": "Nama perusahaan tersedia" if company else "Nama perusahaan tidak tersedia",
+        "Sinyal Prioritas Perusahaan": "Tinggi" if score >= 75 else ("Menengah" if score >= 55 else "Rendah / perlu verifikasi"),
+        "Catatan Employer": "Skor menilai relevansi sektor, preferensi jalur, dan kelengkapan listing; bukan reputasi atau probabilitas dipanggil."
+    }
+
+def build_application_brief(job, profile, relevance_score=None, preferred_track=None):
+    """Prepare a role-specific application brief using only detected CV evidence."""
+    semantic = semantic_job_match(job, profile)
+    requirements = analyze_job_requirements(job, profile)
+    role = str(job.get("Posisi", "") or "Posisi target")
+    company = str(job.get("Perusahaan", "") or "Perusahaan belum disebutkan")
+    overlap = semantic["semantic_overlap"]
+    gaps = semantic["semantic_gaps"]
+    evidence = profile.get("evidence", {})
+    matched_terms = []
+    for skill in overlap:
+        matched_terms.extend(evidence.get(skill, []))
+    matched_terms = list(dict.fromkeys(matched_terms))
+    role_track = semantic["semantic_track"] or preferred_track or "Jalur belum terklasifikasi"
+    if role_track == "Investment & Finance (career transition)":
+        summary = ("Kandidat berlatar belakang operasional mining dan konstruksi yang sedang bertransisi ke finance/investment. "
+                   "Sorot hanya bukti CV yang relevan dengan biaya, pelaporan, analisis, komersial, atau pengendalian proyek; "
+                   "lengkapi dengan sampel analisis keuangan yang dibuat secara independen.")
+    elif role_track == "Mining & Operations Leadership":
+        summary = "Kandidat dengan latar belakang mining/operasional; sesuaikan ringkasan dengan ruang lingkup produksi, keselamatan, produktivitas, dan kepemimpinan yang benar-benar tercantum di CV."
+    elif role_track == "Construction & Civil Project Management":
+        summary = "Kandidat dengan latar belakang konstruksi/sipil; sesuaikan ringkasan dengan proyek, pengendalian waktu/biaya/mutu, kontrak, dan koordinasi lapangan yang benar-benar tercantum di CV."
+    else:
+        summary = "Ringkasan perlu disusun setelah tugas utama dan bukti pengalaman pada CV dikonfirmasi."
+    return {
+        "target_role": role,
+        "target_company": company,
+        "target_track": role_track,
+        "cv_summary_draft": summary,
+        "keywords_supported_by_cv": matched_terms,
+        "concepts_to_address": gaps[:8],
+        "required_evidence_to_clarify": requirements["unverified_required_evidence"],
+        "requirement_coverage": requirements["requirement_coverage"],
+        "application_checklist": [
+            "Validasi lowongan dan halaman karier perusahaan masih aktif.",
+            "Sesuaikan headline dan ringkasan CV dengan tugas posisi.",
+            "Pilih 2–3 pencapaian yang memiliki baseline, periode, hasil, dan bukti.",
+            "Jawab setiap syarat wajib yang belum terlihat pada CV dengan bukti tambahan jika memang dimiliki.",
+            "Lampirkan sampel kerja/analisis hanya jika relevan dan tidak melanggar kerahasiaan."
+        ],
+        "guardrail": "Draft ini bukan klaim final. Jangan memasukkan skill, pencapaian, angka, sertifikasi, atau pengalaman yang tidak dapat dibuktikan."
+    }
+
+def rank_employer_targets(jobs, profile, preferred_track=None, priority_weights=None, top_n=20):
+    """Group only employers present in retrieved job listings; rank their opportunities."""
+    grouped = {}
+    for job in jobs:
+        company = str(job.get("Perusahaan", "") or "").strip()
+        if not company:
+            continue
+        assessment = assess_employer_opportunity(job, profile, preferred_track, priority_weights)
+        key = _norm(company)
+        item = grouped.setdefault(key, {
+            "Perusahaan": company, "Skor Prioritas Perusahaan": 0,
+            "Jumlah Lowongan Relevan": 0, "Jalur Terlihat": set(),
+            "Contoh Posisi": [], "Kualitas Informasi": 0,
+        })
+        item["Jumlah Lowongan Relevan"] += 1
+        item["Skor Prioritas Perusahaan"] = max(item["Skor Prioritas Perusahaan"], assessment["Employer Opportunity Score"])
+        item["Jalur Terlihat"].add(assessment["Jalur Lowongan"])
+        item["Kualitas Informasi"] = max(item["Kualitas Informasi"], assess_job_quality(job)["data_confidence"])
+        if len(item["Contoh Posisi"]) < 4:
+            item["Contoh Posisi"].append(str(job.get("Posisi", "") or "Posisi tidak disebutkan"))
+    results = []
+    for item in grouped.values():
+        item["Jalur Terlihat"] = ", ".join(sorted(item["Jalur Terlihat"]))
+        item["Contoh Posisi"] = " · ".join(item["Contoh Posisi"])
+        results.append(item)
+    return sorted(results, key=lambda x: (x["Skor Prioritas Perusahaan"], x["Jumlah Lowongan Relevan"], x["Kualitas Informasi"]), reverse=True)[:top_n]
+
+_SCORE_JOB_V7_BASE = score_job
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _SCORE_JOB_V7_BASE(job, profile, preferred_track, preferred_location, priority_weights)
+    result.update(assess_employer_opportunity(job, profile, preferred_track, priority_weights))
+    brief = build_application_brief(job, profile, result.get("Skor Prioritas Final"), preferred_track)
+    result["CV Keywords Didukung"] = ", ".join(brief["keywords_supported_by_cv"]) or "-"
+    result["Gap untuk Dijawab"] = ", ".join(brief["concepts_to_address"]) or "-"
+    result["Persyaratan Wajib untuk Klarifikasi"] = ", ".join(brief["required_evidence_to_clarify"]) or "-"
+    return result
