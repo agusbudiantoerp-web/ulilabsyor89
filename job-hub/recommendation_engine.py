@@ -91,6 +91,11 @@ def _norm(value):
 
 def _track_for_text(value):
     text = _norm(value)
+    # Explicit role-title evidence is stronger than broad keyword counts.
+    for track, roles in ROLE_CATALOG.items():
+        for role in roles:
+            if _norm(role) in text:
+                return track
     hits = []
     for track, keywords in TRACK_KEYWORDS.items():
         score = sum(1 for skill in keywords for term in SKILL_TAXONOMY[skill] if _norm(term) in text)
@@ -167,9 +172,15 @@ def score_job(job, profile, preferred_track=None, preferred_location="Indonesia"
     ))
 
     role_skills = set()
-    for role, required in ROLE_SKILLS.items():
-        if _norm(role) in title or any(token in title for token in _norm(role).split() if len(token) > 3):
-            role_skills.update(required)
+    candidate_roles = ROLE_CATALOG.get(detected_track, []) if detected_track else profile.get("recommended_roles", [])
+    generic = {"manager", "analyst", "associate", "superintendent", "project"}
+    role_matches = []
+    for role in candidate_roles:
+        tokens = {token for token in _norm(role).split() if len(token) > 3 and token not in generic}
+        if _norm(role) in title or (tokens and len(tokens & set(title.split())) / len(tokens) >= 0.5):
+            role_matches.append(role)
+    for role in role_matches:
+        role_skills.update(ROLE_SKILLS.get(role, set()))
     if not role_skills and detected_track:
         role_skills = set(TRACK_KEYWORDS[detected_track])
     if not role_skills:
