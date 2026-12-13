@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan
+from recommendation_engine import extract_candidate_profile, build_search_queries, rank_jobs, build_career_strategy, rank_candidate_roles, build_candidate_action_plan, build_career_positioning
 from docx import Document
 
 st.set_page_config(page_title="Job Hub | Agus Budianto", page_icon="💼", layout="wide")
@@ -474,6 +474,26 @@ with tab_cv_jobs:
         st.markdown("**Rencana aksi pengembangan kompetensi**")
         st.dataframe(pd.DataFrame(action_plan["actions"]), hide_index=True, use_container_width=True)
         st.caption("Rekomendasi menggabungkan preferensi Anda dengan bukti CV. Jalur finance tetap ditampilkan sebagai jalur transisi bila kompetensinya muncul di CV atau dipilih.")
+
+        # v6: CV positioning variants are evidence-aware and use fill-in templates.
+        positioning = build_career_positioning(candidate_profile, preferred_track, preference_weights)
+        with st.expander("Career Positioning & CV Optimization — 3 versi profil karier", expanded=True):
+            st.caption("Pilih narasi sesuai lowongan. Engine tidak mengarang angka, pencapaian, sertifikasi, nilai proyek, atau pengalaman investasi.")
+            for track_name, variant in positioning["variants"].items():
+                with st.expander(variant["headline"]):
+                    st.write(variant["summary"])
+                    st.write("**Target jabatan:** " + " · ".join(variant["target_roles"]))
+                    st.write("**Sinyal kompetensi dari CV:** " + (", ".join(x.replace("_", " ").title() for x in variant["detected_skills"]) or "Belum terdeteksi; perlu klarifikasi"))
+                    st.write("**Bukti yang perlu disiapkan:**")
+                    for proof in variant["proof_focus"]:
+                        st.write("• " + proof)
+                    st.caption(variant["guardrail"])
+            st.markdown("**Template achievement bullets — lengkapi hanya dengan data aktual**")
+            st.dataframe(pd.DataFrame({"Template": positioning["achievement_bullet_templates"]}), hide_index=True, use_container_width=True)
+            st.info(positioning["evidence_policy"])
+        with st.expander("Roadmap pengembangan 6–12 bulan untuk finance & investment"):
+            st.caption("Roadmap ini mengikuti prioritas transisi finance; hasilnya berupa artefak portofolio, bukan klaim pengalaman kerja.")
+            st.dataframe(pd.DataFrame(positioning["finance_roadmap"], columns=["Periode", "Fokus", "Bukti hasil"]), hide_index=True, use_container_width=True)
         preferred_role_for_links = st.selectbox("Jabatan untuk pencarian di job board", candidate_profile["recommended_roles"], key="finder_manual_role")
         manual_links = search_links(preferred_role_for_links, finder_location)
         manual_cols = st.columns(3)
