@@ -75,3 +75,8 @@ Job results include additional review signals: listing data quality, missing des
 ### Requirement classification refinement
 
 Requirement terms are classified using nearby sentence context rather than a single global keyword anywhere in the posting. The engine separates mandatory skill signals, preferred skills, and contextual mentions. It also surfaces degree and certification/license wording for manual verification. It does not infer that a candidate is ineligible solely because the CV text does not mention a requirement.
+
+
+## Explainability and candidate evidence trace
+
+CV-derived skill labels can be expanded to show the exact terms detected and whether each category has a single or multiple text signals. The job-ranking score remains separate from requirement checks: score components rank relevance, while requirement intelligence highlights what should be verified by a human reviewer.
