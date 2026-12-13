@@ -130,3 +130,12 @@ The Application Brief Builder prepares a role-specific CV summary draft, CV-supp
 ### Application readiness scoring
 
 Each selected listing receives an application-readiness score and an action tier: validate the listing, clarify mandatory requirements, high, medium, or selective application priority. The score combines job relevance, available requirement coverage, and listing-data confidence. It is a workflow prioritization aid, not a probability of interview or hiring.
+
+
+## Career transition feasibility, recruiter outreach and development loop (v8)
+
+The v8 engine classifies each role as a core-fit, finance bridge, finance transition, or longer-term target opportunity. Its readiness indicator combines the existing job score, requirement coverage, and semantic CV evidence. Track-specific tenure is kept separate: mining/construction years are not counted as years of finance employment. The score is a decision-support heuristic, never a probability of interview or hiring.
+
+A recruiter outreach draft is generated from the selected role and evidence-supported concepts. It does not invent a recruiter name, email address, LinkedIn profile, or relationship. Candidates must personalize and approve the message before sending.
+
+The 30/60/90-day development loop aggregates recurring skill gaps from retrieved listings and turns them into evidence-producing milestones. For the finance transition, the default sequence is three-statement integration, historical financial analysis, and an integrated forecast/valuation plus investment thesis. Outputs are learning artifacts, not claims of professional employment experience. Full candidate-CV validation remains deferred until the planned engine build is complete.
