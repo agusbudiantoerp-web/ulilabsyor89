@@ -477,18 +477,18 @@ with tab_cv_jobs:
 
         # v6: CV positioning variants are evidence-aware and use fill-in templates.
         positioning = build_career_positioning(candidate_profile, preferred_track, preference_weights)
-        with st.expander("Career Positioning & CV Optimization — 3 versi profil karier", expanded=True):
-            st.caption("Pilih narasi sesuai lowongan. Engine tidak mengarang angka, pencapaian, sertifikasi, nilai proyek, atau pengalaman investasi.")
-            for track_name, variant in positioning["variants"].items():
-                with st.expander(variant["headline"]):
-                    st.write(variant["summary"])
-                    st.write("**Target jabatan:** " + " · ".join(variant["target_roles"]))
-                    st.write("**Sinyal kompetensi dari CV:** " + (", ".join(x.replace("_", " ").title() for x in variant["detected_skills"]) or "Belum terdeteksi; perlu klarifikasi"))
-                    st.write("**Bukti yang perlu disiapkan:**")
-                    for proof in variant["proof_focus"]:
-                        st.write("• " + proof)
-                    st.caption(variant["guardrail"])
-            st.markdown("**Template achievement bullets — lengkapi hanya dengan data aktual**")
+        st.markdown("**Career Positioning & CV Optimization — 3 versi profil karier**")
+        st.caption("Pilih narasi sesuai lowongan. Engine tidak mengarang angka, pencapaian, sertifikasi, nilai proyek, atau pengalaman investasi.")
+        for track_name, variant in positioning["variants"].items():
+            with st.expander(variant["headline"]):
+                st.write(variant["summary"])
+                st.write("**Target jabatan:** " + " · ".join(variant["target_roles"]))
+                st.write("**Sinyal kompetensi dari CV:** " + (", ".join(x.replace("_", " ").title() for x in variant["detected_skills"]) or "Belum terdeteksi; perlu klarifikasi"))
+                st.write("**Bukti yang perlu disiapkan:**")
+                for proof in variant["proof_focus"]:
+                    st.write("• " + proof)
+                st.caption(variant["guardrail"])
+        with st.expander("Template achievement bullets — lengkapi hanya dengan data aktual"):
             st.dataframe(pd.DataFrame({"Template": positioning["achievement_bullet_templates"]}), hide_index=True, use_container_width=True)
             st.info(positioning["evidence_policy"])
         with st.expander("Roadmap pengembangan 6–12 bulan untuk finance & investment"):
