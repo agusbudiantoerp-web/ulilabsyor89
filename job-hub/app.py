@@ -530,7 +530,6 @@ with tab_cv_jobs:
                     "Skor Prioritas Final": st.column_config.ProgressColumn("Skor Prioritas Final", min_value=0, max_value=100),
                     "Skor Relevansi": st.column_config.ProgressColumn("Skor Relevansi", min_value=0, max_value=100),
                     "Kepercayaan Data (%)": st.column_config.ProgressColumn("Kepercayaan Data", min_value=0, max_value=100),
-                    "Cakupan Semantik (%)": st.column_config.ProgressColumn("Cakupan Semantik", min_value=0, max_value=100),
                 },
                 key="cv_finder_editor",
             )
