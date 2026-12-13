@@ -440,6 +440,13 @@ with tab_cv_jobs:
         st.write("**Jalur yang dianalisis:** " + " · ".join(candidate_profile["tracks"]))
         if candidate_profile["skills"]:
             st.write("**Kompetensi dari CV:** " + ", ".join(x.replace("_", " ").title() for x in candidate_profile["skills"]))
+            evidence_rows = [
+                {"Kompetensi": skill.replace("_", " ").title(), "Istilah yang ditemukan": ", ".join(terms),
+                 "Kekuatan sinyal": candidate_profile.get("evidence_strength", {}).get(skill, "single signal")}
+                for skill, terms in candidate_profile.get("evidence", {}).items()
+            ]
+            with st.expander("Lihat jejak bukti kompetensi dari CV"):
+                st.dataframe(pd.DataFrame(evidence_rows), hide_index=True, use_container_width=True)
         ranked_roles = rank_candidate_roles(candidate_profile, preferred_track, preference_weights, top_n=24)
         candidate_profile["recommended_roles"] = [item["role"] for item in ranked_roles]
         st.write("**Jabatan target yang disarankan (peringkat engine):**")
