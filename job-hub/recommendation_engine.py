@@ -613,3 +613,86 @@ def build_candidate_action_plan(profile, preferred_track=None, priority_weights=
             {"priority": "P3", "action": "Sesuaikan CV dan contoh STAR terhadap lowongan prioritas.", "proof": "CV per jalur dan cerita wawancara."},
         ]
     return {"strategy": strategy, "actions": actions}
+
+
+# Refined local-context requirement classification (v3.1)
+def analyze_job_requirements(job, profile):
+    """Classify each skill mention by nearby wording; avoid global mandatory-keyword leakage."""
+    description = str(job.get("Deskripsi", job.get("Description", "")) or "")
+    title = str(job.get("Posisi", "") or "")
+    text = _norm(title + " " + description)
+    cv_skills = set(profile.get("skills", {}))
+    required, preferred, contextual = set(), set(), set()
+    required_markers = ("must have", "must possess", "required", "requirement", "minimum", "mandatory", "wajib", "persyaratan", "minimal")
+    preferred_markers = ("preferred", "nice to have", "advantage", "desirable", "diutamakan", "nilai tambah", "plus")
+    for skill, terms in REQUIREMENT_SKILL_TERMS.items():
+        positions = []
+        for term in terms:
+            pattern = r"(?<![a-z0-9])" + re.escape(_norm(term)) + r"(?![a-z0-9])"
+            positions.extend(match.start() for match in re.finditer(pattern, text))
+        if not positions:
+            continue
+        local_types = set()
+        for pos in positions:
+            snippet = text[max(0, pos - 100):pos + 140]
+            if any(marker in snippet for marker in required_markers):
+                local_types.add("required")
+            elif any(marker in snippet for marker in preferred_markers):
+                local_types.add("preferred")
+            else:
+                local_types.add("context")
+        if "required" in local_types:
+            required.add(skill)
+        elif "preferred" in local_types:
+            preferred.add(skill)
+        else:
+            contextual.add(skill)
+    matched = sorted(required & cv_skills)
+    unverified = sorted(required - cv_skills)
+    preferred_matched = sorted(preferred & cv_skills)
+    mandatory_found = bool(required)
+    if not description.strip():
+        assessment = "Deskripsi tidak tersedia"
+    elif unverified:
+        assessment = "Syarat disebut wajib; bukti CV belum terdeteksi"
+    elif required:
+        assessment = "Sinyal syarat wajib cocok dengan bukti CV"
+    elif preferred:
+        assessment = "Hanya sinyal kualifikasi preferensi terdeteksi"
+    else:
+        assessment = "Belum cukup informasi untuk klasifikasi"
+    degree_terms = ("bachelor", "bachelor's degree", "bsc", "b.eng", "sarjana", "s1", "master", "magister", "s2", "diploma")
+    certification_terms = ("certified", "certification", "sertifikasi", "license", "licensed", "izin praktik", "pop", "pou", "k3")
+    degree_signal = [term for term in degree_terms if _term_present(text, term)]
+    certification_signal = [term for term in certification_terms if _term_present(text, term)]
+    return {
+        "requirement_assessment": assessment,
+        "mandatory_language_found": mandatory_found,
+        "preferred_language_found": bool(preferred),
+        "required_skill_signals": sorted(required),
+        "preferred_skill_signals": sorted(preferred),
+        "contextual_skill_mentions": sorted(contextual),
+        "matched_required_evidence": matched,
+        "unverified_required_evidence": unverified,
+        "matched_preferred_evidence": preferred_matched,
+        "requirement_coverage": round(100 * len(matched) / max(1, len(required))) if required else None,
+        "degree_or_education_signals": degree_signal,
+        "certification_or_license_signals": certification_signal,
+    }
+
+# Keep the original score transparent, but surface additional qualification checks.
+_SCORE_JOB_V31 = score_job
+def score_job(job, profile, preferred_track=None, preferred_location="Indonesia", priority_weights=None):
+    result = _SCORE_JOB_V31(job, profile, preferred_track, preferred_location, priority_weights)
+    req = analyze_job_requirements(job, profile)
+    result.update({
+        "Status Persyaratan": req["requirement_assessment"],
+        "Sinyal Skill Wajib": ", ".join(req["required_skill_signals"]) or "-",
+        "Skill Preferensi": ", ".join(req["preferred_skill_signals"]) or "-",
+        "Bukti CV untuk Syarat": ", ".join(req["matched_required_evidence"]) or "-",
+        "Syarat Belum Terverifikasi": ", ".join(req["unverified_required_evidence"]) or "-",
+        "Cakupan Bukti Syarat (%)": req["requirement_coverage"] if req["requirement_coverage"] is not None else "N/A",
+        "Indikasi Pendidikan": ", ".join(req["degree_or_education_signals"]) or "Tidak terbaca",
+        "Indikasi Sertifikasi": ", ".join(req["certification_or_license_signals"]) or "Tidak terbaca",
+    })
+    return result
