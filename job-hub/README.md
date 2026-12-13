@@ -109,3 +109,12 @@ The v5 layer adds deterministic concept-level matching across finance, investmen
 The application-strategy layer translates match quality, listing confidence, requirement evidence, and career-transition distance into practical next actions. It distinguishes finance bridge roles (including mining finance/commercial, cost control, project controls, FP&A, financial analysis, and investment operations) from target roles such as equity research and investment analyst. Missing CV evidence is a clarification prompt, not an automatic rejection. The system does not claim that a recommendation is a probability of being hired and does not submit applications automatically.
 
 The v5 strategy panel is available in CV Job Finder after job results have been collected. It shows the recommended application posture, next action, a short three-step plan, semantic overlap, concept gaps, and transferable evidence. This is deterministic baseline intelligence and does not require an OpenAI API key.
+
+
+## Career positioning and CV optimization intelligence (v6)
+
+The v6 layer generates three distinct positioning variants for finance/investment transition, mining/operations leadership, and construction/civil project management. Each variant provides a headline, evidence-aware summary, target roles, proof points to gather, and guardrails against overstating experience. The finance variant explicitly frames the candidate as transitioning into finance/investment, not as an established investment analyst.
+
+The engine also provides achievement-bullet templates with mandatory placeholders for actual scope, period, baseline, result, and supporting evidence. These are not factual claims until the candidate supplies and verifies the details. A 6–12 month finance development roadmap produces tangible artifacts: three-statement reconciliation, historical financial analysis, integrated forecast/DCF, investment thesis, and a targeted bridge-role application portfolio.
+
+The user's explicit track weights and CV evidence remain separate inputs. Missing information is shown as a clarification task, never silently invented. Full CV-based validation remains deferred until the engine and UI layers are complete.
