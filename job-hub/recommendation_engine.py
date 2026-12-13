@@ -1118,3 +1118,99 @@ def rank_jobs(jobs, profile, preferred_track=None, preferred_location="Indonesia
     # Preserve v4 cross-provider deduplication; its function resolves the latest
     # score_job at runtime, so each unique posting receives the v5 strategy layer.
     return _RANK_JOBS_V5_BASE(jobs, profile, preferred_track, preferred_location, priority_weights)
+
+
+# --- Career positioning and CV optimization layer (v6) -----------------------
+# Templates deliberately use placeholders for unverified metrics and outcomes.
+# The engine never invents savings, production volumes, team sizes, budgets,
+# certifications, or investment track records.
+POSITIONING_TRACKS = {
+    "Investment & Finance (career transition)": {
+        "headline": "Mining & Construction Operations Professional | Transitioning to Finance & Investment Analysis",
+        "summary": "Profesional dengan latar belakang operasional mining dan proyek konstruksi/sipil, yang sedang membangun kompetensi analisis keuangan dan investasi. Nilai transfer utama yang dapat ditonjolkan adalah pemahaman konteks operasi, biaya, proyek, kontrak, KPI, dan pengambilan keputusan lapangan—sepanjang masing-masing didukung bukti konkret dalam CV. Tidak mengklaim pengalaman sebagai investment analyst sebelum ada rekam kerja yang dapat diverifikasi.",
+        "target_roles": ["Mining Finance Analyst", "Mining Commercial Analyst", "Cost Control Analyst", "Project Controls Analyst", "FP&A Analyst", "Investment Operations Analyst"],
+        "proof_focus": ["Keterlibatan nyata dalam anggaran, biaya, atau cost control", "Pelaporan kinerja dan penggunaan KPI", "Analisis komersial, kontrak, atau vendor", "Keputusan operasional yang berdampak pada ekonomi proyek"],
+        "development": [
+            ("Bulan 1–2", "Kuasai hubungan laba rugi, neraca, dan arus kas; rekonsiliasi satu emiten.", "Workbook tiga laporan keuangan dengan catatan hubungan antar-akun."),
+            ("Bulan 3–4", "Analisis historis 3–5 tahun: pertumbuhan, margin, working capital, utang, arus kas, dan kualitas laba.", "Laporan analisis historis dengan sumber data dan formula."),
+            ("Bulan 5–6", "Bangun forecast terintegrasi dan DCF sederhana; uji sensitivitas asumsi.", "Model forecast/DCF yang dapat diaudit."),
+            ("Bulan 7–9", "Tulis investment thesis dan analisis industri; bedakan fakta, asumsi, dan opini.", "Investment memo 2–4 halaman dan satu sampel riset."),
+            ("Bulan 10–12", "Ajukan bridge roles secara terarah dan bangun portofolio riset; evaluasi respons pasar kerja.", "CV finance terarah, dua sampel analisis, dan log lamaran/interview.")
+        ],
+        "guardrail": "Posisikan sebagai career transition candidate dengan domain knowledge mining/konstruksi; jangan menulis 'investment professional' atau mengklaim track record investasi sebagai pengalaman kerja."
+    },
+    "Mining & Operations Leadership": {
+        "headline": "Mining Operations & Production Leadership Professional",
+        "summary": "Profesional dengan pengalaman sekitar tujuh tahun di industri mining/operasional dan tanggung jawab kepemimpinan produksi. Tonjolkan ruang lingkup operasi, keselamatan, produktivitas, koordinasi tim, kontraktor, dan pengendalian biaya hanya sejauh dapat dibuktikan melalui contoh dan angka aktual.",
+        "target_roles": ["Production Manager", "Mine Superintendent", "Mining Operations Manager", "Operations Superintendent", "Site Manager"],
+        "proof_focus": ["Pencapaian produksi dibanding target", "Produktivitas alat/fleet dan utilisasi", "Kinerja keselamatan dan tindakan korektif", "Ukuran tim, kontraktor, dan lingkup site", "Anggaran, biaya per unit, dan efisiensi"],
+        "development": [
+            ("Bulan 1–2", "Susun achievement bank: baseline, hasil, periode, ruang lingkup, dan sumber bukti.", "Matriks pencapaian yang dapat diverifikasi."),
+            ("Bulan 3–4", "Perkuat analisis biaya, produktivitas, dan KPI operasi.", "Dashboard KPI operasi dengan definisi metrik."),
+            ("Bulan 5–6", "Siapkan studi kasus kepemimpinan, keselamatan, dan perbaikan kinerja.", "Tiga cerita STAR dengan hasil terukur."),
+            ("Bulan 7–9", "Perluas narasi ke perencanaan, kontrak, anggaran, dan stakeholder.", "CV leadership dan portofolio studi kasus."),
+            ("Bulan 10–12", "Targetkan peran dengan lingkup kewenangan yang sesuai bukti.", "Daftar target perusahaan dan pipeline lamaran.")
+        ],
+        "guardrail": "Jangan mengklaim volume produksi, ukuran tim, anggaran, atau penurunan biaya tanpa angka dan periode yang dapat diverifikasi."
+    },
+    "Construction & Civil Project Management": {
+        "headline": "Construction & Civil Project Management Professional",
+        "summary": "Profesional dengan sekitar tujuh tahun latar belakang konstruksi/sipil. Tonjolkan pelaksanaan proyek, koordinasi lapangan, pengendalian waktu/biaya/mutu, kontrak, keselamatan, dan stakeholder hanya jika sesuai tanggung jawab aktual yang dapat dijelaskan.",
+        "target_roles": ["Civil Project Manager", "Construction Manager", "Project Control Manager", "Project Manager", "Infrastructure Manager"],
+        "proof_focus": ["Nilai dan jenis proyek yang benar-benar ditangani", "Progress, schedule, dan pengendalian biaya", "Koordinasi subkontraktor/vendor", "Mutu, keselamatan, dan penyelesaian isu lapangan", "Ukuran tim dan stakeholder"],
+        "development": [
+            ("Bulan 1–2", "Dokumentasikan proyek, lingkup, nilai (jika boleh diungkap), peran, dan hasil.", "Project sheet dan achievement bank."),
+            ("Bulan 3–4", "Perkuat project controls: baseline schedule, progress, cost variance, dan risiko.", "Contoh laporan project controls."),
+            ("Bulan 5–6", "Susun studi kasus perubahan lingkup, keterlambatan, mutu, atau kontrak.", "Tiga studi kasus berbasis bukti."),
+            ("Bulan 7–9", "Perkuat komersial, procurement, dan stakeholder management.", "CV project leadership dan matriks kompetensi."),
+            ("Bulan 10–12", "Targetkan posisi sesuai ukuran dan kompleksitas proyek yang pernah ditangani.", "Target list dan pipeline lamaran.")
+        ],
+        "guardrail": "Jangan menambahkan nilai proyek, sertifikasi, jabatan, atau tanggung jawab yang tidak pernah dimiliki."
+    }
+}
+
+def build_career_positioning(profile, preferred_track=None, priority_weights=None):
+    """Create three evidence-aware CV positioning variants and a 12-month roadmap."""
+    weights = dict(priority_weights or profile.get("priority_weights", {}))
+    selected = preferred_track if preferred_track in POSITIONING_TRACKS else max(
+        POSITIONING_TRACKS, key=lambda track: weights.get(track, 1)
+    )
+    skills = set(profile.get("skills", {}))
+    evidence = profile.get("evidence", {})
+    years_map = profile.get("years_by_track") or profile.get("candidate_context", {}).get("experience_by_track", {})
+    background = profile.get("candidate_context", {}).get("background_tracks", [])
+    variants = {}
+    for track, template in POSITIONING_TRACKS.items():
+        supported = [skill for skill in template["proof_focus"] if any(
+            token in _norm(skill) for token in ("biaya", "kpi", "kontrak", "operasi", "produksi", "proyek", "keselamatan")
+        )]
+        detected = sorted(skills & set(TRACK_KEYWORDS.get(track, set())))
+        variants[track] = {
+            "headline": template["headline"],
+            "summary": template["summary"],
+            "target_roles": template["target_roles"],
+            "proof_focus": template["proof_focus"],
+            "detected_skills": detected,
+            "evidence_terms": {key: evidence.get(key, []) for key in detected},
+            "experience_context": years_map,
+            "development": template["development"],
+            "guardrail": template["guardrail"],
+            "evidence_status": "Ada sinyal CV" if detected else "Perlu bukti CV / klarifikasi",
+        }
+    # Achievement bullets are fill-in templates, not claims. Only use after candidate
+    # supplies actual figures, dates, scope and source evidence.
+    bullet_templates = [
+        "Memimpin/berkontribusi pada [lingkup operasi/proyek] selama [periode], mencapai [hasil aktual] dibanding [baseline/target], berdasarkan [sumber bukti].",
+        "Mengendalikan [jenis biaya/anggaran] sebesar [nilai dan periode], dengan [variasi/hasil aktual] yang dapat diverifikasi melalui [laporan].",
+        "Mengoordinasikan [jumlah] personel/kontraktor pada [lingkup], menjaga [KPI keselamatan/mutu/waktu] pada [hasil aktual] selama [periode].",
+        "Menganalisis [KPI/varians/kontrak] dan merekomendasikan [tindakan], yang menghasilkan [dampak terukur] berdasarkan [dokumen pendukung]."
+    ]
+    return {
+        "selected_track": selected,
+        "selected_positioning": variants[selected],
+        "variants": variants,
+        "achievement_bullet_templates": bullet_templates,
+        "finance_roadmap": POSITIONING_TRACKS["Investment & Finance (career transition)"]["development"],
+        "evidence_policy": "Semua angka, capaian, nilai proyek, ukuran tim, sertifikasi, dan dampak finansial wajib diisi dari bukti kandidat; placeholder tidak boleh dipublikasikan sebagai fakta.",
+        "background_tracks": background,
+    }
