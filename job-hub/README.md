@@ -139,3 +139,8 @@ The v8 engine classifies each role as a core-fit, finance bridge, finance transi
 A recruiter outreach draft is generated from the selected role and evidence-supported concepts. It does not invent a recruiter name, email address, LinkedIn profile, or relationship. Candidates must personalize and approve the message before sending.
 
 The 30/60/90-day development loop aggregates recurring skill gaps from retrieved listings and turns them into evidence-producing milestones. For the finance transition, the default sequence is three-statement integration, historical financial analysis, and an integrated forecast/valuation plus investment thesis. Outputs are learning artifacts, not claims of professional employment experience. Full candidate-CV validation remains deferred until the planned engine build is complete.
+
+
+## Application portfolio and follow-up queue (v9)
+
+The application tracker now includes candidate-controlled priority, notes, and a follow-up date. Its dashboard derives a follow-up queue (overdue, due today, due soon, unscheduled, and scheduled) from those fields and the application date. The seven-day follow-up date is explicitly an estimate only when a candidate has entered an application date; candidates can override it. Terminal outcomes are excluded from the active queue. Legacy CSV backups remain importable, and missing new columns are added during restore. The tracker remains session-state based: it is not persistent database storage and no email/DM reminders are sent.
